@@ -43,19 +43,28 @@ const second = rotated.data.refresh_token;
 if (!second || second === first) throw new Error("Refreshing did not return a new token");
 console.log("2. Used token A: got a different token B (rotation works)");
 
-console.log(`3. Waiting ${REUSE_INTERVAL_SECONDS + 2}s for the reuse grace period to pass…`);
+// Rotate once more, like a real user whose app keeps refreshing. Supabase
+// deliberately lets the *direct parent* of a never-used token be replayed
+// (it returns that same child), for apps that crashed before saving the
+// refresh response. A thief replaying an older token is not that case.
+const rotatedAgain = await token("refresh_token", { refresh_token: second });
+const third = rotatedAgain.data.refresh_token;
+if (!third || third === second) throw new Error("Second refresh did not return a new token");
+console.log("3. Used token B: got token C (the user's app keeps going)");
+
+console.log(`4. Waiting ${REUSE_INTERVAL_SECONDS + 2}s for the reuse grace period to pass…`);
 await new Promise((r) => setTimeout(r, (REUSE_INTERVAL_SECONDS + 2) * 1000));
 
 const reuse = await token("refresh_token", { refresh_token: first });
 const rejected = !reuse.data.refresh_token;
 console.log(
-  `4. Reused old token A: ${rejected ? "rejected" : "ACCEPTED"} (${reuse.status} ${reuse.data.error_code ?? ""})`,
+  `5. Replayed old token A (as a thief would): ${rejected ? "rejected" : "ACCEPTED"} (${reuse.status} ${reuse.data.error_code ?? ""})`,
 );
 
-const after = await token("refresh_token", { refresh_token: second });
+const after = await token("refresh_token", { refresh_token: third });
 const revoked = !after.data.refresh_token;
 console.log(
-  `5. Tried token B after the reuse: ${revoked ? "rejected, whole session revoked" : "still works"} (${after.status} ${after.data.error_code ?? ""})`,
+  `6. Tried the user's current token C: ${revoked ? "rejected, whole session revoked" : "still works"} (${after.status} ${after.data.error_code ?? ""})`,
 );
 
 if (!rejected) {
@@ -63,3 +72,8 @@ if (!rejected) {
   process.exit(1);
 }
 console.log("\nPASS: used refresh tokens are rejected.");
+if (!revoked) {
+  console.log(
+    "NOTE: the session was not revoked after the replay. Check that reuse detection is on in Supabase → Authentication → Sessions.",
+  );
+}
