@@ -1,13 +1,26 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
 import { authErrorMessage } from "../auth/errors";
 
 // Sends the whole window to Google (through Supabase). Google returns to
 // Supabase's callback, which sends the user back to /login with a PKCE code.
 // supabase-js exchanges it on startup and RedirectIfSignedIn moves them on.
-// If they cancel, they come back with ?error=... and LoginPage explains.
+// If they press Cancel on Google's permission screen, they come back with
+// ?error=... and LoginPage explains. Pressing Back is not reported at all.
 export function GoogleButton({ onError }: { onError: (message: string) => void }) {
   const [redirecting, setRedirecting] = useState(false);
+
+  // If the user presses Back on Google's screen, the browser may restore this
+  // page from its back-forward cache exactly as it was left: still showing
+  // "Opening Google…" and disabled. `pageshow` with `persisted` means "restored
+  // from that cache", so reset the button.
+  useEffect(() => {
+    function handlePageShow(event: PageTransitionEvent) {
+      if (event.persisted) setRedirecting(false);
+    }
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
 
   async function handleClick() {
     setRedirecting(true);
