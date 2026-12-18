@@ -1,0 +1,167 @@
+/* Paper journal palette and type, from docs/design.md. */
+:root {
+  --page: #f1e9da;
+  --sidebar: #e9dfcb;
+  --card: #fbf7ee;
+  --border: #cdbfa6;
+  --text: #3b2f26;
+  --text-muted: #6b5b4b;
+  --clay: #a64b30;
+  --clay-light: #e8c3b5;
+  --clay-text: #5b2312;
+  --sage: #c9d3b8;
+  --sage-text: #33402a;
+  --straw: #f0dfa8;
+  --straw-text: #4d3d10;
+  --bar-track: #e4d9c3;
+  --bar-closed: #8c7b66;
+
+  --font-heading: "Fraunces", Georgia, serif;
+  --font-body: "DM Sans", system-ui, sans-serif;
+
+  /* Uneven corners: the hand-cut paper look. */
+  --radius-card: 16px 22px 14px 24px;
+  --radius-button: 14px 18px 12px 20px;
+  --radius-input: 10px 14px 9px 13px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+a {
+  color: var(--clay-text);
+  text-underline-offset: 3px;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+/* Buttons */
+.button-primary,
+.button-secondary {
+  font: inherit;
+  font-weight: 500;
+  padding: 10px 18px;
+  border-radius: var(--radius-button);
+  cursor: pointer;
+}
+
+.button-primary {
+  background: var(--clay);
+  color: #fff;
+  border: 1px solid var(--clay);
+}
+
+.button-secondary {
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.button-primary:disabled,
+.button-secondary:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+/* Auth pages */
+.auth-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  padding: 32px;
+}
+
+.auth-brand {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-weight: 500;
+  color: var(--clay-text);
+}
+
+.auth-card h1 {
+  margin: 4px 0 24px;
+  font-size: 1.75rem;
+}
+
+.auth-form {
+  display: grid;
+  gap: 16px;
+}
+
+.auth-form label {
+  display: grid;
+  gap: 6px;
+  font-weight: 500;
+}
+
+.auth-form input {
+  font: inherit;
+  font-weight: 400;
+  padding: 10px 12px;
+  background: #fff;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+}
+
+.field-hint {
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.form-error {
+  margin: 0;
+  min-height: 1.5em;
+  color: var(--clay-text);
+  font-size: 0.9375rem;
+}
+
+.auth-switch {
+  margin: 24px 0 0;
+  padding-top: 16px;
+  border-top: 1px dashed var(--border);
+  font-size: 0.9375rem;
+}
+
+/* Placeholders */
+.page-loading,
+.placeholder-page {
+  padding: 32px;
+}

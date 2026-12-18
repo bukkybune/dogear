@@ -1,5 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+// Fonts are bundled with the app (not loaded from Google), so the CSP can
+// stay at font-src 'self' and no page load contacts a third party.
+import "@fontsource/fraunces/500.css";
+import "@fontsource/fraunces/600.css";
+import "@fontsource/dm-sans/400.css";
+import "@fontsource/dm-sans/500.css";
+import "./styles/global.css";
 import { App } from "./App";
 
 const root = document.getElementById("root");

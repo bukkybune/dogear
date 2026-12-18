@@ -1,0 +1,62 @@
+import { useState, type FormEvent } from "react";
+import { Link } from "react-router";
+import { supabase } from "../lib/supabase";
+import { authErrorMessage } from "../auth/errors";
+import { AuthLayout } from "./AuthLayout";
+
+export function LoginPage() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    setSubmitting(false);
+    // On success there is nothing to do here: AuthProvider sees the new
+    // session and RedirectIfSignedIn sends the user to the Tracker.
+    if (error) setError(authErrorMessage(error));
+  }
+
+  return (
+    <AuthLayout title="Sign in">
+      <form className="auth-form" onSubmit={handleSubmit} noValidate>
+        <label>
+          Email
+          <input
+            type="email"
+            autoComplete="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        <label>
+          Password
+          <input
+            type="password"
+            autoComplete="current-password"
+            required
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </label>
+
+        <p className="form-error" role="alert" aria-live="polite">
+          {error}
+        </p>
+
+        <button type="submit" className="button-primary" disabled={submitting}>
+          {submitting ? "Signing in…" : "Sign in"}
+        </button>
+      </form>
+
+      <p className="auth-switch">
+        New to Dogear? <Link to="/signup">Create an account</Link>
+      </p>
+    </AuthLayout>
+  );
+}

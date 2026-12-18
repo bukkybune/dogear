@@ -9,7 +9,8 @@
     "start": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate"
+    "db:migrate": "drizzle-kit migrate",
+    "check:refresh-reuse": "tsx --env-file=.env scripts/check-refresh-token-reuse.ts"
   },
   "dependencies": {
     "@dogear/shared": "workspace:*",

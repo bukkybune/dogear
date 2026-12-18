@@ -1,29 +1,29 @@
-import { useEffect, useState } from "react";
-import { APPLICATION_STATUSES } from "@dogear/shared";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
+import { AuthProvider } from "./auth/AuthProvider";
+import { RedirectIfSignedIn, RequireAuth } from "./auth/guards";
+import { LoginPage } from "./pages/LoginPage";
+import { SignUpPage } from "./pages/SignUpPage";
+import { TrackerPage } from "./pages/TrackerPage";
 
-type ApiState = "checking" | "ok" | "unreachable";
+const router = createBrowserRouter([
+  {
+    element: <RedirectIfSignedIn />,
+    children: [
+      { path: "/login", element: <LoginPage /> },
+      { path: "/signup", element: <SignUpPage /> },
+    ],
+  },
+  {
+    element: <RequireAuth />,
+    children: [{ path: "/", element: <TrackerPage /> }],
+  },
+  { path: "*", element: <Navigate to="/" replace /> },
+]);
 
-// Temporary skeleton page. It proves two things: the web app can import
-// from packages/shared, and it can reach the API through the Vite proxy.
 export function App() {
-  const [api, setApi] = useState<ApiState>("checking");
-
-  useEffect(() => {
-    fetch("/api/health")
-      .then((res) => setApi(res.ok ? "ok" : "unreachable"))
-      .catch(() => setApi("unreachable"));
-  }, []);
-
   return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: 32 }}>
-      <h1>Dogear</h1>
-      <p>API: {api}</p>
-      <h2>Tracker columns</h2>
-      <ul>
-        {APPLICATION_STATUSES.map((status) => (
-          <li key={status}>{status}</li>
-        ))}
-      </ul>
-    </main>
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
   );
 }
