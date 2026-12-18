@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { Link } from "react-router";
 import { supabase } from "../lib/supabase";
 import { authErrorMessage } from "../auth/errors";
 import { PASSWORD_MIN_LENGTH } from "../lib/auth-rules";
 import { AuthLayout } from "./AuthLayout";
+import { FormError } from "./FormError";
 
 export function SignUpPage() {
   const [email, setEmail] = useState("");
@@ -12,7 +13,7 @@ export function SignUpPage() {
   const [submitting, setSubmitting] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     if (password.length < PASSWORD_MIN_LENGTH) {
@@ -21,7 +22,20 @@ export function SignUpPage() {
     }
 
     setSubmitting(true);
-    const { error } = await supabase.auth.signUp({
+
+    // 1. Maybe they already have an account and remember the password.
+    //    If so, just sign them in: AuthProvider sees the session and
+    //    RedirectIfSignedIn sends them to the Tracker.
+    const signIn = await supabase.auth.signInWithPassword({ email, password });
+    if (!signIn.error) return;
+    if (signIn.error.status === 429) {
+      setSubmitting(false);
+      setError(authErrorMessage(signIn.error));
+      return;
+    }
+
+    // 2. Otherwise, sign up.
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
       options: { emailRedirectTo: window.location.origin },
@@ -33,11 +47,16 @@ export function SignUpPage() {
       return;
     }
 
-    // Deliberately the same screen whether or not this email already has an
-    // account. For an existing email, Supabase returns a stand-in user with an
-    // empty `identities` list and sends no new email. Do NOT check
-    // `data.user.identities` to say "already registered": that would let anyone
-    // find out which emails have accounts.
+    // For an email that already has a confirmed account, Supabase sends no
+    // email and returns a stand-in user with an empty `identities` list.
+    // Product decision: tell them the account exists rather than leave them
+    // waiting for an email that never comes. This does reveal that the email
+    // is registered; that trade-off was accepted (see CLAUDE.md).
+    if (data.user?.identities?.length === 0) {
+      setError("An account with this email already exists, and that password is incorrect.");
+      return;
+    }
+
     setSentTo(email);
   }
 
@@ -47,9 +66,6 @@ export function SignUpPage() {
         <p>
           We sent a link to <strong>{sentTo}</strong>. Open it to confirm your account, then
           sign in.
-        </p>
-        <p className="muted">
-          If you already have an account with this email, you can sign in instead.
         </p>
         <p className="auth-switch">
           <Link to="/login">Go to sign in</Link>
@@ -87,9 +103,7 @@ export function SignUpPage() {
           </span>
         </label>
 
-        <p className="form-error" role="alert" aria-live="polite">
-          {error}
-        </p>
+        <FormError message={error} />
 
         <button type="submit" className="button-primary" disabled={submitting}>
           {submitting ? "Creating account…" : "Create account"}

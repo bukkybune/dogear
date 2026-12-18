@@ -16,6 +16,11 @@
   --bar-track: #e4d9c3;
   --bar-closed: #8c7b66;
 
+  /* Errors. Red text 6.7:1 on the error box, border 4.5:1 on the card. */
+  --error-text: #9f1d14;
+  --error-bg: #fbe9e5;
+  --error-border: #c4483c;
+
   --font-heading: "Fraunces", Georgia, serif;
   --font-body: "DM Sans", system-ui, sans-serif;
 
@@ -147,10 +152,32 @@ a {
 }
 
 .form-error {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
   margin: 0;
-  min-height: 1.5em;
-  color: var(--clay-text);
+  padding: 10px 12px;
+  color: var(--error-text);
+  background: var(--error-bg);
+  border: 1px solid var(--error-border);
+  border-radius: var(--radius-input);
   font-size: 0.9375rem;
+}
+
+/* Warning icon drawn in CSS, so it needs no image and passes the CSP. */
+.form-error::before {
+  content: "!";
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.25em;
+  height: 1.25em;
+  margin-top: 0.1em;
+  border-radius: 50%;
+  background: var(--error-text);
+  color: #fff;
+  font-size: 0.8125rem;
+  font-weight: 700;
 }
 
 .auth-switch {

@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { Link } from "react-router";
 import { supabase } from "../lib/supabase";
 import { authErrorMessage } from "../auth/errors";
 import { AuthLayout } from "./AuthLayout";
+import { FormError } from "./FormError";
 
 export function LoginPage() {
   const [email, setEmail] = useState("");
@@ -10,7 +11,7 @@ export function LoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setSubmitting(true);
@@ -45,9 +46,7 @@ export function LoginPage() {
           />
         </label>
 
-        <p className="form-error" role="alert" aria-live="polite">
-          {error}
-        </p>
+        <FormError message={error} />
 
         <button type="submit" className="button-primary" disabled={submitting}>
           {submitting ? "Signing in…" : "Sign in"}
