@@ -2,8 +2,8 @@
 // replaced (refresh token rotation + reuse detection).
 //
 // Run from apps/api:  pnpm check:refresh-reuse
-// Needs SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, TEST_USER_2_EMAIL, and
-// TEST_USER_2_PASSWORD in apps/api/.env. Prints no tokens or passwords.
+// Needs SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (apps/api/.env), and
+// TEST_USER_2_EMAIL and TEST_USER_2_PASSWORD (apps/api/.env.test). Prints no secrets.
 
 function env(name: string): string {
   const value = process.env[name];

@@ -1,11 +1,25 @@
 import Fastify, { type FastifyServerOptions } from "fastify";
+import { authenticate } from "./auth/authenticate";
+import { registerErrorHandlers } from "./errors";
+import { meRoutes } from "./routes/me";
 
 // Builds the app without starting it. Tests import this and send requests
 // with app.inject(), so they never need a real port.
 export function buildApp(options: FastifyServerOptions = {}) {
   const app = Fastify(options);
+  registerErrorHandlers(app);
 
+  // Public routes.
   app.get("/health", async () => ({ status: "ok" }));
+
+  // Protected routes. Fastify plugins are encapsulated: the hook added here
+  // applies to every route registered inside this plugin and nothing outside
+  // it, so a new protected route cannot forget to authenticate.
+  app.register(async (protectedApp) => {
+    protectedApp.decorateRequest("user", null as never);
+    protectedApp.addHook("onRequest", authenticate);
+    await protectedApp.register(meRoutes);
+  });
 
   return app;
 }

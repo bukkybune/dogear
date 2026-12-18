@@ -8,21 +8,26 @@
     "build": "tsup",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "check:refresh-reuse": "tsx --env-file=.env scripts/check-refresh-token-reuse.ts"
+    "check:refresh-reuse": "tsx --env-file=.env --env-file=.env.test scripts/check-refresh-token-reuse.ts"
   },
   "dependencies": {
     "@dogear/shared": "workspace:*",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
-    "postgres": "^4.3.0"
+    "jose": "^6.3.1",
+    "postgres": "^4.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
     "drizzle-kit": "^0.31.11",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

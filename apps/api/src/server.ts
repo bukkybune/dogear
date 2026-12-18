@@ -1,13 +1,10 @@
+import { env } from "./env";
 import { buildApp } from "./app";
 
-const port = Number(process.env.PORT ?? 3000);
-// Localhost by default so the dev server is not reachable from your network.
-// Deployments (containers) set HOST=0.0.0.0.
-const host = process.env.HOST ?? "127.0.0.1";
 const app = buildApp({ logger: true });
 
 try {
-  await app.listen({ port, host });
+  await app.listen({ port: env.PORT, host: env.HOST });
 } catch (err) {
   app.log.error(err);
   process.exit(1);
