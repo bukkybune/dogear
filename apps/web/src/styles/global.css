@@ -180,6 +180,17 @@ a {
   font-weight: 700;
 }
 
+.forgot-link {
+  justify-self: end;
+  margin-top: -8px;
+  font-size: 0.9375rem;
+}
+
+.form-error a {
+  color: var(--error-text);
+  font-weight: 500;
+}
+
 .auth-switch {
   margin: 24px 0 0;
   padding-top: 16px;

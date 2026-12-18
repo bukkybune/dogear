@@ -15,6 +15,8 @@ export function authErrorMessage(error: unknown): string {
         return "Confirm your email first. Check your inbox for the link we sent.";
       case "weak_password":
         return `Use a password with at least ${PASSWORD_MIN_LENGTH} characters.`;
+      case "same_password":
+        return "Choose a password different from your current one.";
       case "email_address_invalid":
       case "validation_failed":
         return "Enter a valid email address.";

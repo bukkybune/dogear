@@ -12,10 +12,12 @@ export function SignUpPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [existingAccount, setExistingAccount] = useState(false);
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setExistingAccount(false);
     if (password.length < PASSWORD_MIN_LENGTH) {
       setError(`Use a password with at least ${PASSWORD_MIN_LENGTH} characters.`);
       return;
@@ -53,6 +55,7 @@ export function SignUpPage() {
     // waiting for an email that never comes. This does reveal that the email
     // is registered; that trade-off was accepted (see CLAUDE.md).
     if (data.user?.identities?.length === 0) {
+      setExistingAccount(true);
       setError("An account with this email already exists, and that password is incorrect.");
       return;
     }
@@ -103,7 +106,12 @@ export function SignUpPage() {
           </span>
         </label>
 
-        <FormError message={error} />
+        <FormError
+          message={error}
+          action={
+            existingAccount ? <Link to="/forgot-password">Forgot your password?</Link> : undefined
+          }
+        />
 
         <button type="submit" className="button-primary" disabled={submitting}>
           {submitting ? "Creating account…" : "Create account"}

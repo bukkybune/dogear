@@ -45,6 +45,9 @@ export function LoginPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
+        <Link to="/forgot-password" className="forgot-link">
+          Forgot your password?
+        </Link>
 
         <FormError message={error} />
 
