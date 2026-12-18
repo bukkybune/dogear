@@ -7,15 +7,19 @@
     "dev": "tsx watch --env-file-if-exists=.env src/server.ts",
     "build": "tsup",
     "start": "node --env-file-if-exists=.env dist/server.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "drizzle-kit migrate"
   },
   "dependencies": {
     "@dogear/shared": "workspace:*",
+    "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",
     "postgres": "^4.3.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "drizzle-kit": "^0.31.11",
     "tsup": "^9.0.0",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2"

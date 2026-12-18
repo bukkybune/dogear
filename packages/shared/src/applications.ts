@@ -15,3 +15,18 @@ export const APPLICATION_STATUSES = [
 export const applicationStatusSchema = z.enum(APPLICATION_STATUSES);
 
 export type ApplicationStatus = z.infer<typeof applicationStatusSchema>;
+
+// How the user found the job. Nullable on applications: a one-click save
+// from the extension does not know it.
+export const APPLICATION_SOURCES = ["referral", "cold_apply", "recruiter"] as const;
+
+export const applicationSourceSchema = z.enum(APPLICATION_SOURCES);
+
+export type ApplicationSource = z.infer<typeof applicationSourceSchema>;
+
+// What created a status event.
+export const EVENT_VIA = ["manual", "extension", "email"] as const;
+
+export const eventViaSchema = z.enum(EVENT_VIA);
+
+export type EventVia = z.infer<typeof eventViaSchema>;
