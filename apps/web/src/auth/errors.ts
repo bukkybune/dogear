@@ -5,6 +5,10 @@ import { PASSWORD_MIN_LENGTH } from "../lib/auth-rules";
 // an account exists: "incorrect email or password" covers both cases.
 export function authErrorMessage(error: unknown): string {
   if (error instanceof AuthError) {
+    // Supabase's built-in email sender allows only a few emails per hour.
+    if (error.code === "over_email_send_rate_limit") {
+      return "Too many emails sent recently. Wait up to an hour and try again.";
+    }
     if (error.status === 429 || error.code?.startsWith("over_")) {
       return "Too many attempts. Wait a few minutes and try again.";
     }
