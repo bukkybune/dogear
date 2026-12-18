@@ -1,44 +1,107 @@
 import { useState, type SubmitEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { supabase } from "../lib/supabase";
+import { initialUrl, supabase } from "../lib/supabase";
+import { useAuth } from "../auth/AuthProvider";
 import { authErrorMessage } from "../auth/errors";
 import { PASSWORD_MIN_LENGTH } from "../lib/auth-rules";
 import { AuthLayout } from "./AuthLayout";
 import { FormError } from "./FormError";
 
-// Reached from the reset email: /reset-password?token_hash=...&type=recovery
-// (set in Supabase → Authentication → Emails → Reset password).
+// Two kinds of reset link can open this page:
 //
-// We verify the token only when the user submits, not on page load, so email
-// scanners that open links ahead of time cannot use it up. The token hash does
-// not depend on the browser that asked for the reset, so it works on any device.
+// - "code" (today, Supabase's default email): /reset-password?code=...
+//   supabase-js exchanges the code for a recovery session on startup. Only
+//   works in the browser that asked for the reset (PKCE).
+// - "token_hash" (once we have custom SMTP and a custom email template):
+//   /reset-password?token_hash=...&type=recovery. We verify it only when the
+//   user submits, so email scanners cannot use it up, and it works on any device.
+type ResetLink =
+  | { kind: "code" }
+  | { kind: "token_hash"; tokenHash: string }
+  | { kind: "failed" }
+  | { kind: "none" };
+
+function readResetLink(currentParams: URLSearchParams): ResetLink {
+  const tokenHash = currentParams.get("token_hash");
+  if (tokenHash && currentParams.get("type") === "recovery") return { kind: "token_hash", tokenHash };
+
+  // The code and any error are read from the URL the app started with,
+  // because supabase-js consumes them during startup.
+  if (initialUrl.pathname !== "/reset-password") return { kind: "none" };
+  const query = initialUrl.searchParams;
+  const hash = new URLSearchParams(initialUrl.hash.slice(1));
+  // Supabase redirects with error=... when the link expired or was already used.
+  if (query.has("error") || hash.has("error")) return { kind: "failed" };
+  if (query.has("code")) return { kind: "code" };
+  return { kind: "none" };
+}
+
+function LinkProblem({ title, children }: { title: string; children: string }) {
+  return (
+    <AuthLayout title={title}>
+      <p>{children}</p>
+      <p className="auth-switch">
+        <Link to="/forgot-password">Send a new reset link</Link>
+      </p>
+    </AuthLayout>
+  );
+}
+
 export function ResetPasswordPage() {
   const [params] = useSearchParams();
-  const tokenHash = params.get("token_hash");
-  const navigate = useNavigate();
+  const auth = useAuth();
+  const link = readResetLink(params);
 
+  if (link.kind === "none") {
+    return (
+      <LinkProblem title="Reset link needed">
+        Open this page from the link in your reset email.
+      </LinkProblem>
+    );
+  }
+  if (link.kind === "failed") {
+    return (
+      <LinkProblem title="This link did not work">
+        This reset link has expired or was already used. Links work once and expire in an hour.
+      </LinkProblem>
+    );
+  }
+  if (link.kind === "code") {
+    if (auth.status === "loading") {
+      return (
+        <p className="page-loading" role="status">
+          Loading…
+        </p>
+      );
+    }
+    // The exchange happens before the first auth state, so no session here
+    // means it failed.
+    if (auth.status === "signed_out") {
+      return (
+        <LinkProblem title="This link did not work">
+          The link may have expired or been used already. It also only works in the browser where
+          you asked for it.
+        </LinkProblem>
+      );
+    }
+    return <NewPasswordForm />;
+  }
+  return <NewPasswordForm tokenHash={link.tokenHash} />;
+}
+
+// With a tokenHash, verify it on submit first. Without one, the recovery
+// session already exists (the code was exchanged on startup).
+function NewPasswordForm({ tokenHash }: { tokenHash?: string }) {
+  const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [linkExpired, setLinkExpired] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  // Whether *this page* has already exchanged its token. Deliberately not
+  // Whether *this page* has already verified its token. Deliberately not
   // "is anyone signed in": if account A is signed in and opens a reset link
   // for account B, we must verify B's token, never change A's password.
   const [verified, setVerified] = useState(false);
-
-  if (!tokenHash || params.get("type") !== "recovery") {
-    return (
-      <AuthLayout title="Reset link needed">
-        <p>Open this page from the link in your reset email.</p>
-        <p className="auth-switch">
-          <Link to="/forgot-password">Send a new reset link</Link>
-        </p>
-      </AuthLayout>
-    );
-  }
-  // Narrowed to string by the check above; a const keeps that inside handleSubmit.
-  const recoveryToken: string = tokenHash;
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,11 +118,8 @@ export function ResetPasswordPage() {
 
     setSubmitting(true);
 
-    // 1. Exchange the one-time token for a short-lived recovery session for
-    //    the account the link belongs to. Skip if this page already did (e.g.
-    //    the first new password was rejected), because the token works once.
-    if (!verified) {
-      const { error } = await supabase.auth.verifyOtp({ token_hash: recoveryToken, type: "recovery" });
+    if (tokenHash && !verified) {
+      const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
       if (error) {
         setSubmitting(false);
         setLinkExpired(true);
@@ -69,8 +129,8 @@ export function ResetPasswordPage() {
       setVerified(true);
     }
 
-    // 2. Set the new password. The recovery session counts as a recent
-    //    sign-in, so "secure password change" does not ask for a code.
+    // The recovery session counts as a recent sign-in, so "secure password
+    // change" does not ask for a code.
     const { error } = await supabase.auth.updateUser({ password });
     setSubmitting(false);
     if (error) {

@@ -15,9 +15,12 @@ export function ForgotPasswordPage() {
     event.preventDefault();
     setError(null);
     setSubmitting(true);
-    // The email template links to /reset-password with a token hash (see
-    // ResetPasswordPage), so no redirectTo is needed here.
-    const { error } = await supabase.auth.resetPasswordForEmail(email);
+    // Supabase's default email sends the user back to redirectTo with a code.
+    // Without it they land on "/" signed in, never asked for a new password.
+    // Must be in Supabase's redirect allowlist (http://localhost:5173/** is).
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/reset-password`,
+    });
     setSubmitting(false);
     if (error) {
       setError(authErrorMessage(error));
@@ -33,6 +36,7 @@ export function ForgotPasswordPage() {
           We sent a link to <strong>{sentTo}</strong>. Open it to choose a new password. The link
           works once and expires in an hour.
         </p>
+        <p className="muted">Open the link in this browser. It will not work on another device.</p>
         <p className="auth-switch">
           <Link to="/login">Back to sign in</Link>
         </p>
