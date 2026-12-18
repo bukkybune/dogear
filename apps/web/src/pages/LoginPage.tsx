@@ -1,14 +1,18 @@
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import { Link } from "react-router";
 import { supabase } from "../lib/supabase";
 import { authErrorMessage } from "../auth/errors";
+import { clearOAuthRedirectError, peekOAuthRedirectError } from "../auth/oauthRedirectError";
 import { AuthLayout } from "./AuthLayout";
 import { FormError } from "./FormError";
+import { GoogleButton, OrDivider } from "./GoogleButton";
 
 export function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  // Starts with a message if Google sent the user back with an error.
+  const [error, setError] = useState<string | null>(peekOAuthRedirectError);
+  useEffect(clearOAuthRedirectError, []);
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -24,6 +28,8 @@ export function LoginPage() {
 
   return (
     <AuthLayout title="Sign in">
+      <GoogleButton onError={setError} />
+      <OrDivider />
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
         <label>
           Email

@@ -89,6 +89,50 @@ a {
   border: 1px solid var(--border);
 }
 
+/* Google's guidelines: white button, their "G", readable dark label. */
+.button-google {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font: inherit;
+  font-weight: 500;
+  padding: 10px 18px;
+  background: #fff;
+  color: #1f1f1f;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  cursor: pointer;
+}
+
+.button-google:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.google-logo {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.or-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.or-divider::before,
+.or-divider::after {
+  content: "";
+  flex: 1;
+  border-top: 1px dashed var(--border);
+}
+
 .button-primary:disabled,
 .button-secondary:disabled {
   opacity: 0.7;

@@ -5,6 +5,7 @@ import { authErrorMessage } from "../auth/errors";
 import { PASSWORD_MIN_LENGTH } from "../lib/auth-rules";
 import { AuthLayout } from "./AuthLayout";
 import { FormError } from "./FormError";
+import { GoogleButton, OrDivider } from "./GoogleButton";
 
 export function SignUpPage() {
   const [email, setEmail] = useState("");
@@ -79,6 +80,8 @@ export function SignUpPage() {
 
   return (
     <AuthLayout title="Create an account">
+      <GoogleButton onError={setError} />
+      <OrDivider />
       <form className="auth-form" onSubmit={handleSubmit} noValidate>
         <label>
           Email
