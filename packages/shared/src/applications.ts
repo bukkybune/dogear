@@ -30,3 +30,97 @@ export const EVENT_VIA = ["manual", "extension", "email"] as const;
 export const eventViaSchema = z.enum(EVENT_VIA);
 
 export type EventVia = z.infer<typeof eventViaSchema>;
+
+// ---------------------------------------------------------------------------
+// Request schemas. The API validates every body and query with these; the
+// web app can use the same ones to check forms before sending.
+// ---------------------------------------------------------------------------
+
+export const COMPANY_MAX = 200;
+export const ROLE_TITLE_MAX = 200;
+export const JOB_URL_MAX = 2048;
+export const NOTES_MAX = 5000;
+export const NOTE_MAX = 1000;
+
+// Clocks on phones and laptops drift. Allow an "occurred at" a few minutes
+// ahead of the server so "just now" from a slightly fast clock is accepted.
+export const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+
+const requiredText = (max: number) => z.string().trim().min(1, "Required.").max(max);
+
+// http(s) only: a `javascript:` link would run code when clicked in the Tracker.
+const jobUrlSchema = z
+  .url({ protocol: /^https?$/, error: "Use a link that starts with http:// or https://." })
+  .max(JOB_URL_MAX);
+
+// A moment in time with an explicit offset, e.g. 2026-12-01T10:00:00Z.
+// Can be in the past (backfilling) but not meaningfully in the future.
+export const occurredAtSchema = z.iso
+  .datetime({ offset: true })
+  .refine((value) => Date.parse(value) <= Date.now() + FUTURE_TOLERANCE_MS, "Cannot be in the future.");
+
+// A calendar day, YYYY-MM-DD. Not a timestamp, so it never shifts across time zones.
+const calendarDaySchema = z.iso.date();
+
+// strictObject rejects unknown keys. A body that includes `userId` (or any
+// field we do not expect) is a 400, never silently accepted or ignored.
+export const createApplicationSchema = z.strictObject({
+  company: requiredText(COMPANY_MAX),
+  roleTitle: requiredText(ROLE_TITLE_MAX),
+  jobUrl: jobUrlSchema.nullish(),
+  source: applicationSourceSchema.nullish(),
+  // Lets you add a job you already applied to, not only "saved" ones.
+  status: applicationStatusSchema.default("saved"),
+  // When that first status happened. Defaults to now on the server.
+  occurredAt: occurredAtSchema.optional(),
+  nextFollowUpOn: calendarDaySchema.nullish(),
+  notes: z.string().trim().max(NOTES_MAX).nullish(),
+});
+
+export type CreateApplicationInput = z.input<typeof createApplicationSchema>;
+
+export const LIST_LIMIT_DEFAULT = 200;
+export const LIST_LIMIT_MAX = 500;
+
+export const listApplicationsQuerySchema = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(LIST_LIMIT_MAX).default(LIST_LIMIT_DEFAULT),
+});
+
+// ---------------------------------------------------------------------------
+// Response types. Timestamps are ISO strings (JSON has no Date type);
+// calendar days are YYYY-MM-DD strings.
+// ---------------------------------------------------------------------------
+
+export type Application = {
+  id: string;
+  company: string;
+  roleTitle: string;
+  jobUrl: string | null;
+  source: ApplicationSource | null;
+  currentStatus: ApplicationStatus;
+  nextFollowUpOn: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type ApplicationListItem = Application & {
+  // Derived, not stored: the latest status event's occurredAt. Powers
+  // "days since activity" and, later, the ghosted flag.
+  lastActivityAt: string;
+};
+
+export type ApplicationList = {
+  applications: ApplicationListItem[];
+  // True when there were more than `limit` applications. Pagination comes later.
+  hasMore: boolean;
+};
+
+// Error body shared by every API error.
+export type ApiErrorBody = {
+  error: {
+    code: string;
+    message: string;
+    fields?: { path: string; message: string }[];
+  };
+};

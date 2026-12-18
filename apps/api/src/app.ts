@@ -1,6 +1,7 @@
 import Fastify, { type FastifyServerOptions } from "fastify";
 import { authenticate } from "./auth/authenticate";
 import { registerErrorHandlers } from "./errors";
+import { applicationRoutes } from "./routes/applications";
 import { meRoutes } from "./routes/me";
 
 // Builds the app without starting it. Tests import this and send requests
@@ -19,6 +20,7 @@ export function buildApp(options: FastifyServerOptions = {}) {
     protectedApp.decorateRequest("user", null as never);
     protectedApp.addHook("onRequest", authenticate);
     await protectedApp.register(meRoutes);
+    await protectedApp.register(applicationRoutes);
   });
 
   return app;

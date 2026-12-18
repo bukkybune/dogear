@@ -1,18 +1,41 @@
 import type { FastifyInstance } from "fastify";
+import type { z } from "zod";
+import type { ApiErrorBody } from "@dogear/shared";
 
-// Every error response has the same shape:
+// Every error response has the same shape (ApiErrorBody in packages/shared):
 //   { "error": { "code": "not_found", "message": "Application not found." } }
 // so clients can branch on `code` and show `message`.
+
+type FieldError = NonNullable<ApiErrorBody["error"]["fields"]>[number];
 
 export class ApiError extends Error {
   constructor(
     readonly statusCode: number,
     readonly code: string,
     message: string,
+    readonly fields?: FieldError[],
   ) {
     super(message);
     this.name = "ApiError";
   }
+}
+
+// Validate untrusted input (body, query, params) with a schema from
+// packages/shared. Returns typed data or throws a 400 listing each bad field.
+export function parseInput<S extends z.ZodType>(schema: S, data: unknown): z.output<S> {
+  const result = schema.safeParse(data);
+  if (result.success) return result.data;
+  throw new ApiError(
+    400,
+    "invalid_input",
+    "Some fields are missing or invalid.",
+    result.error.issues.map((issue) => ({
+      // Unknown keys (e.g. a userId in the body) are reported by name.
+      path:
+        issue.code === "unrecognized_keys" ? issue.keys.join(", ") : issue.path.join(".") || "(body)",
+      message: issue.code === "unrecognized_keys" ? "Not an allowed field." : issue.message,
+    })),
+  );
 }
 
 // One generic message for every auth failure. Saying *why* a token failed
@@ -22,9 +45,10 @@ export const unauthorized = () => new ApiError(401, "unauthorized", "Sign in to 
 export function registerErrorHandlers(app: FastifyInstance) {
   app.setErrorHandler((error, request, reply) => {
     if (error instanceof ApiError) {
-      return reply
-        .status(error.statusCode)
-        .send({ error: { code: error.code, message: error.message } });
+      const body: ApiErrorBody = {
+        error: { code: error.code, message: error.message, ...(error.fields && { fields: error.fields }) },
+      };
+      return reply.status(error.statusCode).send(body);
     }
 
     // Fastify's own client errors (malformed JSON, body too large, ...).
