@@ -1,24 +1,25 @@
-import { useState, type SubmitEvent } from "react";
+import { useRef, useState, type SubmitEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import {
   APPLICATION_SOURCES,
   APPLICATION_STATUSES,
   CLOSE_REASONS,
   updateApplicationSchema,
+  updateEventSchema,
   updateStatusSchema,
   type ApplicationSource,
   type ApplicationStatus,
   type ApplicationWithTimeline,
   type CloseReason,
   type UpdateApplicationInput,
-  type UpdateStatusInput,
 } from "@dogear/shared";
 import { Dialog } from "../../components/Dialog";
-import { Field, statusDateLabel, toFieldErrors } from "../../components/Field";
+import { Field, toFieldErrors } from "../../components/Field";
 import { ApiRequestError } from "../../lib/api";
-import { useApplication, useChangeStatus, useUpdateApplication } from "../../lib/applications";
-import { formatDay, formatInstant, localDay, occurredAtForDay } from "../../lib/dates";
+import { useApplication, useChangeStatus, useUpdateApplication, useUpdateEvent } from "../../lib/applications";
+import { formatDay, formatInstant, localDay } from "../../lib/dates";
 import { usePendingDelete } from "../../lib/pending-delete";
+import { defaultDayFor, planStatusSave } from "../../lib/status-save";
 import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
 import { FormError } from "../FormError";
 import { InterviewsSection } from "./InterviewsSection";
@@ -95,7 +96,7 @@ function DrawerBody({
           )}
         </p>
         {/* Remount after each change so the form resets to the new status. */}
-        <ChangeStatusForm key={application.timeline.length} application={application} />
+        <ChangeStatusForm key={`${application.updatedAt}:${application.timeline.length}`} application={application} />
       </section>
 
       <InterviewsSection application={application} />
@@ -248,46 +249,67 @@ function EditDetailsForm({
 
 function ChangeStatusForm({ application }: { application: ApplicationWithTimeline }) {
   const changeStatus = useChangeStatus();
+  const updateEvent = useUpdateEvent(application.id);
   const [status, setStatus] = useState<ApplicationStatus>(application.currentStatus);
-  const [day, setDay] = useState(localDay());
+  // "Date of this change": for the current status, the day it was reached.
+  const [day, setDay] = useState(() => defaultDayFor(application, application.currentStatus));
   const [note, setNote] = useState("");
-  const [closeReason, setCloseReason] = useState<CloseReason | "">("");
+  const initialReason = (status: ApplicationStatus) =>
+    status === "closed" && application.currentStatus === "closed" ? (application.closedReason ?? "") : "";
+  const [closeReason, setCloseReason] = useState<CloseReason | "">(initialReason(application.currentStatus));
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  // Save stays enabled; this only stops a double click sending twice.
+  const saving = useRef(false);
+
+  function chooseStatus(next: ApplicationStatus) {
+    setStatus(next);
+    setDay(defaultDayFor(application, next));
+    setCloseReason(initialReason(next));
+  }
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saving.current) return;
     setFieldErrors({});
     setFormError(null);
 
-    const input: UpdateStatusInput = {
-      status,
-      occurredAt: occurredAtForDay(day),
-      note: note.trim() || null,
-      closeReason: status === "closed" ? closeReason || null : null,
-    };
-    // Mirrors the API's 409 rule, so the message comes before a request.
-    if (status === application.currentStatus && !input.note && !input.closeReason) {
-      return setFormError("Already in this status. Pick another status, or add a note.");
-    }
-    const check = updateStatusSchema.safeParse(input);
-    if (!check.success) return setFieldErrors(toFieldErrors(check.error.issues));
+    // The rules (new status, same-status date edit, note) live in
+    // planStatusSave and are unit-tested. No steps: nothing changed, so
+    // nothing is sent.
+    const steps = planStatusSave(application, { status, day, note, closeReason });
+    if (steps.length === 0) return;
 
+    for (const step of steps) {
+      const check =
+        step.kind === "edit-event" ? updateEventSchema.safeParse(step.input) : updateStatusSchema.safeParse(step.input);
+      if (!check.success) return setFieldErrors(toFieldErrors(check.error.issues));
+    }
+
+    saving.current = true;
     try {
-      await changeStatus.mutateAsync({ id: application.id, input });
+      for (const step of steps) {
+        if (step.kind === "edit-event") await updateEvent.mutateAsync({ eventId: step.eventId, input: step.input });
+        else await changeStatus.mutateAsync({ id: application.id, input: step.input });
+      }
     } catch (error) {
-      if (error instanceof ApiRequestError && error.fields.length > 0) {
+      if (error instanceof ApiRequestError && error.code === "already_in_status") {
+        // The API's safety net. The plan never sends this, but if another tab
+        // changed the status meanwhile, the refetch shows the truth; no message.
+      } else if (error instanceof ApiRequestError && error.fields.length > 0) {
         setFieldErrors(toFieldErrors(error.fields));
       } else {
-        setFormError(error instanceof Error ? error.message : "Could not change the status.");
+        setFormError(error instanceof Error ? error.message : "Could not save.");
       }
+    } finally {
+      saving.current = false;
     }
   }
 
   return (
     <form className="form-grid" onSubmit={handleSubmit} noValidate>
       <Field label="Move to" error={fieldErrors.status}>
-        <select value={status} onChange={(e) => setStatus(e.target.value as ApplicationStatus)}>
+        <select value={status} onChange={(e) => chooseStatus(e.target.value as ApplicationStatus)}>
           {APPLICATION_STATUSES.map((s) => (
             <option key={s} value={s}>
               {STATUS_LABELS[s]}
@@ -295,7 +317,7 @@ function ChangeStatusForm({ application }: { application: ApplicationWithTimelin
           ))}
         </select>
       </Field>
-      <Field label={statusDateLabel(status)} help="Today or earlier" error={fieldErrors.occurredAt}>
+      <Field label="Date of this change" help="Today or earlier" error={fieldErrors.occurredAt}>
         <input type="date" required max={localDay()} value={day} onChange={(e) => setDay(e.target.value)} />
       </Field>
       {status === "closed" && (
@@ -317,8 +339,8 @@ function ChangeStatusForm({ application }: { application: ApplicationWithTimelin
         <FormError message={formError} />
       </div>
       <div className="form-actions form-wide">
-        <button type="submit" className="button-primary" disabled={changeStatus.isPending}>
-          {changeStatus.isPending ? "Saving…" : "Save status"}
+        <button type="submit" className="button-primary">
+          Save
         </button>
       </div>
     </form>

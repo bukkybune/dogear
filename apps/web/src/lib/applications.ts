@@ -5,6 +5,7 @@ import type {
   CreateApplicationInput,
   CreateInterviewInput,
   UpdateApplicationInput,
+  UpdateEventInput,
   UpdateInterviewInput,
   UpdateStatusInput,
 } from "@dogear/shared";
@@ -115,3 +116,28 @@ export const useUpdateInterview = (applicationId: string) =>
 
 export const useDeleteInterview = (applicationId: string) =>
   useInterviewMutation(applicationId, (interviewId: string) => api.deleteInterview(applicationId, interviewId));
+
+// Timeline entries. The response is the application with its recomputed
+// status and timeline: put it in the drawer's cache, and refetch the list
+// (its status, lastActivityAt, and No reply flag may have changed).
+function useEventMutation<TVars>(
+  applicationId: string,
+  mutationFn: (vars: TVars) => Promise<ApplicationWithTimeline>,
+) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: async (updated) => {
+      queryClient.setQueryData(queryKeys.application(applicationId), updated);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.applications });
+    },
+  });
+}
+
+export const useUpdateEvent = (applicationId: string) =>
+  useEventMutation(applicationId, ({ eventId, input }: { eventId: string; input: UpdateEventInput }) =>
+    api.updateEvent(applicationId, eventId, input),
+  );
+
+export const useDeleteEvent = (applicationId: string) =>
+  useEventMutation(applicationId, (eventId: string) => api.deleteEvent(applicationId, eventId));

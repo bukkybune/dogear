@@ -6,6 +6,7 @@ import type {
   CreateInterviewInput,
   Interview,
   UpdateApplicationInput,
+  UpdateEventInput,
   UpdateInterviewInput,
   UpdateStatusInput,
 } from "@dogear/shared";
@@ -47,6 +48,17 @@ export const api = {
 
   deleteApplication: (id: string) =>
     client.request<void>(`/applications/${id}`, { method: "DELETE" }),
+
+  updateEvent: (applicationId: string, eventId: string, input: UpdateEventInput) =>
+    client.request<ApplicationWithTimeline>(`/applications/${applicationId}/events/${eventId}`, {
+      method: "PATCH",
+      body: input,
+    }),
+
+  deleteEvent: (applicationId: string, eventId: string) =>
+    client.request<ApplicationWithTimeline>(`/applications/${applicationId}/events/${eventId}`, {
+      method: "DELETE",
+    }),
 
   createInterview: (applicationId: string, input: CreateInterviewInput) =>
     client.request<Interview>(`/applications/${applicationId}/interviews`, { method: "POST", body: input }),
