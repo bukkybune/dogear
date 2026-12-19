@@ -1,0 +1,169 @@
+// Request schemas and response types for the Authorization routes. The API
+// validates every body with these; the web app checks its forms with the
+// same ones. Strict objects: an unknown key (say, userId) is a 400.
+import { z } from "zod";
+import {
+  AUTHORIZATION_DATE_MAX,
+  AUTHORIZATION_DATE_MIN,
+  AUTHORIZATION_TYPES,
+  EMPLOYER_MAX,
+  HOURS_PER_WEEK_MAX,
+  HOURS_PER_WEEK_MIN,
+  JOB_TITLE_MAX,
+  PERIOD_NOTE_MAX,
+  type AuthorizationType,
+} from "./constants";
+import { isCalendarDay, type CalendarDay } from "./days";
+
+export const authorizationTypeSchema = z.enum(AUTHORIZATION_TYPES);
+
+// A real calendar day in a sane range. A fixed range (not "N years from
+// today") keeps validation independent of the server's clock.
+export const authorizationDaySchema = z
+  .string()
+  .refine(isCalendarDay, "Use a date like 2026-10-01.")
+  .refine(
+    (day) => day >= AUTHORIZATION_DATE_MIN && day <= AUTHORIZATION_DATE_MAX,
+    `Use a date between ${AUTHORIZATION_DATE_MIN.slice(0, 4)} and ${AUTHORIZATION_DATE_MAX.slice(0, 4)}.`,
+  );
+
+// Optional text: trimmed, and blank means none (stored as null).
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .transform((value) => (value === "" ? null : value));
+
+const AT_LEAST_ONE_FIELD = {
+  message: "Send at least one field to change.",
+  when: (payload: { issues: readonly unknown[] }) => payload.issues.length === 0,
+};
+
+// End on or after start, when both are in the same body. On a PATCH that
+// sends only one of them, the API checks the merged values (and the database
+// CHECK backs it up).
+const endNotBeforeStart = {
+  path: ["endDate"],
+  message: "The end date cannot be before the start date.",
+};
+const datesOrdered = (input: { startDate?: CalendarDay; endDate?: CalendarDay | null }) =>
+  !input.startDate || !input.endDate || input.endDate >= input.startDate;
+
+// --- Periods ---------------------------------------------------------------
+
+export const createPeriodSchema = z
+  .strictObject({
+    type: authorizationTypeSchema,
+    startDate: authorizationDaySchema,
+    endDate: authorizationDaySchema.nullish(),
+    note: optionalText(PERIOD_NOTE_MAX).nullish(),
+  })
+  .refine(datesOrdered, endNotBeforeStart);
+
+export type CreatePeriodInput = z.input<typeof createPeriodSchema>;
+
+// A missing key leaves a field as is; null clears endDate or note. The type
+// can change only while the period has no jobs (checked by the API).
+export const updatePeriodSchema = z
+  .strictObject({
+    type: authorizationTypeSchema.optional(),
+    startDate: authorizationDaySchema.optional(),
+    endDate: authorizationDaySchema.nullable().optional(),
+    note: optionalText(PERIOD_NOTE_MAX).nullable().optional(),
+  })
+  .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD)
+  .refine(datesOrdered, endNotBeforeStart);
+
+export type UpdatePeriodInput = z.input<typeof updatePeriodSchema>;
+
+// --- Jobs ------------------------------------------------------------------
+
+const hoursPerWeekSchema = z
+  .number()
+  .int("Use a whole number of hours.")
+  .min(HOURS_PER_WEEK_MIN, `At least ${HOURS_PER_WEEK_MIN} hour a week.`)
+  .max(HOURS_PER_WEEK_MAX, `At most ${HOURS_PER_WEEK_MAX} hours a week.`);
+
+const employerSchema = z.string().trim().min(1, "Required.").max(EMPLOYER_MAX);
+
+export const createJobSchema = z
+  .strictObject({
+    employer: employerSchema,
+    jobTitle: optionalText(JOB_TITLE_MAX).nullish(),
+    startDate: authorizationDaySchema,
+    // Null or missing: "I still work here".
+    endDate: authorizationDaySchema.nullish(),
+    hoursPerWeek: hoursPerWeekSchema,
+    // Required, never guessed: they decide whether the job stops the count.
+    paid: z.boolean(),
+    relatedToField: z.boolean(),
+  })
+  .refine(datesOrdered, endNotBeforeStart);
+
+export type CreateJobInput = z.input<typeof createJobSchema>;
+
+export const updateJobSchema = z
+  .strictObject({
+    employer: employerSchema.optional(),
+    jobTitle: optionalText(JOB_TITLE_MAX).nullable().optional(),
+    startDate: authorizationDaySchema.optional(),
+    endDate: authorizationDaySchema.nullable().optional(),
+    hoursPerWeek: hoursPerWeekSchema.optional(),
+    paid: z.boolean().optional(),
+    relatedToField: z.boolean().optional(),
+  })
+  .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD)
+  .refine(datesOrdered, endNotBeforeStart);
+
+export type UpdateJobInput = z.input<typeof updateJobSchema>;
+
+// --- Profile toggle --------------------------------------------------------
+
+// PATCH /me: only the Authorization module toggle for now.
+export const updateMeSchema = z.strictObject({ authorizationEnabled: z.boolean() });
+
+export type UpdateMeInput = z.input<typeof updateMeSchema>;
+
+// --- Params ----------------------------------------------------------------
+
+export const periodParamsSchema = z.strictObject({ id: z.uuid() });
+export const jobParamsSchema = z.strictObject({ id: z.uuid(), jobId: z.uuid() });
+
+// --- Responses -------------------------------------------------------------
+
+export type EmploymentRecord = {
+  id: string;
+  employer: string;
+  jobTitle: string | null;
+  startDate: CalendarDay;
+  endDate: CalendarDay | null;
+  hoursPerWeek: number;
+  paid: boolean;
+  relatedToField: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AuthorizationPeriod = {
+  id: string;
+  type: AuthorizationType;
+  startDate: CalendarDay;
+  endDate: CalendarDay | null;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: EmploymentRecord[] };
+
+// GET /authorization: the whole page in one response. No computed numbers:
+// the client derives them for its own "today".
+export type AuthorizationResponse = {
+  enabled: boolean;
+  periods: AuthorizationPeriodWithJobs[];
+};
+
+// Which period types may not overlap each other (the STEM carry-over pairs a
+// STEM period with the OPT right before it, which needs them to be in order).
+export const NON_OVERLAPPING_TYPES = ["opt", "stem_opt"] as const satisfies readonly AuthorizationType[];

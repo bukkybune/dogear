@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import {
+  createJobSchema,
+  createPeriodSchema,
+  jobParamsSchema,
+  updateJobSchema,
+  updateMeSchema,
+  updatePeriodSchema,
+} from "./schemas";
+
+const paths = (result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) =>
+  result.success ? [] : result.error!.issues.map((issue) => issue.path.join("."));
+
+describe("createPeriodSchema", () => {
+  const ok = { type: "opt", startDate: "2026-10-01", endDate: "2027-09-30" };
+
+  it("accepts a period, with or without an end date", () => {
+    expect(createPeriodSchema.parse(ok)).toEqual(ok);
+    expect(createPeriodSchema.safeParse({ type: "opt", startDate: "2026-10-01" }).success).toBe(true);
+    expect(createPeriodSchema.safeParse({ ...ok, endDate: null }).success).toBe(true);
+    expect(createPeriodSchema.safeParse({ ...ok, endDate: "2026-10-01" }).success).toBe(true); // one day
+  });
+
+  it("turns a blank note into null and trims a real one", () => {
+    expect(createPeriodSchema.parse({ ...ok, note: "   " }).note).toBeNull();
+    expect(createPeriodSchema.parse({ ...ok, note: "  EAD card  " }).note).toBe("EAD card");
+  });
+
+  it.each([
+    ["an unknown type", { type: "h1b" }, "type"],
+    ["a missing start", { startDate: undefined }, "startDate"],
+    ["Feb 30", { startDate: "2026-02-30" }, "startDate"],
+    ["a timestamp", { startDate: "2026-10-01T00:00:00Z" }, "startDate"],
+    ["a date before 2000", { startDate: "1999-12-31" }, "startDate"],
+    ["a date after 2100", { endDate: "2101-01-01" }, "endDate"],
+    ["an end before the start", { endDate: "2026-09-30" }, "endDate"],
+    ["a note over 2000 characters", { note: "x".repeat(2001) }, "note"],
+    ["a userId", { userId: "00000000-0000-0000-0000-000000000000" }, ""],
+  ])("rejects %s", (_label, change, path) => {
+    expect(paths(createPeriodSchema.safeParse({ ...ok, ...change }))).toContain(path);
+  });
+
+  it("accepts the range edges", () => {
+    expect(createPeriodSchema.safeParse({ type: "opt", startDate: "2000-01-01", endDate: "2100-12-31" }).success).toBe(true);
+  });
+});
+
+describe("updatePeriodSchema", () => {
+  it("needs at least one field, and lets null clear the end date and note", () => {
+    expect(paths(updatePeriodSchema.safeParse({}))).toEqual([""]);
+    expect(updatePeriodSchema.parse({ endDate: null, note: null })).toEqual({ endDate: null, note: null });
+  });
+
+  it("checks the order only when both dates are sent", () => {
+    expect(updatePeriodSchema.safeParse({ endDate: "2020-01-01" }).success).toBe(true); // API checks merged values
+    expect(paths(updatePeriodSchema.safeParse({ startDate: "2026-10-01", endDate: "2026-09-30" }))).toContain("endDate");
+  });
+
+  it("cannot clear the start date or the type", () => {
+    expect(updatePeriodSchema.safeParse({ startDate: null }).success).toBe(false);
+    expect(updatePeriodSchema.safeParse({ type: null }).success).toBe(false);
+  });
+});
+
+describe("createJobSchema", () => {
+  const ok = {
+    employer: "Globex",
+    jobTitle: "Software engineer",
+    startDate: "2026-11-17",
+    hoursPerWeek: 40,
+    paid: true,
+    relatedToField: true,
+  };
+
+  it("accepts a job, and an open end (still working there)", () => {
+    expect(createJobSchema.safeParse(ok).success).toBe(true);
+    expect(createJobSchema.safeParse({ ...ok, endDate: null }).success).toBe(true);
+    expect(createJobSchema.parse({ ...ok, jobTitle: "  " }).jobTitle).toBeNull();
+  });
+
+  it.each([
+    ["a blank employer", { employer: "   " }, "employer"],
+    ["a 201-character employer", { employer: "x".repeat(201) }, "employer"],
+    ["a 201-character title", { jobTitle: "x".repeat(201) }, "jobTitle"],
+    ["0 hours", { hoursPerWeek: 0 }, "hoursPerWeek"],
+    ["169 hours", { hoursPerWeek: 169 }, "hoursPerWeek"],
+    ["20.5 hours", { hoursPerWeek: 20.5 }, "hoursPerWeek"],
+    ["hours as text", { hoursPerWeek: "40" }, "hoursPerWeek"],
+    ["a missing paid", { paid: undefined }, "paid"],
+    ["a missing related to field", { relatedToField: undefined }, "relatedToField"],
+    ["paid as text", { paid: "yes" }, "paid"],
+    ["an end before the start", { endDate: "2026-11-16" }, "endDate"],
+    ["a pay amount", { salary: 90000 }, ""],
+    ["an application link (later)", { applicationId: "00000000-0000-0000-0000-000000000000" }, ""],
+  ])("rejects %s", (_label, change, path) => {
+    expect(paths(createJobSchema.safeParse({ ...ok, ...change }))).toContain(path);
+  });
+
+  it("accepts the hour edges", () => {
+    expect(createJobSchema.safeParse({ ...ok, hoursPerWeek: 1 }).success).toBe(true);
+    expect(createJobSchema.safeParse({ ...ok, hoursPerWeek: 168 }).success).toBe(true);
+  });
+});
+
+describe("updateJobSchema", () => {
+  it("needs at least one field; null clears the title and end, not the employer", () => {
+    expect(paths(updateJobSchema.safeParse({}))).toEqual([""]);
+    expect(updateJobSchema.parse({ jobTitle: null, endDate: null })).toEqual({ jobTitle: null, endDate: null });
+    expect(updateJobSchema.safeParse({ employer: null }).success).toBe(false);
+    expect(updateJobSchema.safeParse({ paid: null }).success).toBe(false);
+  });
+});
+
+describe("updateMeSchema and params", () => {
+  it("takes only authorizationEnabled", () => {
+    expect(updateMeSchema.safeParse({ authorizationEnabled: false }).success).toBe(true);
+    expect(updateMeSchema.safeParse({}).success).toBe(false);
+    expect(updateMeSchema.safeParse({ authorizationEnabled: false, name: "x" }).success).toBe(false);
+  });
+
+  it("rejects malformed ids", () => {
+    expect(jobParamsSchema.safeParse({ id: "not-a-uuid", jobId: "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f" }).success).toBe(false);
+  });
+});
