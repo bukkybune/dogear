@@ -71,7 +71,7 @@ The "no reply" flag is not an API field: compute it with `isNoReply` from `packa
 `200` with an `ApplicationWithTimeline`: an `Application` plus `timeline: StatusEvent[]`, oldest first (by `occurredAt`, then `createdAt`), and `interviews: Interview[]`, earliest first. `404` if not found or not yours.
 
 ### `PATCH /applications/:id/status`
-Change status: locks the row, inserts a status event, and recomputes `currentStatus` from the latest event (by `occurredAt`, ties by `createdAt`), in one transaction. A backfilled event older than the latest does not change `currentStatus`.
+Change status: locks the row, inserts a status event, and recomputes `currentStatus`, in one transaction. **The current status is the most recently recorded event's** (`createdAt`, then `occurredAt`, then `id`), so a move always becomes current, whatever `occurredAt` it is given (including moving back to `saved` with a past date). `occurredAt` only places the entry in the timeline.
 
 | Field | Rule |
 |---|---|
@@ -88,7 +88,7 @@ Edit a timeline entry. Allowlist: `occurredAt` (not more than 5 minutes in the f
 ### `DELETE /applications/:id/events/:eventId`
 Remove a timeline entry. `409 last_event` if it is the application's only entry.
 
-Both run in one transaction: lock the application row filtered by the caller (`SELECT … FOR UPDATE`; no row → `404`), change the event filtered by that application (another application's event → `404`), then recompute `currentStatus` from the latest remaining event (by `occurredAt`, ties by `createdAt`) and refresh `updatedAt`. So moving an older entry's date past the latest one changes the status, and deleting the latest entry reverts to the previous status. Both return `200` with the updated `ApplicationWithTimeline`.
+Both run in one transaction: lock the application row filtered by the caller (`SELECT … FOR UPDATE`; no row → `404`), change the event filtered by that application (another application's event → `404`), then recompute `currentStatus` from the most recently recorded remaining event and refresh `updatedAt`. So editing any entry's date never changes the status; deleting the most recently recorded entry reverts to the one recorded before it; deleting any other entry leaves the status alone. Both return `200` with the updated `ApplicationWithTimeline`.
 
 ### `PATCH /applications/:id`
 Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFollowUpOn`, `notes`, with the same rules as create.
@@ -136,7 +136,7 @@ Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, cre
 
 Clients show `linkOrLocation` as a link only when `new URL()` parses it with an `http:` or `https:` protocol (with `rel="noopener noreferrer"`); otherwise as plain text.
 
-`closedReason` on an application is derived, never stored on it: while `currentStatus` is `closed`, it is the most recent close reason from a closed event with no non-closed event after it; otherwise null. So reopening clears it, closing again without a reason does not bring an old one back, and a note-only closed event keeps it. On a `StatusEvent`, `closedReason` is the reason stored on that event (closed events only).
+`closedReason` on an application is derived, never stored on it: while `currentStatus` is `closed`, it is the close reason of the most recently recorded closed event that has one, with no non-closed event recorded after it (the same recording order as `currentStatus`, not dates); otherwise null. So reopening clears it, closing again without a reason does not bring an old one back, and a note-only closed event keeps it. On a `StatusEvent`, `closedReason` is the reason stored on that event (closed events only).
 
 ## Tests
 `pnpm test` in `apps/api` runs Vitest against the dev Supabase database as test users 2 and 3 (credentials in the gitignored `apps/api/.env.test`). A guard refuses to run unless `SUPABASE_URL` and `DATABASE_URL` both point at the project named by `TEST_DEV_PROJECT_REF`.

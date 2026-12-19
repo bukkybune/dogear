@@ -25,10 +25,12 @@ type UpdateStatusInput = z.output<typeof updateStatusSchema>;
 type UpdateFieldsInput = z.output<typeof updateApplicationSchema>;
 
 // Derived closedReason: while the application is closed, the most recent
-// close reason recorded since it was last open. A closed event "counts" only
-// if no non-closed event comes after it, so reopening clears the reason and
-// closing again later does not bring an old one back. A note-only closed
-// event keeps the reason.
+// close reason recorded since it was last open. Uses the same order as the
+// current status: the order entries were RECORDED (created_at, then
+// occurred_at, then id), not their dates. A closed entry counts only if no
+// non-closed entry was recorded after it, so reopening clears the reason,
+// closing again later does not bring an old one back, and a note-only
+// closed entry keeps it.
 //
 // Written as plain SQL with every table named, so the columns cannot render
 // unqualified (the bare "id" trap from lastActivityAt). Works in SELECT and
@@ -42,9 +44,10 @@ const closedReason = sql<CloseReason | null>`(
         select 1 from "status_events" as "later"
         where "later"."application_id" = "reason"."application_id"
           and "later"."status" <> 'closed'
-          and ("later"."occurred_at", "later"."created_at") > ("reason"."occurred_at", "reason"."created_at")
+          and ("later"."created_at", "later"."occurred_at", "later"."id")
+            > ("reason"."created_at", "reason"."occurred_at", "reason"."id")
       )
-    order by "reason"."occurred_at" desc, "reason"."created_at" desc
+    order by "reason"."created_at" desc, "reason"."occurred_at" desc, "reason"."id" desc
     limit 1
   ) end
 )`;
@@ -224,16 +227,20 @@ async function lockOwnedApplication(tx: Tx, userId: string, id: string) {
   return locked;
 }
 
-// current_status is always the latest event's status: by occurred_at, ties
-// going to the most recently recorded (created_at). Never set directly, so a
-// backfilled, edited, or deleted event cannot leave it wrong. The UPDATE also
-// refreshes updated_at (the schema's $onUpdate).
+// current_status is always the status of the most recently RECORDED entry
+// (created_at; ties, which clock_timestamp() makes practically impossible,
+// fall back to occurred_at, then id). occurred_at only orders the timeline
+// and feeds last activity, No reply, and charts: backdating an entry, or
+// editing its date, never changes the status. A status move always becomes
+// current, whatever date it is given. Never set directly; deleting the most
+// recently recorded entry reverts to the one recorded before it. The UPDATE
+// also refreshes updated_at (the schema's $onUpdate).
 async function recomputeCurrentStatus(tx: Tx, userId: string, id: string) {
   const [latest] = await tx
     .select({ status: statusEvents.status })
     .from(statusEvents)
     .where(eq(statusEvents.applicationId, id))
-    .orderBy(desc(statusEvents.occurredAt), desc(statusEvents.createdAt))
+    .orderBy(desc(statusEvents.createdAt), desc(statusEvents.occurredAt), desc(statusEvents.id))
     .limit(1);
   if (!latest) throw new Error("An application has no status events");
   await tx

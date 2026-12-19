@@ -79,14 +79,15 @@ describe("PATCH /applications/:id/status", () => {
     expect(await storedStatus(id)).toBe("interview");
   });
 
-  it("keeps the current status from the latest event when a past event is backfilled", async () => {
+  it("a move with a past date still becomes the current status (latest recorded wins)", async () => {
     const id = await createApplied("2026-12-01T00:00:00Z");
     await setStatus(tokenA, id, { status: "interview", occurredAt: "2026-12-10T00:00:00Z" });
-    // Backfill a screen on Dec 5: before the interview.
+    // Move to Screen dated Dec 5, before the interview: it is the latest
+    // choice, so it is current; the timeline still orders by date.
     const res = await setStatus(tokenA, id, { status: "screen", occurredAt: "2026-12-05T00:00:00Z" });
 
     expect(res.statusCode).toBe(200);
-    expect(res.json().currentStatus).toBe("interview");
+    expect(res.json().currentStatus).toBe("screen");
     expect(res.json().timeline.map((e: { status: string }) => e.status)).toEqual([
       "applied",
       "screen",
@@ -94,7 +95,7 @@ describe("PATCH /applications/:id/status", () => {
     ]);
   });
 
-  it("breaks a tie on occurredAt with the most recently recorded event", async () => {
+  it("a move dated the same instant as the previous entry becomes current", async () => {
     const same = "2026-12-01T00:00:00Z";
     const id = await createApplied(same);
     const res = await setStatus(tokenA, id, { status: "screen", occurredAt: same });
@@ -143,10 +144,14 @@ describe("PATCH /applications/:id/status", () => {
     ]);
     expect([r1.statusCode, r2.statusCode]).toEqual([200, 200]);
 
-    // Whichever finished last, the stored status matches the latest event.
+    // Whichever finished last, the stored status matches the most recently
+    // recorded entry.
     const body = (await getOne(tokenA, id)).json();
     expect(body.timeline).toHaveLength(3);
-    expect(body.currentStatus).toBe(body.timeline.at(-1).status);
+    const latestRecorded = [...body.timeline].sort(
+      (a: { createdAt: string }, b: { createdAt: string }) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+    )[0];
+    expect(body.currentStatus).toBe(latestRecorded.status);
   });
 
   it("leaves no partial data when updating current_status fails", async () => {

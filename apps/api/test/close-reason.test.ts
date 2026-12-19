@@ -123,17 +123,43 @@ describe("derived closedReason", () => {
     expect(res.json().closedReason).toBeNull();
   });
 
-  it("ignores a backfilled closed event that a later event reopened", async () => {
+  it("a close dated before an earlier-recorded entry still closes, with its reason", async () => {
     const id = await createApplied(); // applied Dec 1
     await setStatus(id, { status: "interview", occurredAt: "2026-12-10T00:00:00Z" });
-    // Backfill: closed on Dec 5, before the interview. Still in interview.
+    // Closed, dated Dec 5 (before the interview's date) but recorded last.
     const res = await setStatus(id, {
       status: "closed",
       closeReason: "rejected",
       occurredAt: "2026-12-05T00:00:00Z",
     });
-    expect(res.json().currentStatus).toBe("interview");
-    expect(res.json().closedReason).toBeNull();
+    expect(res.json().currentStatus).toBe("closed");
+    expect(res.json().closedReason).toBe("rejected");
+  });
+
+  it("closed → reopened → closed again follows recording order, not dates", async () => {
+    const id = await createApplied(); // applied Dec 1
+    const closed = await setStatus(id, {
+      status: "closed",
+      closeReason: "rejected",
+      occurredAt: "2026-12-15T00:00:00Z",
+    });
+    expect(closed.statusCode).toBe(200);
+    expect(closed.json().closedReason).toBe("rejected");
+
+    // Reopened, dated Dec 5: earlier than the close (Dec 15), but recorded after it.
+    const reopened = await setStatus(id, { status: "applied", occurredAt: "2026-12-05T00:00:00Z" });
+    expect(reopened.json().currentStatus).toBe("applied");
+    expect(reopened.json().closedReason).toBeNull();
+
+    // Closed again with no reason, dated Dec 3: the old "rejected" (recorded
+    // before the reopen) must not come back, even though its date is later.
+    const closedAgain = await setStatus(id, { status: "closed", occurredAt: "2026-12-03T00:00:00Z" });
+    expect(closedAgain.json().currentStatus).toBe("closed");
+    expect(closedAgain.json().closedReason).toBeNull();
+
+    // A reason given now applies.
+    const withReason = await setStatus(id, { status: "closed", closeReason: "withdrawn" });
+    expect(withReason.json().closedReason).toBe("withdrawn");
   });
 
   it("appears on list items and on create and edit responses", async () => {

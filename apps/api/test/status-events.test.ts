@@ -121,17 +121,19 @@ describe("PATCH /applications/:id/events/:eventId", () => {
 });
 
 describe("recomputing the current status", () => {
-  it("moving an older event's date past the latest one changes the current status", async () => {
+  it("editing an older entry's date never changes the current status", async () => {
     const { id, events } = await setup([{ status: "interview", occurredAt: "2026-12-10T12:00:00.000Z" }]);
     expect((await stored(id)).currentStatus).toBe("interview");
 
+    // Applied now has the latest date, but Interview was recorded later.
     const applied = events.find((e) => e.status === "applied")!;
     const res = await editEvent(tokenA, id, applied.id, { occurredAt: "2026-12-15T12:00:00.000Z" });
-    expect(res.json().currentStatus).toBe("applied");
-    expect((await stored(id)).currentStatus).toBe("applied");
+    expect(res.json().currentStatus).toBe("interview");
+    expect((await stored(id)).currentStatus).toBe("interview");
+    expect(res.json().timeline.at(-1).status).toBe("applied"); // the timeline still orders by date
   });
 
-  it("breaks a tie on occurredAt with the most recently recorded event", async () => {
+  it("editing a date to tie with another entry does not change the status", async () => {
     const { id, events } = await setup([{ status: "screen", occurredAt: "2026-12-10T12:00:00.000Z" }]);
     // Move "applied" (recorded first) onto the same instant as "screen".
     const applied = events.find((e) => e.status === "applied")!;
@@ -147,6 +149,40 @@ describe("recomputing the current status", () => {
     expect(res.json().currentStatus).toBe("interview");
     expect(res.json().timeline).toHaveLength(2); // edited in place, no new event
     expect(res.json().timeline.at(-1)).toMatchObject({ id: interview.id, occurredAt: "2026-12-08T12:00:00.000Z" });
+  });
+});
+
+describe("regression: backdating the current status's date", () => {
+  // Reported bug: a job added today (default Saved) and moved to Applied;
+  // the status form's same-status date edit moves Applied 3 days back; the
+  // job flips to Saved because Saved now has the later occurred_at.
+  it("keeps the status the user chose when its date is moved earlier", async () => {
+    const created = await req("POST", "/applications", tokenA, { company: "Repro", roleTitle: "SWE" });
+    const id: string = created.json().id;
+    await req("PATCH", `/applications/${id}/status`, tokenA, { status: "applied" });
+    const applied = (await req("GET", `/applications/${id}`, tokenA))
+      .json()
+      .timeline.find((e: Event) => e.status === "applied") as Event;
+
+    const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    // Exactly what the status form sends for "same status, date changed".
+    const res = await editEvent(tokenA, id, applied.id, { occurredAt: threeDaysAgo });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().currentStatus).toBe("applied");
+    expect((await stored(id)).currentStatus).toBe("applied");
+  });
+
+  it("a deliberate move back to Saved with a past date makes it Saved", async () => {
+    const { id } = await setup([{ status: "screen", occurredAt: "2026-12-05T12:00:00.000Z" }]);
+    const res = await req("PATCH", `/applications/${id}/status`, tokenA, {
+      status: "saved",
+      occurredAt: "2026-11-25T12:00:00.000Z", // earlier than every other entry
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().currentStatus).toBe("saved");
+    expect((await stored(id)).currentStatus).toBe("saved");
+    expect(res.json().timeline[0].status).toBe("saved"); // oldest by date
   });
 });
 
@@ -166,6 +202,16 @@ describe("DELETE /applications/:id/events/:eventId", () => {
     expect(res.json().timeline.map((e: Event) => e.status)).toEqual(["applied", "screen"]);
     expect(await storedEvent(latest.id)).toBeUndefined();
     expect((await stored(id)).updatedAt.getTime()).toBeGreaterThan(before.getTime());
+  });
+
+  it("deleting an entry that is not the most recently recorded leaves the status alone", async () => {
+    const { id, events } = await setup([
+      { status: "screen", occurredAt: "2026-12-05T12:00:00.000Z" },
+      { status: "interview", occurredAt: "2026-12-10T12:00:00.000Z" },
+    ]);
+    const screen = events.find((e) => e.status === "screen")!;
+    const res = await removeEvent(tokenA, id, screen.id);
+    expect(res.json().currentStatus).toBe("interview");
   });
 
   it("refuses to delete the last event (409) and keeps it", async () => {
