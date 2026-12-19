@@ -120,3 +120,15 @@ export function writeExpanded(storage: Pick<Storage, "setItem"> | undefined, exp
     // Not remembered this time.
   }
 }
+
+// Display order: open columns first (in status order), then folded rails at
+// the far right (also in status order). Ordering the data, not the CSS,
+// keeps what is on screen, the DOM, and the Tab order the same. Expanding a
+// rail puts its column back in its natural place among the open ones.
+export function orderColumns<T extends ApplicationStatus>(
+  columns: readonly T[],
+  folded: readonly boolean[],
+): { status: T; folded: boolean }[] {
+  const all = columns.map((status, i) => ({ status, folded: folded[i] ?? false }));
+  return [...all.filter((c) => !c.folded), ...all.filter((c) => c.folded)];
+}

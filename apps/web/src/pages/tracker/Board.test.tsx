@@ -119,13 +119,46 @@ describe("Board folding (trays and rails)", () => {
     expect(screen.getByRole("button", { name: "Expand Offer column, 0 jobs" })).toBeTruthy();
   });
 
-  it("lays out trays and rails in board order", () => {
+  it("renders open trays first and rails at the far right, in DOM and Tab order", () => {
     renderBoard();
-    const grid = (document.querySelector(".board") as HTMLElement).style.gridTemplateColumns;
-    // saved (empty), applied, screen, interview (empty), offer (empty), closed
-    expect(grid).toBe(
-      "var(--rail-width) minmax(0, 1fr) minmax(0, 1fr) var(--rail-width) var(--rail-width) var(--rail-width)",
+    // Applied and Screen have jobs; Saved, Interview, Offer (empty) and
+    // Closed fold. Rails keep their status order among themselves.
+    const order = [...document.querySelectorAll<HTMLElement>("[data-column]")].map(
+      (c) => c.dataset.column + (c.classList.contains("rail") ? "*" : ""),
     );
+    expect(order).toEqual(["applied", "screen", "saved*", "interview*", "offer*", "closed*"]);
+    const grid = (document.querySelector(".board") as HTMLElement).style.gridTemplateColumns;
+    expect(grid).toBe(
+      "minmax(0, 1fr) minmax(0, 1fr) var(--rail-width) var(--rail-width) var(--rail-width) var(--rail-width)",
+    );
+    // Tab order follows the DOM: the first rail comes after every card control.
+    const focusables = [...document.querySelectorAll<HTMLElement>(".board select, .board button")];
+    const firstRail = focusables.findIndex((el) => el.classList.contains("rail-button"));
+    expect(focusables.slice(firstRail).every((el) => el.classList.contains("rail-button"))).toBe(true);
+  });
+
+  it("moves an expanded middle column back to its natural place", async () => {
+    renderBoard();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Expand Interview column, 0 jobs" }));
+    });
+    const order = [...document.querySelectorAll<HTMLElement>("[data-column]")].map(
+      (c) => c.dataset.column + (c.classList.contains("rail") ? "*" : ""),
+    );
+    expect(order).toEqual(["applied", "screen", "interview", "saved*", "offer*", "closed*"]);
+  });
+
+  it("unfolds an empty column when a card moves into it, back in its natural place", async () => {
+    renderBoard();
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Change status for Engineer at Acme"), { target: { value: "saved" } });
+    });
+    const order = [...document.querySelectorAll<HTMLElement>("[data-column]")].map(
+      (c) => c.dataset.column + (c.classList.contains("rail") ? "*" : ""),
+    );
+    expect(order).toEqual(["saved", "screen", "applied*", "interview*", "offer*", "closed*"]);
+    // Focus followed the card to Saved.
+    expect(document.activeElement).toBe(within(column("saved")).getByLabelText("Change status for Engineer at Acme"));
   });
 
   it("after a keyboard move into a folded column, focuses that rail", async () => {

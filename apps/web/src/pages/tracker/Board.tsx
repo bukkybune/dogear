@@ -18,6 +18,7 @@ import {
   foldable,
   groupByStatus,
   isFolded,
+  orderColumns,
   readExpanded,
   writeExpanded,
 } from "../../lib/board";
@@ -69,7 +70,12 @@ export function Board({
     writeExpanded(browserStorage(), next);
   }
 
-  const folded = columns.map((status) => isFolded(status, groups.get(status)?.length ?? 0, expanded));
+  // Rails go to the far right, in the data (not CSS), so DOM and Tab order
+  // match the screen.
+  const ordered = orderColumns(
+    columns,
+    columns.map((status) => isFolded(status, groups.get(status)?.length ?? 0, expanded)),
+  );
 
   // The latest list and handler, for the long-lived drop monitor below.
   const latest = useRef({ applications, onMove });
@@ -129,12 +135,12 @@ export function Board({
       ref={boardRef}
       className="board"
       aria-label="Board"
-      // Open trays share the width; rails are fixed (see boardGridTemplate).
-      style={{ gridTemplateColumns: boardGridTemplate(folded) }}
+      // Open trays share the width, then the fixed-width rails (boardGridTemplate).
+      style={{ gridTemplateColumns: boardGridTemplate(ordered.map((c) => c.folded)) }}
     >
-      {columns.map((status, i) => {
+      {ordered.map(({ status, folded }) => {
         const cards = groups.get(status) ?? [];
-        return folded[i] ? (
+        return folded ? (
           <Rail key={status} status={status} count={cards.length} onExpand={() => setColumnExpanded(status, true)} />
         ) : (
           <Tray

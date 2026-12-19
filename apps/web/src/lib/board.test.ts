@@ -7,6 +7,7 @@ import {
   foldable,
   groupByStatus,
   isFolded,
+  orderColumns,
   readExpanded,
   writeExpanded,
   parseView,
@@ -135,5 +136,46 @@ describe("folding (trays and rails)", () => {
     const throwing = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
     expect(readExpanded(throwing).size).toBe(0);
     expect(() => writeExpanded(throwing, new Set())).not.toThrow();
+  });
+});
+
+describe("orderColumns (rails at the far right)", () => {
+  const all = ["saved", "applied", "screen", "interview", "offer", "closed"] as const;
+  const order = (folded: boolean[]) => orderColumns(all, folded).map((c) => (c.folded ? `${c.status}*` : c.status));
+
+  it("puts open columns first, then rails, each in status order", () => {
+    // Saved, Interview (in the middle) and Closed folded.
+    expect(order([true, false, false, true, false, true])).toEqual([
+      "applied",
+      "screen",
+      "offer",
+      "saved*",
+      "interview*",
+      "closed*",
+    ]);
+  });
+
+  it("returns an expanded column to its natural place", () => {
+    // Interview expanded: back between Screen and Offer.
+    expect(order([true, false, false, false, false, true])).toEqual([
+      "applied",
+      "screen",
+      "interview",
+      "offer",
+      "saved*",
+      "closed*",
+    ]);
+  });
+
+  it("keeps natural order when nothing is folded, or everything is", () => {
+    expect(order([false, false, false, false, false, false])).toEqual([...all]);
+    expect(order([true, true, true, true, true, true])).toEqual(all.map((s) => `${s}*`));
+  });
+
+  it("makes the grid open trays then rails", () => {
+    const ordered = orderColumns(all, [true, false, false, true, false, true]);
+    expect(boardGridTemplate(ordered.map((c) => c.folded))).toBe(
+      "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) var(--rail-width) var(--rail-width) var(--rail-width)",
+    );
   });
 });
