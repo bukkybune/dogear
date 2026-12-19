@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
-  ApplicationList,
   ApplicationWithTimeline,
   CreateApplicationInput,
   CreateInterviewInput,
@@ -10,13 +9,22 @@ import type {
   UpdateStatusInput,
 } from "@dogear/shared";
 import { api } from "./api";
+import { loadAllApplications, PAGE_SIZE, type AllApplications } from "./load-all";
+import { sortByActivity } from "./tracker-filters";
 import { queryKeys } from "./query";
 
 // React hooks for application data. Components use these instead of calling
 // the API directly, so caching and refreshing live in one place.
 
+// Every job, all pages (up to LOAD_ALL_CAP), so search and filters never miss
+// one. Same cache key as before, so every mutation that invalidates the list
+// reloads all pages. Sorted for display (the API pages in creation order).
 export function useApplications() {
-  return useQuery({ queryKey: queryKeys.applications, queryFn: api.listApplications });
+  return useQuery({
+    queryKey: queryKeys.applications,
+    queryFn: () => loadAllApplications((cursor) => api.listApplications(cursor, PAGE_SIZE)),
+    select: (data) => ({ ...data, applications: sortByActivity(data.applications) }),
+  });
 }
 
 // One application with its timeline, for the drawer.
@@ -59,8 +67,8 @@ export function useChangeStatus() {
     onMutate: async ({ id, input }) => {
       // Stop in-flight list fetches so they cannot overwrite the optimistic value.
       await queryClient.cancelQueries({ queryKey: queryKeys.applications });
-      const previous = queryClient.getQueryData<ApplicationList>(queryKeys.applications);
-      queryClient.setQueryData<ApplicationList>(queryKeys.applications, (list) =>
+      const previous = queryClient.getQueryData<AllApplications>(queryKeys.applications);
+      queryClient.setQueryData<AllApplications>(queryKeys.applications, (list) =>
         list && {
           ...list,
           applications: list.applications.map((a) =>

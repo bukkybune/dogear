@@ -30,7 +30,11 @@ const client = createApiClient({
 
 // One function per route (docs/api.md), typed with packages/shared.
 export const api = {
-  listApplications: () => client.request<ApplicationList>("/applications"),
+  // One page; the Tracker walks every page with loadAllApplications.
+  listApplications: (cursor: string | null = null, limit = 500) =>
+    client.request<ApplicationList>(
+      `/applications?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    ),
 
   getApplication: (id: string) => client.request<ApplicationWithTimeline>(`/applications/${id}`),
 

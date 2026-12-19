@@ -942,3 +942,132 @@ td > .tag:first-child {
   color: var(--clay-text);
   font-weight: 500;
 }
+
+/* Tracker filters (mockup: search, Status ▾, Source ▾) */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.filter-search {
+  flex: 1 1 260px;
+}
+
+.filter-search input {
+  width: 100%;
+  font: inherit;
+  padding: 9px 14px;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+}
+
+.menu {
+  position: relative;
+}
+
+.menu-trigger,
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+/* Hide the default disclosure triangle; we draw our own caret. */
+.menu-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.menu-caret {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.menu-count {
+  font-weight: 500;
+  color: var(--clay-text);
+}
+
+.menu[open] > .menu-trigger,
+.chip[aria-pressed="true"] {
+  background: var(--clay-light);
+  border-color: var(--clay-light);
+  color: var(--clay-text);
+}
+
+.menu-panel {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 180px;
+  margin: 0;
+  padding: 8px;
+  display: grid;
+  gap: 2px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+  box-shadow: 0 6px 20px rgb(59 47 38 / 0.12);
+}
+
+.menu-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.menu-option:hover {
+  background: var(--page);
+}
+
+.menu-clear {
+  justify-self: start;
+  margin: 4px 8px 2px;
+  font-size: 0.875rem;
+}
+
+.results-count {
+  min-height: 1.5em;
+  margin: 4px 0 12px;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.results-count:focus {
+  outline: none;
+}
+
+.results-count:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
