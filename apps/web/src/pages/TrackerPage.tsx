@@ -1,23 +1,18 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, Outlet, useLocation, useSearchParams } from "react-router";
+import { useRef, useState } from "react";
+import { Link, Outlet, useLocation } from "react-router";
 import type { ApplicationListItem, ApplicationStatus } from "@dogear/shared";
 import { useApplications, useChangeStatus } from "../lib/applications";
 import { STATUS_LABELS } from "../lib/labels";
 import { LOAD_ALL_CAP } from "../lib/load-all";
 import { usePendingDelete } from "../lib/pending-delete";
-import {
-  filterApplications,
-  hasActiveFilters,
-  NO_FILTERS,
-  parseFilters,
-  writeFilters,
-  type TrackerFilters,
-} from "../lib/tracker-filters";
+import { filterApplications, hasActiveFilters, NO_FILTERS, writeFilters } from "../lib/tracker-filters";
+import { useUrlFilters } from "../lib/use-url-filters";
 import { useNow } from "../lib/use-now";
 import { PageHeader } from "../layout/PageHeader";
 import { AddJobDialog } from "./tracker/AddJobDialog";
 import { ApplicationsTable } from "./tracker/ApplicationsTable";
 import { FilterBar } from "./tracker/FilterBar";
+import { ResultsCount } from "./tracker/ResultsCount";
 import { FormError } from "./FormError";
 
 export function TrackerPage() {
@@ -27,33 +22,12 @@ export function TrackerPage() {
   const [statusError, setStatusError] = useState<string | null>(null);
   const { pendingIds } = usePendingDelete();
   const now = useNow();
-  const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
   const countRef = useRef<HTMLParagraphElement>(null);
 
-  // Filters live in the URL. Replace, not push: typing or ticking a box
-  // should not add Back steps; Back still closes the drawer or leaves.
-  const filters = parseFilters(searchParams);
+  // Filters live in the URL (see useUrlFilters for replace and quick changes).
+  const { filters, setFilters, searchParams } = useUrlFilters();
   const filtering = hasActiveFilters(filters);
-
-  // setSearchParams does not see a change that has not committed yet, so two
-  // quick changes (tick Applied, tick Screen) would each start from the old
-  // URL and the second would undo the first. Remember what we last asked for
-  // and build on that until the URL catches up. A URL we did not write (Back,
-  // the Clear filters link) drops it, so it never fights real navigation.
-  const pending = useRef<{ next: URLSearchParams; written: Set<string> } | null>(null);
-  useEffect(() => {
-    const now = searchParams.toString();
-    if (!pending.current) return;
-    if (now === pending.current.next.toString() || !pending.current.written.has(now)) pending.current = null;
-  }, [searchParams]);
-
-  const setFilters = (update: (latest: TrackerFilters) => TrackerFilters) => {
-    const base = pending.current?.next ?? searchParams;
-    const next = writeFilters(base, update(parseFilters(base)));
-    pending.current = { next, written: new Set([...(pending.current?.written ?? []), next.toString()]) };
-    setSearchParams(next, { replace: true });
-  };
 
   // Jobs in their undo window are hidden as if already deleted; the rest are
   // already sorted by activity (useApplications).
@@ -94,10 +68,7 @@ export function TrackerPage() {
 
       {all && all.length > 0 && <FilterBar filters={filters} onChange={setFilters} />}
 
-      {/* Always mounted so changes are announced; text only while filtering. */}
-      <p ref={countRef} className="results-count" role="status" aria-live="polite" tabIndex={-1}>
-        {filtering && all && shown ? `Showing ${shown.length} of ${all.length} ${all.length === 1 ? "job" : "jobs"}` : ""}
-      </p>
+      <ResultsCount ref={countRef} filtering={filtering && !!shown} shown={shown?.length ?? 0} total={all?.length ?? 0} />
 
       {statusError && <FormError message={statusError} />}
 
