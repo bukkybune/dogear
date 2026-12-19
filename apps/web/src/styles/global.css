@@ -802,3 +802,71 @@ td > .tag:first-child {
   font-size: 0.875rem;
   color: var(--text-muted);
 }
+
+/* Interviews (drawer) */
+.interview-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.interview-row {
+  padding: 12px 14px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+}
+
+.interview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.interview-link,
+.interview-location,
+.interview-notes {
+  display: block;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.interview-notes {
+  white-space: pre-wrap;
+  color: var(--text-muted);
+}
+
+.interview-actions,
+.confirm-inline {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 0.9375rem;
+}
+
+.confirm-inline {
+  gap: 10px;
+}
+
+.button-small {
+  padding: 4px 12px;
+  font-size: 0.875rem;
+}
+
+.interview-past-heading {
+  margin: 18px 0 8px;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* Past interviews: muted, but text still meets 4.5:1. */
+.interview-list-past .interview-row {
+  background: transparent;
+  border-style: dashed;
+  color: var(--text-muted);
+}

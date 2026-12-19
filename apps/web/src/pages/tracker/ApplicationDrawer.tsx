@@ -21,6 +21,7 @@ import { formatDay, formatInstant, localDay, occurredAtForDay } from "../../lib/
 import { usePendingDelete } from "../../lib/pending-delete";
 import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
 import { FormError } from "../FormError";
+import { InterviewsSection } from "./InterviewsSection";
 
 // Opened by the route /tracker/:id, so Back closes it and the URL can be
 // shared or bookmarked. Closing returns to /tracker with the same query
@@ -96,6 +97,8 @@ function DrawerBody({
         {/* Remount after each change so the form resets to the new status. */}
         <ChangeStatusForm key={application.timeline.length} application={application} />
       </section>
+
+      <InterviewsSection application={application} />
 
       <section aria-labelledby="drawer-timeline">
         <h3 id="drawer-timeline">Timeline</h3>

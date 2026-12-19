@@ -3,7 +3,10 @@ import type {
   ApplicationList,
   ApplicationWithTimeline,
   CreateApplicationInput,
+  CreateInterviewInput,
+  Interview,
   UpdateApplicationInput,
+  UpdateInterviewInput,
   UpdateStatusInput,
 } from "@dogear/shared";
 import { createApiClient } from "./api-client";
@@ -44,6 +47,18 @@ export const api = {
 
   deleteApplication: (id: string) =>
     client.request<void>(`/applications/${id}`, { method: "DELETE" }),
+
+  createInterview: (applicationId: string, input: CreateInterviewInput) =>
+    client.request<Interview>(`/applications/${applicationId}/interviews`, { method: "POST", body: input }),
+
+  updateInterview: (applicationId: string, interviewId: string, input: UpdateInterviewInput) =>
+    client.request<Interview>(`/applications/${applicationId}/interviews/${interviewId}`, {
+      method: "PATCH",
+      body: input,
+    }),
+
+  deleteInterview: (applicationId: string, interviewId: string) =>
+    client.request<void>(`/applications/${applicationId}/interviews/${interviewId}`, { method: "DELETE" }),
 };
 
 export { ApiRequestError } from "./api-client";

@@ -3,7 +3,9 @@ import type {
   ApplicationList,
   ApplicationWithTimeline,
   CreateApplicationInput,
+  CreateInterviewInput,
   UpdateApplicationInput,
+  UpdateInterviewInput,
   UpdateStatusInput,
 } from "@dogear/shared";
 import { api } from "./api";
@@ -86,3 +88,30 @@ export function useChangeStatus() {
     },
   });
 }
+
+// Interviews. After any add, edit, or remove, refetch both the drawer's
+// application (its interview list) and the applications list (the table's
+// Next interview column and the no-reply flag read nextInterview from it).
+function useInterviewMutation<TVars>(applicationId: string, mutationFn: (vars: TVars) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.application(applicationId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.applications }),
+      ]);
+    },
+  });
+}
+
+export const useCreateInterview = (applicationId: string) =>
+  useInterviewMutation(applicationId, (input: CreateInterviewInput) => api.createInterview(applicationId, input));
+
+export const useUpdateInterview = (applicationId: string) =>
+  useInterviewMutation(applicationId, ({ id, input }: { id: string; input: UpdateInterviewInput }) =>
+    api.updateInterview(applicationId, id, input),
+  );
+
+export const useDeleteInterview = (applicationId: string) =>
+  useInterviewMutation(applicationId, (interviewId: string) => api.deleteInterview(applicationId, interviewId));
