@@ -31,6 +31,19 @@ export const eventViaSchema = z.enum(EVENT_VIA);
 
 export type EventVia = z.infer<typeof eventViaSchema>;
 
+// Why an application was closed. Optional, and only on "closed" events.
+export const CLOSE_REASONS = [
+  "rejected",
+  "withdrawn",
+  "offer_declined",
+  "no_response",
+  "other",
+] as const;
+
+export const closeReasonSchema = z.enum(CLOSE_REASONS);
+
+export type CloseReason = z.infer<typeof closeReasonSchema>;
+
 // ---------------------------------------------------------------------------
 // Request schemas. The API validates every body and query with these; the
 // web app can use the same ones to check forms before sending.
@@ -96,12 +109,19 @@ export const updateApplicationSchema = z
 
 export type UpdateApplicationInput = z.input<typeof updateApplicationSchema>;
 
-export const updateStatusSchema = z.strictObject({
-  status: applicationStatusSchema,
-  // When the change happened. Defaults to now; can be backfilled.
-  occurredAt: occurredAtSchema.optional(),
-  note: z.string().trim().max(NOTE_MAX).nullish(),
-});
+export const updateStatusSchema = z
+  .strictObject({
+    status: applicationStatusSchema,
+    // When the change happened. Defaults to now; can be backfilled.
+    occurredAt: occurredAtSchema.optional(),
+    note: z.string().trim().max(NOTE_MAX).nullish(),
+    // Only with status "closed". The database enforces this too (CHECK).
+    closeReason: closeReasonSchema.nullish(),
+  })
+  .refine((input) => input.closeReason == null || input.status === "closed", {
+    path: ["closeReason"],
+    message: "Only allowed when the status is closed.",
+  });
 
 export type UpdateStatusInput = z.input<typeof updateStatusSchema>;
 
@@ -128,6 +148,10 @@ export type Application = {
   jobUrl: string | null;
   source: ApplicationSource | null;
   currentStatus: ApplicationStatus;
+  // Derived, not stored on the application: while closed, the most recent
+  // close reason recorded since it was last open. Null when not closed or
+  // when no reason was given.
+  closedReason: CloseReason | null;
   nextFollowUpOn: string | null;
   notes: string | null;
   createdAt: string;
@@ -152,6 +176,8 @@ export type StatusEvent = {
   occurredAt: string;
   note: string | null;
   via: EventVia;
+  // The reason recorded on this event (closed events only).
+  closedReason: CloseReason | null;
   createdAt: string;
 };
 

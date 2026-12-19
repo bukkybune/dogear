@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   index,
   pgEnum,
@@ -12,6 +14,7 @@ import { authUsers } from "drizzle-orm/supabase";
 import {
   APPLICATION_SOURCES,
   APPLICATION_STATUSES,
+  CLOSE_REASONS,
   EVENT_VIA,
 } from "@dogear/shared";
 
@@ -20,6 +23,7 @@ import {
 export const applicationStatus = pgEnum("application_status", APPLICATION_STATUSES);
 export const applicationSource = pgEnum("application_source", APPLICATION_SOURCES);
 export const eventVia = pgEnum("event_via", EVENT_VIA);
+export const closeReason = pgEnum("close_reason", CLOSE_REASONS);
 
 // Every timestamp is timestamptz: stored in UTC, converted on display.
 const createdAt = () =>
@@ -82,7 +86,16 @@ export const statusEvents = pgTable(
     occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
     note: text("note"),
     via: eventVia("via").notNull().default("manual"),
+    // Why it was closed. Optional; only allowed on "closed" events (CHECK below).
+    closeReason: closeReason("close_reason"),
     createdAt: createdAt(),
   },
-  (t) => [index("status_events_application_occurred_idx").on(t.applicationId, t.occurredAt)],
+  (t) => [
+    index("status_events_application_occurred_idx").on(t.applicationId, t.occurredAt),
+    // The API validates this too; the constraint makes it hold for any writer.
+    check(
+      "status_events_close_reason_only_when_closed",
+      sql`${t.closeReason} is null or ${t.status} = 'closed'`,
+    ),
+  ],
 ).enableRLS();

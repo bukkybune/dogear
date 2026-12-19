@@ -73,8 +73,9 @@ Change status: locks the row, inserts a status event, and recomputes `currentSta
 | `status` | required |
 | `occurredAt` | optional; default the time of the insert; at most 5 minutes in the future |
 | `note` | optional or null; up to 1000 characters; blank counts as none |
+| `closeReason` | optional or null; `rejected`, `withdrawn`, `offer_declined`, `no_response`, `other`; **only when `status` is `closed`** (400 otherwise; a database CHECK enforces it too). Not accepted on create |
 
-`200` with the updated `ApplicationWithTimeline`. `409 already_in_status` when `status` equals the current status and there is no note (with a note, the event is recorded). `404` if not found or not yours.
+`200` with the updated `ApplicationWithTimeline`. `409 already_in_status` when `status` equals the current status and there is neither a note nor a close reason (with either, the event is recorded, e.g. to add or correct why it closed). `404` if not found or not yours.
 
 ### `PATCH /applications/:id`
 Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFollowUpOn`, `notes`, with the same rules as create.
@@ -90,12 +91,14 @@ Hard delete; the timeline is removed by `ON DELETE CASCADE`. `204` with no body.
 
 ## Types
 ```ts
-Application = { id, company, roleTitle, jobUrl, source, currentStatus,
+Application = { id, company, roleTitle, jobUrl, source, currentStatus, closedReason,
                 nextFollowUpOn, notes, createdAt, updatedAt }   // no userId
 ApplicationListItem = Application & { lastActivityAt }
 ApplicationWithTimeline = Application & { timeline: StatusEvent[] }
-StatusEvent = { id, status, occurredAt, note, via, createdAt }   // via: manual | extension | email
+StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
 ```
+
+`closedReason` on an application is derived, never stored on it: while `currentStatus` is `closed`, it is the most recent close reason from a closed event with no non-closed event after it; otherwise null. So reopening clears it, closing again without a reason does not bring an old one back, and a note-only closed event keeps it. On a `StatusEvent`, `closedReason` is the reason stored on that event (closed events only).
 
 ## Tests
 `pnpm test` in `apps/api` runs Vitest against the dev Supabase database as test users 2 and 3 (credentials in the gitignored `apps/api/.env.test`). A guard refuses to run unless `SUPABASE_URL` and `DATABASE_URL` both point at the project named by `TEST_DEV_PROJECT_REF`.

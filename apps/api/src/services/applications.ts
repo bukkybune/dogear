@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type {
+  CloseReason,
   createApplicationSchema,
   listApplicationsQuerySchema,
   updateApplicationSchema,
@@ -20,6 +21,31 @@ type ListQuery = z.output<typeof listApplicationsQuerySchema>;
 type UpdateStatusInput = z.output<typeof updateStatusSchema>;
 type UpdateFieldsInput = z.output<typeof updateApplicationSchema>;
 
+// Derived closedReason: while the application is closed, the most recent
+// close reason recorded since it was last open. A closed event "counts" only
+// if no non-closed event comes after it, so reopening clears the reason and
+// closing again later does not bring an old one back. A note-only closed
+// event keeps the reason.
+//
+// Written as plain SQL with every table named, so the columns cannot render
+// unqualified (the bare "id" trap from lastActivityAt). Works in SELECT and
+// in INSERT/UPDATE ... RETURNING, where "applications" is the written row.
+const closedReason = sql<CloseReason | null>`(
+  case when "applications"."current_status" = 'closed' then (
+    select "reason"."close_reason" from "status_events" as "reason"
+    where "reason"."application_id" = "applications"."id"
+      and "reason"."close_reason" is not null
+      and not exists (
+        select 1 from "status_events" as "later"
+        where "later"."application_id" = "reason"."application_id"
+          and "later"."status" <> 'closed'
+          and ("later"."occurred_at", "later"."created_at") > ("reason"."occurred_at", "reason"."created_at")
+      )
+    order by "reason"."occurred_at" desc, "reason"."created_at" desc
+    limit 1
+  ) end
+)`;
+
 // The columns we return. user_id is left out: the client already knows who it is.
 const applicationColumns = {
   id: applications.id,
@@ -28,6 +54,7 @@ const applicationColumns = {
   jobUrl: applications.jobUrl,
   source: applications.source,
   currentStatus: applications.currentStatus,
+  closedReason,
   nextFollowUpOn: applications.nextFollowUpOn,
   notes: applications.notes,
   createdAt: applications.createdAt,
@@ -139,6 +166,7 @@ const eventColumns = {
   occurredAt: statusEvents.occurredAt,
   note: statusEvents.note,
   via: statusEvents.via,
+  closedReason: statusEvents.closeReason,
   createdAt: statusEvents.createdAt,
 };
 
@@ -172,9 +200,13 @@ export async function changeStatus(db: Db, userId: string, id: string, input: Up
     if (!locked) throw notFound("Application not found.");
 
     const note = input.note || null;
-    // Moving to the status it already has adds nothing, unless there is a
-    // note to record (e.g. "second round scheduled" while still in interview).
-    if (input.status === locked.currentStatus && !note) {
+    // Only set for "closed" (the schema refuses it otherwise; the CHECK
+    // constraint would too).
+    const closeReason = input.closeReason ?? null;
+    // Moving to the status it already has adds nothing, unless it records
+    // something new: a note ("second round scheduled" while in interview) or
+    // a close reason (adding or correcting why it closed).
+    if (input.status === locked.currentStatus && !note && !closeReason) {
       throw new ApiError(409, "already_in_status", "This application is already in that status.");
     }
 
@@ -186,6 +218,7 @@ export async function changeStatus(db: Db, userId: string, id: string, input: Up
       // change before an earlier one when two changes race.
       occurredAt: input.occurredAt ? new Date(input.occurredAt) : sql`clock_timestamp()`,
       note,
+      closeReason,
       via: "manual",
       createdAt: sql`clock_timestamp()`,
     });

@@ -1,0 +1,3 @@
+CREATE TYPE "public"."close_reason" AS ENUM('rejected', 'withdrawn', 'offer_declined', 'no_response', 'other');--> statement-breakpoint
+ALTER TABLE "status_events" ADD COLUMN "close_reason" "close_reason";--> statement-breakpoint
+ALTER TABLE "status_events" ADD CONSTRAINT "status_events_close_reason_only_when_closed" CHECK ("status_events"."close_reason" is null or "status_events"."status" = 'closed');
