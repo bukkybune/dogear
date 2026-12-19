@@ -1,8 +1,13 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
-import type { createApplicationSchema, listApplicationsQuerySchema } from "@dogear/shared";
+import type {
+  createApplicationSchema,
+  listApplicationsQuerySchema,
+  updateStatusSchema,
+} from "@dogear/shared";
 import type { Db } from "../db/client";
 import { applications, statusEvents } from "../db/schema";
+import { ApiError, notFound } from "../errors";
 
 // Data access for applications. Every function takes the user id from the
 // verified token and filters by it; none accepts a user id from input.
@@ -11,6 +16,7 @@ import { applications, statusEvents } from "../db/schema";
 
 type CreateInput = z.output<typeof createApplicationSchema>;
 type ListQuery = z.output<typeof listApplicationsQuerySchema>;
+type UpdateStatusInput = z.output<typeof updateStatusSchema>;
 
 // The columns we return. user_id is left out: the client already knows who it is.
 const applicationColumns = {
@@ -85,11 +91,89 @@ export async function listApplications(db: Db, userId: string, query: ListQuery)
   return { applications: rows.slice(0, query.limit), hasMore: rows.length > query.limit };
 }
 
-// Used by tests and, later, by GET /applications/:id.
 export async function findApplication(db: Db, userId: string, id: string) {
   const [row] = await db
     .select(applicationColumns)
     .from(applications)
     .where(and(eq(applications.id, id), eq(applications.userId, userId)));
   return row ?? null;
+}
+
+const eventColumns = {
+  id: statusEvents.id,
+  status: statusEvents.status,
+  occurredAt: statusEvents.occurredAt,
+  note: statusEvents.note,
+  via: statusEvents.via,
+  createdAt: statusEvents.createdAt,
+};
+
+// One application plus its timeline, oldest first. Ownership is checked on
+// the application; events are only read for an application the user owns.
+export async function getApplicationWithTimeline(db: Db, userId: string, id: string) {
+  const application = await findApplication(db, userId, id);
+  if (!application) return null;
+  const timeline = await db
+    .select(eventColumns)
+    .from(statusEvents)
+    .where(eq(statusEvents.applicationId, id))
+    .orderBy(asc(statusEvents.occurredAt), asc(statusEvents.createdAt));
+  return { ...application, timeline };
+}
+
+// Status changes write an event and update current_status in one transaction
+// (CLAUDE.md). current_status is recomputed from the events rather than set
+// to the new status, so a backfilled event (occurredAt earlier than the
+// latest) cannot make it wrong.
+export async function changeStatus(db: Db, userId: string, id: string, input: UpdateStatusInput) {
+  await db.transaction(async (tx) => {
+    // Lock this user's row. A concurrent status change for the same
+    // application waits here until this transaction finishes, so the
+    // recompute below always sees every committed event.
+    const [locked] = await tx
+      .select({ currentStatus: applications.currentStatus })
+      .from(applications)
+      .where(and(eq(applications.id, id), eq(applications.userId, userId)))
+      .for("update");
+    if (!locked) throw notFound("Application not found.");
+
+    const note = input.note || null;
+    // Moving to the status it already has adds nothing, unless there is a
+    // note to record (e.g. "second round scheduled" while still in interview).
+    if (input.status === locked.currentStatus && !note) {
+      throw new ApiError(409, "already_in_status", "This application is already in that status.");
+    }
+
+    await tx.insert(statusEvents).values({
+      applicationId: id,
+      status: input.status,
+      // clock_timestamp() is the time this statement runs, after the lock.
+      // now() would be when the transaction started, which can put a later
+      // change before an earlier one when two changes race.
+      occurredAt: input.occurredAt ? new Date(input.occurredAt) : sql`clock_timestamp()`,
+      note,
+      via: "manual",
+      createdAt: sql`clock_timestamp()`,
+    });
+
+    // The current status is the latest event's. Ties on occurredAt (same
+    // instant) go to the most recently recorded one.
+    const [latest] = await tx
+      .select({ status: statusEvents.status })
+      .from(statusEvents)
+      .where(eq(statusEvents.applicationId, id))
+      .orderBy(desc(statusEvents.occurredAt), desc(statusEvents.createdAt))
+      .limit(1);
+    if (!latest) throw new Error("No events after insert");
+
+    await tx
+      .update(applications)
+      .set({ currentStatus: latest.status })
+      .where(and(eq(applications.id, id), eq(applications.userId, userId)));
+  });
+
+  // Read back after commit for the response.
+  const result = await getApplicationWithTimeline(db, userId, id);
+  if (!result) throw notFound("Application not found.");
+  return result;
 }

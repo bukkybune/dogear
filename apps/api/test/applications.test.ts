@@ -1,12 +1,11 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { decodeJwt } from "jose";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { FUTURE_TOLERANCE_MS, JOB_URL_MAX, LIST_LIMIT_MAX } from "@dogear/shared";
 import { buildApp } from "../src/app";
 import { db, sql, type Db } from "../src/db/client";
 import { applications, statusEvents } from "../src/db/schema";
 import { createApplication } from "../src/services/applications";
-import { bearer, signInTestUser } from "./helpers";
+import { bearer, deleteApplicationsOf, signInTwoUsers } from "./helpers";
 
 const app = buildApp();
 let tokenA: string; // test user 2
@@ -15,23 +14,12 @@ let userA: string;
 let userB: string;
 
 beforeAll(async () => {
-  [{ accessToken: tokenA }, { accessToken: tokenB }] = await Promise.all([
-    signInTestUser(2),
-    signInTestUser(3),
-  ]);
-  userA = decodeJwt(tokenA).sub as string;
-  userB = decodeJwt(tokenB).sub as string;
-  // Ensure both profiles exist (the auth hook creates them on first request).
-  await app.inject({ method: "GET", url: "/me", headers: bearer(tokenA) });
-  await app.inject({ method: "GET", url: "/me", headers: bearer(tokenB) });
+  ({ tokenA, tokenB, userA, userB } = await signInTwoUsers(app));
 });
-
-// Each test starts with no applications for the two test users. Deleting an
-// application cascades to its status events.
-const clean = () => db.delete(applications).where(inArray(applications.userId, [userA, userB]));
-beforeEach(clean);
+// Each test starts with no applications for the two test users.
+beforeEach(() => deleteApplicationsOf([userA, userB]));
 afterAll(async () => {
-  await clean();
+  await deleteApplicationsOf([userA, userB]);
   await app.close();
   await sql.end();
 });

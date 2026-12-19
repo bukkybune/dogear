@@ -20,6 +20,10 @@ export class ApiError extends Error {
   }
 }
 
+// Used both for "does not exist" and "belongs to someone else", so nobody can
+// learn which ids are real.
+export const notFound = (message = "Not found.") => new ApiError(404, "not_found", message);
+
 // Validate untrusted input (body, query, params) with a schema from
 // packages/shared. Returns typed data or throws a 400 listing each bad field.
 export function parseInput<S extends z.ZodType>(schema: S, data: unknown): z.output<S> {

@@ -79,6 +79,19 @@ export const createApplicationSchema = z.strictObject({
 
 export type CreateApplicationInput = z.input<typeof createApplicationSchema>;
 
+export const updateStatusSchema = z.strictObject({
+  status: applicationStatusSchema,
+  // When the change happened. Defaults to now; can be backfilled.
+  occurredAt: occurredAtSchema.optional(),
+  note: z.string().trim().max(NOTE_MAX).nullish(),
+});
+
+export type UpdateStatusInput = z.input<typeof updateStatusSchema>;
+
+// Route params. A malformed id is treated as "not found", not a 400: from the
+// client's point of view there is no such application either way.
+export const applicationIdParamsSchema = z.strictObject({ id: z.uuid() });
+
 export const LIST_LIMIT_DEFAULT = 200;
 export const LIST_LIMIT_MAX = 500;
 
@@ -114,6 +127,20 @@ export type ApplicationList = {
   applications: ApplicationListItem[];
   // True when there were more than `limit` applications. Pagination comes later.
   hasMore: boolean;
+};
+
+export type StatusEvent = {
+  id: string;
+  status: ApplicationStatus;
+  occurredAt: string;
+  note: string | null;
+  via: EventVia;
+  createdAt: string;
+};
+
+// One application with its full history, oldest event first.
+export type ApplicationWithTimeline = Application & {
+  timeline: StatusEvent[];
 };
 
 // Error body shared by every API error.

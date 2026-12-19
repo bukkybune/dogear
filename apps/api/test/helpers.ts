@@ -1,4 +1,9 @@
 // Test helpers: sign in as a real test user to get a real access token.
+import type { FastifyInstance } from "fastify";
+import { decodeJwt } from "jose";
+import { inArray } from "drizzle-orm";
+import { db } from "../src/db/client";
+import { applications } from "../src/db/schema";
 
 function env(name: string): string {
   const value = process.env[name];
@@ -26,3 +31,24 @@ export async function signInTestUser(n: TestUserNumber): Promise<{ accessToken: 
 }
 
 export const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+
+// Two signed-in users, A (test user 2) and B (test user 3), with profiles,
+// for ownership and isolation tests.
+export async function signInTwoUsers(app: FastifyInstance) {
+  const [a, b] = await Promise.all([signInTestUser(2), signInTestUser(3)]);
+  const users = {
+    tokenA: a.accessToken,
+    tokenB: b.accessToken,
+    userA: decodeJwt(a.accessToken).sub as string,
+    userB: decodeJwt(b.accessToken).sub as string,
+  };
+  // The auth hook creates each profile on its first request.
+  await app.inject({ method: "GET", url: "/me", headers: bearer(users.tokenA) });
+  await app.inject({ method: "GET", url: "/me", headers: bearer(users.tokenB) });
+  return users;
+}
+
+// Remove every application (and, by cascade, every status event) belonging
+// to the given test users.
+export const deleteApplicationsOf = (userIds: string[]) =>
+  db.delete(applications).where(inArray(applications.userId, userIds));
