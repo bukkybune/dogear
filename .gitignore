@@ -1,6 +1,7 @@
 # Private planning notes and Claude Code instructions (kept local only)
 CLAUDE.md
-docs/
+docs/*
+!docs/api.md
 .claude/
 
 # Secrets

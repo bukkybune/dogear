@@ -1,0 +1,101 @@
+# API reference
+
+Fastify app in `apps/api`. Request schemas and response types live in `packages/shared/src/applications.ts`; this file summarizes them. Keep it in sync when routes change.
+
+## Basics
+- Dev: the API listens on `127.0.0.1:3000`. The web app calls it through the Vite proxy at `/api/...` (the proxy strips `/api`).
+- JSON in and out. Field names are camelCase.
+- Timestamps are ISO 8601 strings in UTC (`2026-12-10T15:00:00.000Z`). Input timestamps must include an offset (`Z` or `-05:00`).
+- Calendar days (`nextFollowUpOn`) are `YYYY-MM-DD` strings, never timestamps.
+- Only send `Content-Type: application/json` when there is a body. A bodyless request (for example `DELETE`) with that header is rejected with 400.
+
+## Auth
+Every route except `/health` needs `Authorization: Bearer <Supabase access token>`.
+- Verified locally with jose against the project's JWKS (`/auth/v1/.well-known/jwks.json`): ES256 only, issuer `<SUPABASE_URL>/auth/v1`, audience `authenticated`, not expired, `sub` must be a UUID.
+- The user id comes only from the token's `sub`. Request bodies never carry a user id; strict schemas reject one.
+- Any failure is the same `401 unauthorized`, with no reason given.
+- The first authenticated request creates the user's `profiles` row (`ON CONFLICT DO NOTHING`).
+- Authorization and cookie headers are redacted from logs.
+
+## Errors
+Every error has one shape:
+```json
+{ "error": { "code": "invalid_input", "message": "Some fields are missing or invalid.",
+             "fields": [{ "path": "jobUrl", "message": "Use a link that starts with http:// or https://." }] } }
+```
+`fields` appears only on validation errors.
+
+| Status | code | When |
+|---|---|---|
+| 400 | `invalid_input` | Body or query fails validation, including unknown fields (`userId`) and an empty PATCH body |
+| 400 | `bad_request` | Body cannot be read (malformed JSON, JSON content type with no body) |
+| 401 | `unauthorized` | Missing or invalid token |
+| 404 | `not_found` | No such route, or an application that does not exist, belongs to another user, or has a malformed id. These are indistinguishable on purpose |
+| 409 | `already_in_status` | Status change to the current status without a note |
+| 500 | `internal` | Server bug. Details are logged, never returned |
+
+## Routes
+
+### `GET /health`
+Public. `200 { "status": "ok" }`.
+
+### `GET /me`
+`200 { id, email, profile: { name, targetRoles, authorizationEnabled, createdAt } }`. `id` and `email` come from the token.
+
+### `POST /applications`
+Create an application and its first status event in one transaction.
+
+| Field | Rule |
+|---|---|
+| `company`, `roleTitle` | required, trimmed, 1–200 characters |
+| `jobUrl` | optional or null; `http:`/`https:` only, up to 2048 characters |
+| `source` | optional or null; `referral`, `cold_apply`, `recruiter` |
+| `status` | optional, default `saved`; any status |
+| `occurredAt` | optional, when that first status happened; default now; at most 5 minutes in the future |
+| `nextFollowUpOn` | optional or null; `YYYY-MM-DD` |
+| `notes` | optional or null; up to 5000 characters |
+
+`201` with an `Application`.
+
+### `GET /applications?limit=200`
+The user's applications, latest activity first. `limit`: 1–500, default 200.
+
+`200 { applications: ApplicationListItem[], hasMore: boolean }`. `ApplicationListItem` is an `Application` plus `lastActivityAt` (derived: the latest event's `occurredAt`). Pagination is not built yet; `hasMore` says when results were cut off.
+
+### `GET /applications/:id`
+`200` with an `ApplicationWithTimeline`: an `Application` plus `timeline: StatusEvent[]`, oldest first (by `occurredAt`, then `createdAt`). `404` if not found or not yours.
+
+### `PATCH /applications/:id/status`
+Change status: locks the row, inserts a status event, and recomputes `currentStatus` from the latest event (by `occurredAt`, ties by `createdAt`), in one transaction. A backfilled event older than the latest does not change `currentStatus`.
+
+| Field | Rule |
+|---|---|
+| `status` | required |
+| `occurredAt` | optional; default the time of the insert; at most 5 minutes in the future |
+| `note` | optional or null; up to 1000 characters; blank counts as none |
+
+`200` with the updated `ApplicationWithTimeline`. `409 already_in_status` when `status` equals the current status and there is no note (with a note, the event is recorded). `404` if not found or not yours.
+
+### `PATCH /applications/:id`
+Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFollowUpOn`, `notes`, with the same rules as create.
+- A missing key leaves the field unchanged; `null` clears an optional field. `company` and `roleTitle` cannot be cleared.
+- An empty body is `400`.
+- `currentStatus` or `status` is `400` with a pointer to the status route; status only changes through `/status` so every change has an event.
+- `updatedAt` is refreshed.
+
+`200` with the updated `Application`. `404` if not found or not yours.
+
+### `DELETE /applications/:id`
+Hard delete; the timeline is removed by `ON DELETE CASCADE`. `204` with no body. `404` if not found, not yours, or already deleted.
+
+## Types
+```ts
+Application = { id, company, roleTitle, jobUrl, source, currentStatus,
+                nextFollowUpOn, notes, createdAt, updatedAt }   // no userId
+ApplicationListItem = Application & { lastActivityAt }
+ApplicationWithTimeline = Application & { timeline: StatusEvent[] }
+StatusEvent = { id, status, occurredAt, note, via, createdAt }   // via: manual | extension | email
+```
+
+## Tests
+`pnpm test` in `apps/api` runs Vitest against the dev Supabase database as test users 2 and 3 (credentials in the gitignored `apps/api/.env.test`). A guard refuses to run unless `SUPABASE_URL` and `DATABASE_URL` both point at the project named by `TEST_DEV_PROJECT_REF`.
