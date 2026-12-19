@@ -4,6 +4,7 @@ import {
   dropTargetForElements,
   monitorForElements,
 } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
+import { disableNativeDragPreview } from "@atlaskit/pragmatic-drag-and-drop/element/disable-native-drag-preview";
 import { Link, useLocation } from "react-router";
 import {
   APPLICATION_STATUSES,
@@ -294,7 +295,9 @@ export function BoardCard({
       // Never from the status control, the role link, or another control.
       canDrag: ({ input }) => dragStartsFrom(document.elementFromPoint(input.clientX, input.clientY)),
       getInitialData: () => ({ type: CARD, id: a.id, status: a.currentStatus }),
-      // While dragging, the card in the tray is lifted (Board D).
+      // No browser ghost image: the card itself lifts in its tray (Board D),
+      // and the tray or rail it would land in lights up.
+      onGenerateDragPreview: ({ nativeSetDragImage }) => disableNativeDragPreview({ nativeSetDragImage }),
       onDragStart: () => setDragging(true),
       onDrop: () => setDragging(false),
     });
