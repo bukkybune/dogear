@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A page with its top-right corner folded down: a dog-ear. -->
+  <path d="M7 3h13l6 6v20H7z" fill="#FBF7EE" stroke="#A64B30" stroke-width="2" stroke-linejoin="round"/>
+  <path d="M20 3v6h6z" fill="#A64B30" stroke="#A64B30" stroke-width="2" stroke-linejoin="round"/>
+</svg>

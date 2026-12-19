@@ -1,0 +1,25 @@
+import { QueryClient } from "@tanstack/react-query";
+import { ApiRequestError } from "./api-client";
+
+// One cache of server data for the whole app. After a change (add a job,
+// move a status), invalidating a key refetches it, so every view agrees.
+export const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // Retry once for network or server errors. Never retry a 4xx: asking
+      // again will not make a 404 or 400 succeed. (401 is already handled,
+      // with its one refresh and retry, inside the API client.)
+      retry: (failureCount, error) => {
+        if (error instanceof ApiRequestError && error.status >= 400 && error.status < 500) return false;
+        return failureCount < 1;
+      },
+      staleTime: 30_000,
+    },
+  },
+});
+
+// Query keys in one place, so invalidation cannot miss a typo'd key.
+export const queryKeys = {
+  applications: ["applications"] as const,
+  application: (id: string) => ["applications", id] as const,
+};

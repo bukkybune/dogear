@@ -1,6 +1,9 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { AuthProvider } from "./auth/AuthProvider";
 import { RedirectIfSignedIn, RequireAuth } from "./auth/guards";
+import { AppShell } from "./layout/AppShell";
+import { queryClient } from "./lib/query";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
@@ -21,15 +24,27 @@ const router = createBrowserRouter([
   { path: "/reset-password", element: <ResetPasswordPage /> },
   {
     element: <RequireAuth />,
-    children: [{ path: "/", element: <TrackerPage /> }],
+    children: [
+      {
+        element: <AppShell />,
+        children: [
+          // No Home page yet: "/" goes to the Tracker.
+          { path: "/", element: <Navigate to="/tracker" replace /> },
+          { path: "/tracker", element: <TrackerPage /> },
+        ],
+      },
+    ],
   },
   { path: "*", element: <Navigate to="/" replace /> },
 ]);
 
 export function App() {
+  // QueryClientProvider wraps AuthProvider so sign-out can clear the cache.
   return (
-    <AuthProvider>
-      <RouterProvider router={router} />
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }

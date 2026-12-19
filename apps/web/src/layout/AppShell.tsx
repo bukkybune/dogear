@@ -1,0 +1,51 @@
+import { useState } from "react";
+import { NavLink, Outlet } from "react-router";
+import { useAuth } from "../auth/AuthProvider";
+import { supabase } from "../lib/supabase";
+
+// Pages appear here as their slice is built (decision: no links to empty
+// pages). The mockups also show Home, Calendar, Authorization, and Settings.
+const NAV_ITEMS = [{ to: "/tracker", label: "Tracker" }];
+
+// The signed-in layout from the mockups: sidebar on the left, page on the right.
+export function AppShell() {
+  const auth = useAuth();
+  const email = auth.status === "signed_in" ? auth.session.user.email : undefined;
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    // AuthProvider clears cached data; RequireAuth sends the user to /login.
+    await supabase.auth.signOut();
+  }
+
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <p className="sidebar-brand">Dogear</p>
+        <nav aria-label="Main">
+          <ul className="sidebar-nav">
+            {NAV_ITEMS.map((item) => (
+              <li key={item.to}>
+                <NavLink to={item.to} className="sidebar-link">
+                  {item.label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="sidebar-footer">
+          <p className="sidebar-email" title={email}>
+            {email}
+          </p>
+          <button type="button" className="sidebar-signout" onClick={handleSignOut} disabled={signingOut}>
+            {signingOut ? "Signing out…" : "Sign out"}
+          </button>
+        </div>
+      </aside>
+      <div className="app-main">
+        <Outlet />
+      </div>
+    </div>
+  );
+}
