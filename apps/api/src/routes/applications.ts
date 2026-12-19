@@ -3,15 +3,18 @@ import {
   applicationIdParamsSchema,
   createApplicationSchema,
   listApplicationsQuerySchema,
+  updateApplicationSchema,
   updateStatusSchema,
 } from "@dogear/shared";
 import { db } from "../db/client";
-import { notFound, parseInput } from "../errors";
+import { ApiError, notFound, parseInput } from "../errors";
 import {
   changeStatus,
   createApplication,
+  deleteApplication,
   getApplicationWithTimeline,
   listApplications,
+  updateApplication,
 } from "../services/applications";
 
 // A malformed id can never match a row, so it is a 404 like any unknown id,
@@ -47,4 +50,31 @@ export async function applicationRoutes(app: FastifyInstance) {
     const input = parseInput(updateStatusSchema, request.body);
     return changeStatus(db, request.user.id, id, input);
   });
+
+  app.patch("/applications/:id", async (request) => {
+    const id = parseId(request.params);
+    rejectStatusFields(request.body);
+    const input = parseInput(updateApplicationSchema, request.body);
+    return updateApplication(db, request.user.id, id, input);
+  });
+
+  app.delete("/applications/:id", async (request, reply) => {
+    const id = parseId(request.params);
+    await deleteApplication(db, request.user.id, id);
+    return reply.status(204).send();
+  });
+}
+
+// The schema would reject these as unknown fields anyway. This only gives
+// the likely mistake a message that says where status changes go.
+function rejectStatusFields(body: unknown) {
+  if (typeof body !== "object" || body === null) return;
+  const sent = ["currentStatus", "status"].filter((key) => key in body);
+  if (sent.length === 0) return;
+  throw new ApiError(
+    400,
+    "invalid_input",
+    "Some fields are missing or invalid.",
+    sent.map((path) => ({ path, message: "Change status with PATCH /applications/:id/status." })),
+  );
 }

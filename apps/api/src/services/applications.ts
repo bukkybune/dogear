@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type {
   createApplicationSchema,
   listApplicationsQuerySchema,
+  updateApplicationSchema,
   updateStatusSchema,
 } from "@dogear/shared";
 import type { Db } from "../db/client";
@@ -17,6 +18,7 @@ import { ApiError, notFound } from "../errors";
 type CreateInput = z.output<typeof createApplicationSchema>;
 type ListQuery = z.output<typeof listApplicationsQuerySchema>;
 type UpdateStatusInput = z.output<typeof updateStatusSchema>;
+type UpdateFieldsInput = z.output<typeof updateApplicationSchema>;
 
 // The columns we return. user_id is left out: the client already knows who it is.
 const applicationColumns = {
@@ -97,6 +99,38 @@ export async function findApplication(db: Db, userId: string, id: string) {
     .from(applications)
     .where(and(eq(applications.id, id), eq(applications.userId, userId)));
   return row ?? null;
+}
+
+// Edit the allowlisted fields. Only keys present in the input are written;
+// updated_at is refreshed by the schema's $onUpdate. Filtering by user id in
+// the UPDATE itself means another user's id matches no row → 404.
+export async function updateApplication(db: Db, userId: string, id: string, input: UpdateFieldsInput) {
+  const changes = {
+    ...(input.company !== undefined && { company: input.company }),
+    ...(input.roleTitle !== undefined && { roleTitle: input.roleTitle }),
+    ...(input.jobUrl !== undefined && { jobUrl: input.jobUrl }),
+    ...(input.source !== undefined && { source: input.source }),
+    ...(input.nextFollowUpOn !== undefined && { nextFollowUpOn: input.nextFollowUpOn }),
+    // An emptied notes box clears the notes.
+    ...(input.notes !== undefined && { notes: input.notes || null }),
+  };
+  const [row] = await db
+    .update(applications)
+    .set(changes)
+    .where(and(eq(applications.id, id), eq(applications.userId, userId)))
+    .returning(applicationColumns);
+  if (!row) throw notFound("Application not found.");
+  return row;
+}
+
+// Hard delete: the row is really gone, and ON DELETE CASCADE removes its
+// status events. Deleting twice, or deleting someone else's, is a 404.
+export async function deleteApplication(db: Db, userId: string, id: string) {
+  const deleted = await db
+    .delete(applications)
+    .where(and(eq(applications.id, id), eq(applications.userId, userId)))
+    .returning({ id: applications.id });
+  if (deleted.length === 0) throw notFound("Application not found.");
 }
 
 const eventColumns = {

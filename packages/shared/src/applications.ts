@@ -79,6 +79,23 @@ export const createApplicationSchema = z.strictObject({
 
 export type CreateApplicationInput = z.input<typeof createApplicationSchema>;
 
+// Fields that PATCH /applications/:id may change, and nothing else. Status is
+// not here: it only changes through PATCH /applications/:id/status, so every
+// change has a status event. A missing key means "leave as is"; null clears
+// an optional field. company and roleTitle can be changed but not cleared.
+export const updateApplicationSchema = z
+  .strictObject({
+    company: requiredText(COMPANY_MAX).optional(),
+    roleTitle: requiredText(ROLE_TITLE_MAX).optional(),
+    jobUrl: jobUrlSchema.nullable().optional(),
+    source: applicationSourceSchema.nullable().optional(),
+    nextFollowUpOn: calendarDaySchema.nullable().optional(),
+    notes: z.string().trim().max(NOTES_MAX).nullable().optional(),
+  })
+  .refine((fields) => Object.keys(fields).length > 0, "Send at least one field to change.");
+
+export type UpdateApplicationInput = z.input<typeof updateApplicationSchema>;
+
 export const updateStatusSchema = z.strictObject({
   status: applicationStatusSchema,
   // When the change happened. Defaults to now; can be backfilled.
