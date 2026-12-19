@@ -19,8 +19,17 @@ export function occurredAtForDay(day: string, now: Date = new Date()): string | 
   return new Date(y!, m! - 1, d!, 12, 0, 0).toISOString();
 }
 
-// "Jan 5" for a calendar day, with the year when it is not this year. Built
-// in UTC on both sides, so no time zone can move it to another day.
+// Show the year only when a date is more than about six months away (either
+// way). Near dates read better without it ("Jan 8" in late December), and
+// far ones need it to be unambiguous.
+export const YEAR_SHOWN_BEYOND_DAYS = 183;
+
+export function showYear(date: Date, now: Date): boolean {
+  return Math.abs(date.getTime() - now.getTime()) > YEAR_SHOWN_BEYOND_DAYS * 86_400_000;
+}
+
+// "Jan 5" for a calendar day (with the year when far away, see showYear).
+// Built in UTC on both sides, so no time zone can move it to another day.
 export function formatDay(day: string, now: Date = new Date()): string {
   const [y, m, d] = day.split("-").map(Number);
   const date = new Date(Date.UTC(y!, m! - 1, d!));
@@ -28,7 +37,7 @@ export function formatDay(day: string, now: Date = new Date()): string {
     month: "short",
     day: "numeric",
     timeZone: "UTC",
-    ...(y !== now.getFullYear() && { year: "numeric" }),
+    ...(showYear(date, now) && { year: "numeric" }),
   });
 }
 

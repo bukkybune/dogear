@@ -23,12 +23,18 @@ describe("formatDay", () => {
   const now = new Date(2026, 11, 18);
 
   it("shows the stored day, never shifted", () => {
-    expect(formatDay("2026-01-05", now)).toBe("Jan 5");
+    expect(formatDay("2026-12-01", now)).toBe("Dec 1");
     expect(formatDay("2026-12-31", now)).toBe("Dec 31");
   });
 
-  it("adds the year when it is not this year", () => {
-    expect(formatDay("2027-01-05", now)).toBe("Jan 5, 2027");
+  it("leaves the year off a near date, even across New Year", () => {
+    expect(formatDay("2027-01-05", now)).toBe("Jan 5");
+    expect(formatDay("2026-08-01", now)).toBe("Aug 1"); // 139 days ago
+  });
+
+  it("adds the year when the date is more than about six months away", () => {
+    expect(formatDay("2027-07-01", now)).toBe("Jul 1, 2027"); // 195 days ahead
+    expect(formatDay("2026-05-01", now)).toBe("May 1, 2026"); // 231 days ago, same year
   });
 });
 

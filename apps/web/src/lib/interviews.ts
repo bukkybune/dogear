@@ -1,4 +1,5 @@
 import type { ApplicationListItem, Interview } from "@dogear/shared";
+import { showYear } from "./dates";
 
 // An interview is upcoming until its start time. The list's nextInterview was
 // computed by the server when the list was fetched; a page left open can be
@@ -26,12 +27,10 @@ export function splitInterviews(interviews: Interview[], now: Date) {
   return { upcoming, past };
 }
 
-// "Thu, Jan 8, 2:00 PM" in local time (or the given zone), with the year when
-// it is not this year.
+// "Thu, Jan 8, 2:00 PM" in local time (or the given zone), with the year only
+// when the date is far away (see showYear).
 export function formatInterviewTime(iso: string, now: Date = new Date(), timeZone?: string): string {
   const date = new Date(iso);
-  const yearOf = (d: Date) =>
-    Number(new Intl.DateTimeFormat("en-US", { year: "numeric", ...(timeZone && { timeZone }) }).format(d));
   return date.toLocaleString("en-US", {
     weekday: "short",
     month: "short",
@@ -39,6 +38,6 @@ export function formatInterviewTime(iso: string, now: Date = new Date(), timeZon
     hour: "numeric",
     minute: "2-digit",
     ...(timeZone && { timeZone }),
-    ...(yearOf(date) !== yearOf(now) && { year: "numeric" }),
+    ...(showYear(date, now) && { year: "numeric" }),
   });
 }

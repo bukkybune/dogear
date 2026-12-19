@@ -84,7 +84,11 @@ describe("formatInterviewTime", () => {
     expect(formatInterviewTime("2027-01-08T19:00:00Z", inNewYork, "America/New_York")).toBe("Fri, Jan 8, 2:00 PM");
   });
 
-  it("adds the year when it is not this year", () => {
-    expect(formatInterviewTime("2027-01-08T19:00:00Z", now, "America/New_York")).toBe("Fri, Jan 8, 2027, 2:00 PM");
+  it("leaves the year off a near date across New Year (the mockup's case)", () => {
+    expect(formatInterviewTime("2027-01-08T19:00:00Z", now, "America/New_York")).toBe("Fri, Jan 8, 2:00 PM");
+  });
+
+  it("adds the year when the date is more than about six months away", () => {
+    expect(formatInterviewTime("2027-09-08T18:00:00Z", now, "America/New_York")).toBe("Wed, Sep 8, 2027, 2:00 PM");
   });
 });
