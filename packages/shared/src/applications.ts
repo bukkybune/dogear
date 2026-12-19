@@ -160,7 +160,7 @@ export type Application = {
 
 export type ApplicationListItem = Application & {
   // Derived, not stored: the latest status event's occurredAt. Powers
-  // "days since activity" and, later, the ghosted flag.
+  // "days since activity" and the "no reply" flag (isNoReply).
   lastActivityAt: string;
 };
 

@@ -65,7 +65,7 @@ describe("closeReason on the status route", () => {
 
   it("rejects an unknown reason", async () => {
     const id = await createApplied();
-    const res = await setStatus(id, { status: "closed", closeReason: "ghosted" });
+    const res = await setStatus(id, { status: "closed", closeReason: "not_a_reason" });
     expect(res.statusCode).toBe(400);
     expect(res.json().error.fields[0].path).toBe("closeReason");
   });

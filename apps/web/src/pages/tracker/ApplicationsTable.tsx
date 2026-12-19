@@ -1,4 +1,4 @@
-import { APPLICATION_STATUSES, daysSince, isGhosted, type ApplicationListItem, type ApplicationStatus } from "@dogear/shared";
+import { APPLICATION_STATUSES, daysSince, isNoReply, type ApplicationListItem, type ApplicationStatus } from "@dogear/shared";
 import { Link, useLocation } from "react-router";
 import { formatDay, formatDaysAgo } from "../../lib/dates";
 import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
@@ -55,7 +55,7 @@ export function ApplicationsTable({
               <td>{a.source ? <span className="tag tag-sage">{SOURCE_LABELS[a.source]}</span> : <span className="muted">Not set</span>}</td>
               <td>
                 {formatDaysAgo(daysSince(a.lastActivityAt, now))}
-                {isGhosted(a, now) && <span className="tag tag-quiet">No reply yet</span>}
+                {isNoReply(a, now) && <span className="tag tag-quiet">No reply</span>}
               </td>
               <td>
                 {a.nextFollowUpOn ? (

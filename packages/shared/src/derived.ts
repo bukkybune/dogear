@@ -6,8 +6,9 @@ import type { ApplicationStatus } from "./applications";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// "Ghosted": still applied, with no status event for this many days.
-export const GHOSTED_AFTER_DAYS = 14;
+// "No reply": still applied, with no status event for this many days, and no
+// upcoming interview. The single place this number lives; change it here.
+export const NO_REPLY_AFTER_DAYS = 30;
 
 // Whole days since an ISO timestamp. Never negative: a timestamp a little in
 // the future (clock drift, the 5-minute tolerance) counts as 0.
@@ -16,12 +17,22 @@ export function daysSince(iso: string, now: Date): number {
   return Math.max(0, Math.floor(elapsed / DAY_MS));
 }
 
-export function isGhosted(
-  application: { currentStatus: ApplicationStatus; lastActivityAt: string },
+export function isNoReply(
+  application: {
+    currentStatus: ApplicationStatus;
+    lastActivityAt: string;
+    // The next interview that has not happened yet, if any (list items carry
+    // it from the API). Optional so callers without interviews still work.
+    nextInterview?: { scheduledAt: string } | null;
+  },
   now: Date,
 ): boolean {
+  // An interview on the calendar is a reply, whatever the status says.
+  const hasUpcomingInterview =
+    application.nextInterview != null && Date.parse(application.nextInterview.scheduledAt) > now.getTime();
   return (
     application.currentStatus === "applied" &&
-    daysSince(application.lastActivityAt, now) >= GHOSTED_AFTER_DAYS
+    !hasUpcomingInterview &&
+    daysSince(application.lastActivityAt, now) >= NO_REPLY_AFTER_DAYS
   );
 }
