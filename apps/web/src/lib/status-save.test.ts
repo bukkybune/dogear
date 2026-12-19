@@ -107,10 +107,10 @@ describe("defaultDayFor (the date field's pre-fill)", () => {
     expect(defaultDayFor(a, "offer", now)).toBe(today);
   });
 
-  it("finds the latest by occurredAt, then createdAt", () => {
-    const tie = "2026-12-10T12:00:00.000Z";
-    const first = event("screen", tie);
-    const second = event("screen", tie);
+  it("finds the most recently recorded entry of that status, not the latest dated", () => {
+    // Recorded second but dated earlier: still the one that made it current.
+    const first = event("screen", "2026-12-10T12:00:00.000Z");
+    const second = event("screen", "2026-12-05T12:00:00.000Z");
     expect(latestEventWithStatus([first, second], "screen")?.id).toBe(second.id);
   });
 });

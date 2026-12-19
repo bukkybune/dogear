@@ -6,6 +6,7 @@ import type {
   UpdateEventInput,
   UpdateStatusInput,
 } from "@dogear/shared";
+import { currentStatusEntry } from "@dogear/shared";
 import { localDay, occurredAtForDay } from "./dates";
 
 // What the drawer's status form "Save" should do. A pure function of the form
@@ -23,14 +24,14 @@ export type SaveStep =
   | { kind: "change-status"; input: UpdateStatusInput }
   | { kind: "edit-event"; eventId: string; input: UpdateEventInput };
 
-// The most recent event with this status (by occurredAt, then createdAt).
+// The most recently recorded entry with this status (the same order the API
+// uses for the current status). For the current status this is the entry
+// that made it current, so a date edit moves that one.
 export function latestEventWithStatus(
   timeline: StatusEvent[],
   status: ApplicationStatus,
 ): StatusEvent | undefined {
-  return timeline
-    .filter((e) => e.status === status)
-    .sort((a, b) => Date.parse(b.occurredAt) - Date.parse(a.occurredAt) || Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  return currentStatusEntry(timeline.filter((e) => e.status === status));
 }
 
 // The date the form shows: for the current status, the day it was reached

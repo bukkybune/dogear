@@ -36,3 +36,20 @@ export function isNoReply(
     daysSince(application.lastActivityAt, now) >= NO_REPLY_AFTER_DAYS
   );
 }
+
+// The entry that decides the current status: the most recently RECORDED one
+// (createdAt, then occurredAt, then id), the same order the API uses. Dates
+// (occurredAt) only order the timeline; they never decide the status.
+type RecordedEntry = { id: string; createdAt: string; occurredAt: string };
+
+export function compareByRecorded(a: RecordedEntry, b: RecordedEntry): number {
+  return (
+    Date.parse(b.createdAt) - Date.parse(a.createdAt) ||
+    Date.parse(b.occurredAt) - Date.parse(a.occurredAt) ||
+    (b.id > a.id ? 1 : b.id < a.id ? -1 : 0)
+  );
+}
+
+export function currentStatusEntry<T extends RecordedEntry>(timeline: readonly T[]): T | undefined {
+  return [...timeline].sort(compareByRecorded)[0];
+}

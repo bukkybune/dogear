@@ -935,3 +935,10 @@ td > .tag:first-child {
   outline: 2px solid var(--clay);
   outline-offset: 2px;
 }
+
+/* Marks the timeline entry that sets the current status. */
+.tag-current {
+  background: var(--clay-light);
+  color: var(--clay-text);
+  font-weight: 500;
+}

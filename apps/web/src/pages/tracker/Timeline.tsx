@@ -1,5 +1,11 @@
 import { useEffect, useRef, useState, type RefObject, type SubmitEvent } from "react";
-import { updateEventSchema, type ApplicationWithTimeline, type StatusEvent, type UpdateEventInput } from "@dogear/shared";
+import {
+  currentStatusEntry,
+  updateEventSchema,
+  type ApplicationWithTimeline,
+  type StatusEvent,
+  type UpdateEventInput,
+} from "@dogear/shared";
 import { Field, toFieldErrors } from "../../components/Field";
 import { ApiRequestError } from "../../lib/api";
 import { useDeleteEvent, useUpdateEvent } from "../../lib/applications";
@@ -18,6 +24,9 @@ export function Timeline({ application }: { application: ApplicationWithTimeline
   const headingRef = useRef<HTMLHeadingElement>(null);
   const events = [...application.timeline].reverse(); // API order is oldest first
   const canRemove = events.length > 1;
+  // The entry that sets the current status: the most recently recorded one.
+  // It is not always the top (latest-dated) entry, so it gets a tag.
+  const currentId = currentStatusEntry(application.timeline)?.id;
 
   return (
     <section aria-labelledby="drawer-timeline">
@@ -32,6 +41,7 @@ export function Timeline({ application }: { application: ApplicationWithTimeline
             event={event}
             applicationId={application.id}
             canRemove={canRemove}
+            isCurrent={event.id === currentId}
             focusAfterRemove={() => headingRef.current?.focus()}
           />
         ))}
@@ -44,11 +54,13 @@ function TimelineEntry({
   event,
   applicationId,
   canRemove,
+  isCurrent,
   focusAfterRemove,
 }: {
   event: StatusEvent;
   applicationId: string;
   canRemove: boolean;
+  isCurrent: boolean;
   focusAfterRemove: () => void;
 }) {
   const remove = useDeleteEvent(applicationId);
@@ -83,6 +95,7 @@ function TimelineEntry({
     <li>
       <div className="timeline-head">
         <strong>{STATUS_LABELS[event.status]}</strong>
+        {isCurrent && <span className="tag tag-current">Current</span>}
         {event.closedReason && <span className="tag tag-closed">{CLOSE_REASON_LABELS[event.closedReason]}</span>}
         <time dateTime={event.occurredAt} className="muted">
           {formatInstant(event.occurredAt)}
