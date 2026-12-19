@@ -72,6 +72,11 @@
 
   /* The card being dragged. */
   --drag-lift-shadow: 0 12px 26px rgb(59 47 38 / 0.24);
+
+  /* Tracker toolbar (Board D mockup). */
+  --toggle-active-bg: #3b2f26;
+  --toggle-active-fg: #fbf7ee;
+  --chip-dashed-border: #8c7b66;
 }
 
 *,
@@ -1151,9 +1156,9 @@ td > .tag:first-child {
 }
 
 .view-toggle button[aria-pressed="true"] {
-  color: var(--clay-text);
-  background: var(--clay-light);
-  font-weight: 500;
+  color: var(--toggle-active-fg);
+  background: var(--toggle-active-bg);
+  font-weight: 700;
 }
 
 
@@ -1539,4 +1544,11 @@ td > .tag:first-child {
   .rail {
     transition: none;
   }
+}
+
+/* Toggle chips (No reply, Has upcoming interview): dashed while off, like
+   the No reply tag; the pressed look (light clay) is unchanged. */
+.chip[aria-pressed="false"] {
+  border-style: dashed;
+  border-color: var(--chip-dashed-border);
 }

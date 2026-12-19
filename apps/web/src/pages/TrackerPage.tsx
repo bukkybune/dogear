@@ -94,7 +94,7 @@ export function TrackerPage() {
         </div>
       )}
 
-      <ResultsCount ref={countRef} filtering={filtering && !!shown} shown={shown?.length ?? 0} total={all?.length ?? 0} />
+      <ResultsCount ref={countRef} shown={shown?.length ?? 0} total={all?.length ?? 0} />
 
       {statusError && <FormError message={statusError} />}
 
