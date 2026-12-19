@@ -1,7 +1,9 @@
 import { useState } from "react";
+import { Outlet } from "react-router";
 import type { ApplicationListItem, ApplicationStatus } from "@dogear/shared";
 import { useApplications, useChangeStatus } from "../lib/applications";
 import { STATUS_LABELS } from "../lib/labels";
+import { usePendingDelete } from "../lib/pending-delete";
 import { PageHeader } from "../layout/PageHeader";
 import { AddJobDialog } from "./tracker/AddJobDialog";
 import { ApplicationsTable } from "./tracker/ApplicationsTable";
@@ -12,6 +14,9 @@ export function TrackerPage() {
   const changeStatus = useChangeStatus();
   const [adding, setAdding] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
+  const { pendingIds } = usePendingDelete();
+  // Jobs in their undo window are hidden as if already deleted.
+  const visible = data?.applications.filter((a) => !pendingIds.has(a.id));
 
   function handleChangeStatus(application: ApplicationListItem, status: ApplicationStatus) {
     setStatusError(null);
@@ -53,7 +58,7 @@ export function TrackerPage() {
           </button>
         </div>
       )}
-      {data && data.applications.length === 0 && (
+      {visible && visible.length === 0 && (
         <div className="panel empty-state">
           <h2>No jobs yet</h2>
           <p className="muted">
@@ -61,16 +66,19 @@ export function TrackerPage() {
           </p>
         </div>
       )}
-      {data && data.applications.length > 0 && (
+      {visible && visible.length > 0 && (
         <>
-          <ApplicationsTable applications={data.applications} onChangeStatus={handleChangeStatus} />
-          {data.hasMore && (
+          <ApplicationsTable applications={visible} onChangeStatus={handleChangeStatus} />
+          {data?.hasMore && (
             <p className="muted">
               Showing your {data.applications.length} most recent jobs. Older ones are not shown yet.
             </p>
           )}
         </>
       )}
+
+      {/* The drawer route (/tracker/:id) renders here, over the table. */}
+      <Outlet />
     </>
   );
 }

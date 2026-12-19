@@ -9,6 +9,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { SignUpPage } from "./pages/SignUpPage";
 import { TrackerPage } from "./pages/TrackerPage";
+import { ApplicationDrawer } from "./pages/tracker/ApplicationDrawer";
 
 const router = createBrowserRouter([
   {
@@ -30,7 +31,12 @@ const router = createBrowserRouter([
         children: [
           // No Home page yet: "/" goes to the Tracker.
           { path: "/", element: <Navigate to="/tracker" replace /> },
-          { path: "/tracker", element: <TrackerPage /> },
+          {
+            path: "/tracker",
+            element: <TrackerPage />,
+            // The drawer opens over the table: Back closes it.
+            children: [{ path: ":id", element: <ApplicationDrawer /> }],
+          },
         ],
       },
     ],

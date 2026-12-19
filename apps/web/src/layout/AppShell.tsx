@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
+import { PendingDeleteProvider } from "../lib/pending-delete";
 import { supabase } from "../lib/supabase";
 
 // Pages appear here as their slice is built (decision: no links to empty
@@ -44,7 +45,10 @@ export function AppShell() {
         </div>
       </aside>
       <div className="app-main">
-        <Outlet />
+        {/* Delete-with-undo state and its toast, shared by every page. */}
+        <PendingDeleteProvider>
+          <Outlet />
+        </PendingDeleteProvider>
       </div>
     </div>
   );

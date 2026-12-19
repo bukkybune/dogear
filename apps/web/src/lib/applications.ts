@@ -1,5 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { ApplicationList, CreateApplicationInput, UpdateStatusInput } from "@dogear/shared";
+import type {
+  ApplicationList,
+  ApplicationWithTimeline,
+  CreateApplicationInput,
+  UpdateApplicationInput,
+  UpdateStatusInput,
+} from "@dogear/shared";
 import { api } from "./api";
 import { queryKeys } from "./query";
 
@@ -8,6 +14,25 @@ import { queryKeys } from "./query";
 
 export function useApplications() {
   return useQuery({ queryKey: queryKeys.applications, queryFn: api.listApplications });
+}
+
+// One application with its timeline, for the drawer.
+export function useApplication(id: string) {
+  return useQuery({ queryKey: queryKeys.application(id), queryFn: () => api.getApplication(id) });
+}
+
+export function useUpdateApplication(id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: UpdateApplicationInput) => api.updateApplication(id, input),
+    onSuccess: (updated) => {
+      // Keep the drawer's timeline; replace the edited fields.
+      queryClient.setQueryData<ApplicationWithTimeline>(queryKeys.application(id), (current) =>
+        current && { ...current, ...updated },
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.applications });
+    },
+  });
 }
 
 export function useCreateApplication() {
@@ -45,6 +70,12 @@ export function useChangeStatus() {
 
     onError: (_error, _vars, context) => {
       if (context?.previous) queryClient.setQueryData(queryKeys.applications, context.previous);
+    },
+
+    // The response is the full application with its new timeline: the drawer
+    // can show it straight away.
+    onSuccess: (updated, { id }) => {
+      queryClient.setQueryData(queryKeys.application(id), updated);
     },
 
     // Success or failure, refetch so derived fields (lastActivityAt,

@@ -1,0 +1,349 @@
+import { useState, type SubmitEvent } from "react";
+import { useLocation, useNavigate, useParams } from "react-router";
+import {
+  APPLICATION_SOURCES,
+  APPLICATION_STATUSES,
+  CLOSE_REASONS,
+  updateApplicationSchema,
+  updateStatusSchema,
+  type ApplicationSource,
+  type ApplicationStatus,
+  type ApplicationWithTimeline,
+  type CloseReason,
+  type UpdateApplicationInput,
+  type UpdateStatusInput,
+} from "@dogear/shared";
+import { Dialog } from "../../components/Dialog";
+import { Field, statusDateLabel, toFieldErrors } from "../../components/Field";
+import { ApiRequestError } from "../../lib/api";
+import { useApplication, useChangeStatus, useUpdateApplication } from "../../lib/applications";
+import { formatDay, formatInstant, localDay, occurredAtForDay } from "../../lib/dates";
+import { usePendingDelete } from "../../lib/pending-delete";
+import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
+import { FormError } from "../FormError";
+
+// Opened by the route /tracker/:id, so Back closes it and the URL can be
+// shared or bookmarked. Closing returns to /tracker with the same query
+// string (view and filters, from 6d on).
+export function ApplicationDrawer() {
+  const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const { data, isPending, isError, error } = useApplication(id);
+  const close = () => navigate({ pathname: "/tracker", search });
+
+  const title = data ? data.roleTitle : isError ? "Job not found" : "Loading…";
+  return (
+    <Dialog open onClose={close} title={title} subtitle={data?.company} variant="drawer">
+      {isPending && (
+        <p className="muted" role="status">
+          Loading…
+        </p>
+      )}
+      {isError && (
+        <p>
+          {error instanceof ApiRequestError && error.status === 404
+            ? "This job does not exist or was deleted."
+            : `Could not load this job. ${error.message}`}
+        </p>
+      )}
+      {data && <DrawerBody application={data} onDeleted={close} />}
+    </Dialog>
+  );
+}
+
+function DrawerBody({
+  application,
+  onDeleted,
+}: {
+  application: ApplicationWithTimeline;
+  onDeleted: () => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const { scheduleDelete } = usePendingDelete();
+
+  function handleDelete() {
+    scheduleDelete(application.id, `${application.roleTitle} at ${application.company}`);
+    onDeleted();
+  }
+
+  return (
+    <div className="drawer-body">
+      <section aria-labelledby="drawer-details">
+        <div className="section-heading">
+          <h3 id="drawer-details">Details</h3>
+          {!editing && (
+            <button type="button" className="link-button" onClick={() => setEditing(true)}>
+              Edit
+            </button>
+          )}
+        </div>
+        {editing ? (
+          <EditDetailsForm application={application} onDone={() => setEditing(false)} />
+        ) : (
+          <DetailsView application={application} />
+        )}
+      </section>
+
+      <section aria-labelledby="drawer-status">
+        <h3 id="drawer-status">Status</h3>
+        <p className="current-status">
+          <span className="status-pill">{STATUS_LABELS[application.currentStatus]}</span>
+          {application.closedReason && (
+            <span className="tag tag-closed">{CLOSE_REASON_LABELS[application.closedReason]}</span>
+          )}
+        </p>
+        {/* Remount after each change so the form resets to the new status. */}
+        <ChangeStatusForm key={application.timeline.length} application={application} />
+      </section>
+
+      <section aria-labelledby="drawer-timeline">
+        <h3 id="drawer-timeline">Timeline</h3>
+        <Timeline application={application} />
+      </section>
+
+      <section className="drawer-danger">
+        <button type="button" className="button-danger" onClick={handleDelete}>
+          Delete job
+        </button>
+        <p className="muted field-hint">You can undo for a few seconds.</p>
+      </section>
+    </div>
+  );
+}
+
+function DetailsView({ application }: { application: ApplicationWithTimeline }) {
+  return (
+    <dl className="details-list">
+      <dt>Job link</dt>
+      <dd>
+        {application.jobUrl ? (
+          // jobUrl is validated as http(s) by the API, so it cannot run script.
+          <a href={application.jobUrl} target="_blank" rel="noopener noreferrer">
+            {new URL(application.jobUrl).hostname}
+          </a>
+        ) : (
+          <span className="muted">None</span>
+        )}
+      </dd>
+      <dt>Source</dt>
+      <dd>{application.source ? SOURCE_LABELS[application.source] : <span className="muted">Not set</span>}</dd>
+      <dt>Follow up on</dt>
+      <dd>
+        {application.nextFollowUpOn ? (
+          <span className="tag tag-straw">{formatDay(application.nextFollowUpOn)}</span>
+        ) : (
+          <span className="muted">None</span>
+        )}
+      </dd>
+      <dt>Notes</dt>
+      <dd className="notes">{application.notes ?? <span className="muted">None</span>}</dd>
+    </dl>
+  );
+}
+
+function EditDetailsForm({
+  application,
+  onDone,
+}: {
+  application: ApplicationWithTimeline;
+  onDone: () => void;
+}) {
+  const update = useUpdateApplication(application.id);
+  const [form, setForm] = useState({
+    company: application.company,
+    roleTitle: application.roleTitle,
+    jobUrl: application.jobUrl ?? "",
+    source: (application.source ?? "") as ApplicationSource | "",
+    nextFollowUpOn: application.nextFollowUpOn ?? "",
+    notes: application.notes ?? "",
+  });
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
+    setForm((f) => ({ ...f, [key]: value }));
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFieldErrors({});
+    setFormError(null);
+
+    // Send only what changed; an emptied optional field is sent as null.
+    const next = {
+      company: form.company.trim(),
+      roleTitle: form.roleTitle.trim(),
+      jobUrl: form.jobUrl.trim() || null,
+      source: form.source || null,
+      nextFollowUpOn: form.nextFollowUpOn || null,
+      notes: form.notes.trim() || null,
+    };
+    const input: UpdateApplicationInput = {};
+    if (next.company !== application.company) input.company = next.company;
+    if (next.roleTitle !== application.roleTitle) input.roleTitle = next.roleTitle;
+    if (next.jobUrl !== application.jobUrl) input.jobUrl = next.jobUrl;
+    if (next.source !== application.source) input.source = next.source;
+    if (next.nextFollowUpOn !== application.nextFollowUpOn) input.nextFollowUpOn = next.nextFollowUpOn;
+    if (next.notes !== application.notes) input.notes = next.notes;
+    if (Object.keys(input).length === 0) return onDone(); // nothing changed
+
+    const check = updateApplicationSchema.safeParse(input);
+    if (!check.success) return setFieldErrors(toFieldErrors(check.error.issues));
+
+    try {
+      await update.mutateAsync(input);
+      onDone();
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.fields.length > 0) {
+        setFieldErrors(toFieldErrors(error.fields));
+      } else {
+        setFormError(error instanceof Error ? error.message : "Could not save.");
+      }
+    }
+  }
+
+  return (
+    <form className="form-grid" onSubmit={handleSubmit} noValidate>
+      <Field label="Company" error={fieldErrors.company}>
+        <input value={form.company} maxLength={200} onChange={(e) => set("company", e.target.value)} />
+      </Field>
+      <Field label="Role" error={fieldErrors.roleTitle}>
+        <input value={form.roleTitle} maxLength={200} onChange={(e) => set("roleTitle", e.target.value)} />
+      </Field>
+      <Field label="Job link" hint="Optional" error={fieldErrors.jobUrl} wide>
+        <input type="url" placeholder="https://" value={form.jobUrl} onChange={(e) => set("jobUrl", e.target.value)} />
+      </Field>
+      <Field label="Source" hint="Optional" error={fieldErrors.source}>
+        <select value={form.source} onChange={(e) => set("source", e.target.value as ApplicationSource | "")}>
+          <option value="">Not set</option>
+          {APPLICATION_SOURCES.map((s) => (
+            <option key={s} value={s}>
+              {SOURCE_LABELS[s]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label="Follow up on" hint="Optional" error={fieldErrors.nextFollowUpOn}>
+        <input type="date" value={form.nextFollowUpOn} onChange={(e) => set("nextFollowUpOn", e.target.value)} />
+      </Field>
+      <Field label="Notes" hint="Optional" error={fieldErrors.notes} wide>
+        <textarea rows={4} maxLength={5000} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
+      </Field>
+      <div className="form-wide">
+        <FormError message={formError} />
+      </div>
+      <div className="form-actions form-wide">
+        <button type="button" className="button-secondary" onClick={onDone}>
+          Cancel
+        </button>
+        <button type="submit" className="button-primary" disabled={update.isPending}>
+          {update.isPending ? "Saving…" : "Save"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function ChangeStatusForm({ application }: { application: ApplicationWithTimeline }) {
+  const changeStatus = useChangeStatus();
+  const [status, setStatus] = useState<ApplicationStatus>(application.currentStatus);
+  const [day, setDay] = useState(localDay());
+  const [note, setNote] = useState("");
+  const [closeReason, setCloseReason] = useState<CloseReason | "">("");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFieldErrors({});
+    setFormError(null);
+
+    const input: UpdateStatusInput = {
+      status,
+      occurredAt: occurredAtForDay(day),
+      note: note.trim() || null,
+      closeReason: status === "closed" ? closeReason || null : null,
+    };
+    // Mirrors the API's 409 rule, so the message comes before a request.
+    if (status === application.currentStatus && !input.note && !input.closeReason) {
+      return setFormError("Already in this status. Pick another status, or add a note.");
+    }
+    const check = updateStatusSchema.safeParse(input);
+    if (!check.success) return setFieldErrors(toFieldErrors(check.error.issues));
+
+    try {
+      await changeStatus.mutateAsync({ id: application.id, input });
+    } catch (error) {
+      if (error instanceof ApiRequestError && error.fields.length > 0) {
+        setFieldErrors(toFieldErrors(error.fields));
+      } else {
+        setFormError(error instanceof Error ? error.message : "Could not change the status.");
+      }
+    }
+  }
+
+  return (
+    <form className="form-grid" onSubmit={handleSubmit} noValidate>
+      <Field label="Move to" error={fieldErrors.status}>
+        <select value={status} onChange={(e) => setStatus(e.target.value as ApplicationStatus)}>
+          {APPLICATION_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {STATUS_LABELS[s]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Field label={statusDateLabel(status)} help="Today or earlier" error={fieldErrors.occurredAt}>
+        <input type="date" required max={localDay()} value={day} onChange={(e) => setDay(e.target.value)} />
+      </Field>
+      {status === "closed" && (
+        <Field label="Reason" hint="Optional" error={fieldErrors.closeReason} wide>
+          <select value={closeReason} onChange={(e) => setCloseReason(e.target.value as CloseReason | "")}>
+            <option value="">Not set</option>
+            {CLOSE_REASONS.map((r) => (
+              <option key={r} value={r}>
+                {CLOSE_REASON_LABELS[r]}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+      <Field label="Note" hint="Optional" error={fieldErrors.note} wide>
+        <textarea rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <div className="form-wide">
+        <FormError message={formError} />
+      </div>
+      <div className="form-actions form-wide">
+        <button type="submit" className="button-primary" disabled={changeStatus.isPending}>
+          {changeStatus.isPending ? "Saving…" : "Save status"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+const VIA_LABELS = { manual: null, extension: "Saved with the extension", email: "From email" } as const;
+
+function Timeline({ application }: { application: ApplicationWithTimeline }) {
+  // The API returns oldest first; the drawer shows the latest at the top.
+  const events = [...application.timeline].reverse();
+  return (
+    <ol className="timeline">
+      {events.map((event) => (
+        <li key={event.id}>
+          <div className="timeline-head">
+            <strong>{STATUS_LABELS[event.status]}</strong>
+            {event.closedReason && (
+              <span className="tag tag-closed">{CLOSE_REASON_LABELS[event.closedReason]}</span>
+            )}
+            <time dateTime={event.occurredAt} className="muted">
+              {formatInstant(event.occurredAt)}
+            </time>
+          </div>
+          {event.note && <p className="timeline-note">{event.note}</p>}
+          {VIA_LABELS[event.via] && <p className="muted field-hint">{VIA_LABELS[event.via]}</p>}
+        </li>
+      ))}
+    </ol>
+  );
+}

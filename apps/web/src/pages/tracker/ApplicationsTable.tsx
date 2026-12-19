@@ -1,4 +1,5 @@
 import { APPLICATION_STATUSES, daysSince, isGhosted, type ApplicationListItem, type ApplicationStatus } from "@dogear/shared";
+import { Link, useLocation } from "react-router";
 import { formatDay, formatDaysAgo } from "../../lib/dates";
 import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
 
@@ -11,6 +12,7 @@ export function ApplicationsTable({
   onChangeStatus: (application: ApplicationListItem, status: ApplicationStatus) => void;
   now?: Date;
 }) {
+  const { search } = useLocation();
   return (
     // Scrolls sideways on narrow screens instead of squashing columns.
     <div className="table-scroll">
@@ -29,7 +31,8 @@ export function ApplicationsTable({
           {applications.map((a) => (
             <tr key={a.id}>
               <th scope="row" className="jobs-role">
-                {a.roleTitle}
+                {/* A real link: keyboard, middle-click, and "open in new tab" all work. */}
+                <Link to={{ pathname: `/tracker/${a.id}`, search }}>{a.roleTitle}</Link>
               </th>
               <td>{a.company}</td>
               <td>

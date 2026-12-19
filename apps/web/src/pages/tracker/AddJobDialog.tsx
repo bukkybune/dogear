@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type SubmitEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import {
   APPLICATION_SOURCES,
   APPLICATION_STATUSES,
@@ -8,6 +8,7 @@ import {
   type CreateApplicationInput,
 } from "@dogear/shared";
 import { Dialog } from "../../components/Dialog";
+import { Field, statusDateLabel, toFieldErrors } from "../../components/Field";
 import { ApiRequestError } from "../../lib/api";
 import { useCreateApplication } from "../../lib/applications";
 import { localDay, occurredAtForDay } from "../../lib/dates";
@@ -65,9 +66,7 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
     // Same schema the API uses, so most mistakes show before a request.
     const check = createApplicationSchema.safeParse(input);
     if (!check.success) {
-      setFieldErrors(
-        Object.fromEntries(check.error.issues.map((i) => [String(i.path[0] ?? ""), i.message])),
-      );
+      setFieldErrors(toFieldErrors(check.error.issues));
       return;
     }
 
@@ -76,7 +75,7 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
       onDone();
     } catch (error) {
       if (error instanceof ApiRequestError && error.fields.length > 0) {
-        setFieldErrors(Object.fromEntries(error.fields.map((f) => [f.path, f.message])));
+        setFieldErrors(toFieldErrors(error.fields));
       } else {
         setFormError(error instanceof Error ? error.message : "Could not add the job.");
       }
@@ -122,7 +121,7 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
       {/* When the job reached this status (the first status event), not a
           scheduled date: it cannot be in the future. Upcoming interviews
           get their own date later (the interviews table). */}
-      <Field label={statusDateLabel(form.status)} hint="Today or earlier" error={fieldErrors.occurredAt}>
+      <Field label={statusDateLabel(form.status)} help="Today or earlier" error={fieldErrors.occurredAt}>
         <input
           type="date"
           required
@@ -165,38 +164,5 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
         </button>
       </div>
     </form>
-  );
-}
-
-// "Saved on" and "Applied on" read clearly. For later stages, "Interview on"
-// sounds like the interview's date, so say "Moved to Interview on".
-function statusDateLabel(status: ApplicationStatus): string {
-  if (status === "saved" || status === "applied") return `${STATUS_LABELS[status]} on`;
-  return `Moved to ${STATUS_LABELS[status]} on`;
-}
-
-// A labelled input with an optional hint and an error shown under it.
-function Field({
-  label,
-  hint,
-  error,
-  wide,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  error?: string;
-  wide?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <label className={`field${wide ? " form-wide" : ""}${error ? " field-invalid" : ""}`}>
-      <span className="field-label">
-        {label}
-        {hint && <span className="field-optional"> · {hint}</span>}
-      </span>
-      {children}
-      {error && <span className="field-error">{error}</span>}
-    </label>
   );
 }
