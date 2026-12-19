@@ -4,6 +4,7 @@ import {
   check,
   date,
   index,
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -16,6 +17,9 @@ import {
   APPLICATION_STATUSES,
   CLOSE_REASONS,
   EVENT_VIA,
+  INTERVIEW_DURATION_MAX,
+  INTERVIEW_DURATION_MIN,
+  INTERVIEW_TYPES,
 } from "@dogear/shared";
 
 // Enum values come from packages/shared, so the database, zod validation,
@@ -24,6 +28,7 @@ export const applicationStatus = pgEnum("application_status", APPLICATION_STATUS
 export const applicationSource = pgEnum("application_source", APPLICATION_SOURCES);
 export const eventVia = pgEnum("event_via", EVENT_VIA);
 export const closeReason = pgEnum("close_reason", CLOSE_REASONS);
+export const interviewType = pgEnum("interview_type", INTERVIEW_TYPES);
 
 // Every timestamp is timestamptz: stored in UTC, converted on display.
 const createdAt = () =>
@@ -96,6 +101,42 @@ export const statusEvents = pgTable(
     check(
       "status_events_close_reason_only_when_closed",
       sql`${t.closeReason} is null or ${t.status} = 'closed'`,
+    ),
+  ],
+).enableRLS();
+
+// Scheduled interviews for an application: a future (or past) date and time,
+// separate from status events, which record when the status changed.
+// Ownership goes through the application, like status_events (no user_id).
+// The API caps each application at MAX_INTERVIEWS_PER_APPLICATION.
+export const interviews = pgTable(
+  "interviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    // An exact instant: the date and time, entered in the user's zone.
+    scheduledAt: timestamp("scheduled_at", { withTimezone: true }).notNull(),
+    type: interviewType("type").notNull().default("other"),
+    durationMinutes: integer("duration_minutes"),
+    // A meeting link or an address. Shown as a link only if it parses as an
+    // http(s) URL; otherwise plain text.
+    linkOrLocation: text("link_or_location"),
+    notes: text("notes"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    // "This job's interviews in order" and "the next upcoming one".
+    index("interviews_application_scheduled_idx").on(t.applicationId, t.scheduledAt),
+    // The API validates this too; the constraint makes it hold for any writer.
+    check(
+      "interviews_duration_minutes_range",
+      sql`${t.durationMinutes} is null or ${t.durationMinutes} between ${sql.raw(String(INTERVIEW_DURATION_MIN))} and ${sql.raw(String(INTERVIEW_DURATION_MAX))}`,
     ),
   ],
 ).enableRLS();

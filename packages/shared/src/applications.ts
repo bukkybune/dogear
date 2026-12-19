@@ -44,6 +44,25 @@ export const closeReasonSchema = z.enum(CLOSE_REASONS);
 
 export type CloseReason = z.infer<typeof closeReasonSchema>;
 
+// Kinds of interview. "other" is the default when none is chosen.
+export const INTERVIEW_TYPES = [
+  "phone_screen",
+  "technical",
+  "behavioral",
+  "onsite",
+  "final",
+  "other",
+] as const;
+
+export const interviewTypeSchema = z.enum(INTERVIEW_TYPES);
+
+export type InterviewType = z.infer<typeof interviewTypeSchema>;
+
+// Interview limits. The duration range is also a database CHECK.
+export const INTERVIEW_DURATION_MIN = 5;
+export const INTERVIEW_DURATION_MAX = 600;
+export const MAX_INTERVIEWS_PER_APPLICATION = 50;
+
 // ---------------------------------------------------------------------------
 // Request schemas. The API validates every body and query with these; the
 // web app can use the same ones to check forms before sending.

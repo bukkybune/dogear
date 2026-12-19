@@ -15,6 +15,13 @@
       "when": 1797654056074,
       "tag": "0001_close_reason",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797685170588,
+      "tag": "0002_interviews",
+      "breakpoints": true
     }
   ]
 }
