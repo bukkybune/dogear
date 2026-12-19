@@ -13,9 +13,31 @@ function env(name: string): string {
 
 export type TestUserNumber = 2 | 3;
 
+// Network errors only ("fetch failed": a dropped or refused connection to
+// Supabase) are retried, a few times with a short pause; this has happened
+// intermittently right after heavy browser checks. Answers from Supabase
+// (wrong password, rate limit) are never retried, and the final error keeps
+// the underlying cause so a real problem stays visible.
+async function fetchWithRetry(url: string, init: RequestInit, attempts = 3): Promise<Response> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      return await fetch(url, init);
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) await new Promise((r) => setTimeout(r, 500 * attempt));
+    }
+  }
+  const cause = (lastError as { cause?: { code?: string; message?: string } })?.cause;
+  throw new Error(
+    `Network error reaching Supabase after ${attempts} attempts: ${String(lastError)}` +
+      (cause ? ` (cause: ${cause.code ?? ""} ${cause.message ?? ""})` : ""),
+  );
+}
+
 export async function signInTestUser(n: TestUserNumber): Promise<{ accessToken: string }> {
   const base = env("SUPABASE_URL").replace(/\/$/, "");
-  const res = await fetch(`${base}/auth/v1/token?grant_type=password`, {
+  const res = await fetchWithRetry(`${base}/auth/v1/token?grant_type=password`, {
     method: "POST",
     headers: { apikey: env("SUPABASE_PUBLISHABLE_KEY"), "Content-Type": "application/json" },
     body: JSON.stringify({
