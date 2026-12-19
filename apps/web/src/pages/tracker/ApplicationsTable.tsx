@@ -27,7 +27,7 @@ export function ApplicationsTable({
             <th scope="col">Company</th>
             <th scope="col">Status</th>
             <th scope="col">Source</th>
-            <th scope="col">Last activity</th>
+            <th scope="col">Last updated</th>
             <th scope="col">Next interview</th>
             <th scope="col">Follow up</th>
           </tr>

@@ -170,3 +170,30 @@ describe("Board folding (trays and rails)", () => {
     expect(document.activeElement).toBe(rail);
   });
 });
+
+describe("card meta line", () => {
+  it('says "Updated N days ago", and Saved cards leave it to their tag', () => {
+    const router = createMemoryRouter(
+      [
+        {
+          path: "*",
+          element: (
+            <Board
+              applications={[job("a", "Acme", "applied"), job("i", "Initech", "saved")]}
+              columns={["saved", "applied", "screen", "interview", "offer", "closed"]}
+              now={now}
+              onMove={() => true}
+              onLeftList={() => {}}
+            />
+          ),
+        },
+      ],
+      { initialEntries: ["/tracker"] },
+    );
+    render(<RouterProvider router={router} />);
+    const card = (company: string) => screen.getByText(company).closest(".board-card")!.textContent!;
+    expect(card("Acme")).toContain("Updated 9 days ago");
+    expect(card("Acme")).not.toContain("Active");
+    expect(card("Initech")).not.toContain("Updated");
+  });
+});

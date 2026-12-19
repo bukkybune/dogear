@@ -309,7 +309,7 @@ export function BoardCard({
   // One muted line: activity, then a follow-up day if set. On Saved cards the
   // "Saved Nd ago" tag already says when, so the line skips activity.
   const meta = [
-    a.currentStatus === "saved" ? null : `Active ${ago}`,
+    a.currentStatus === "saved" ? null : `Updated ${ago}`,
     a.nextFollowUpOn ? `Follow up ${formatDay(a.nextFollowUpOn, now)}` : null,
   ].filter(Boolean);
 
