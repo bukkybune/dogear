@@ -58,9 +58,13 @@ export function ApplicationsTable({
                 )}
               </td>
               <td>{a.source ? <span className="tag tag-sage">{SOURCE_LABELS[a.source]}</span> : <span className="muted">Not set</span>}</td>
-              <td>
-                {formatDaysAgo(daysSince(a.lastActivityAt, now))}
-                {isNoReply(a, now) && <span className="tag tag-quiet">No reply</span>}
+              <td className="cell-wrap">
+                {/* Flex with a gap, so the tag never touches the text and
+                    drops onto its own line when the column is narrow. */}
+                <span className="cell-stack">
+                  <span>{formatDaysAgo(daysSince(a.lastActivityAt, now))}</span>
+                  {isNoReply(a, now) && <span className="tag tag-quiet">No reply</span>}
+                </span>
               </td>
               <td>
                 <NextInterviewCell application={a} now={now} />

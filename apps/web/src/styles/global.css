@@ -899,3 +899,25 @@ td > .tag:first-child {
     grid-template-columns: 1fr;
   }
 }
+
+/* A table cell whose contents may wrap (overrides the table's nowrap). */
+.jobs-table td.cell-wrap {
+  white-space: normal;
+  min-width: 110px;
+}
+
+.cell-stack {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.cell-stack > .tag {
+  margin-left: 0;
+}
+
+/* Each piece stays whole; the only break is between the text and the tag. */
+.cell-stack > * {
+  white-space: nowrap;
+}
