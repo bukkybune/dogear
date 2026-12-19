@@ -245,6 +245,10 @@ export const LIST_LIMIT_MAX = 500;
 
 export const listApplicationsQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(LIST_LIMIT_MAX).default(LIST_LIMIT_DEFAULT),
+  // Opaque token from the previous page's nextCursor. Pages follow creation
+  // order (newest first), which never changes, so activity between page
+  // requests cannot make a job skip a page or appear twice.
+  cursor: z.string().min(1).max(500).optional(),
 });
 
 // ---------------------------------------------------------------------------
@@ -289,9 +293,11 @@ export type Interview = {
 };
 
 export type ApplicationList = {
+  // Newest created first (a stable order for paging). Clients sort for display.
   applications: ApplicationListItem[];
-  // True when there were more than `limit` applications. Pagination comes later.
+  // True when there are more pages; pass nextCursor to get the next one.
   hasMore: boolean;
+  nextCursor: string | null;
 };
 
 export type StatusEvent = {

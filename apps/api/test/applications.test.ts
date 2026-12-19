@@ -140,14 +140,17 @@ describe("GET /applications", () => {
     expect(b.applications.map((x: { company: string }) => x.company)).toEqual(["B's job"]);
   });
 
-  it("orders by latest activity and includes lastActivityAt", async () => {
+  it("orders newest created first (a stable order for paging) and includes lastActivityAt", async () => {
     await post(tokenA, { company: "Old", roleTitle: "X", occurredAt: "2026-11-01T00:00:00Z" });
     await post(tokenA, { company: "Recent", roleTitle: "X", occurredAt: "2026-12-10T00:00:00Z" });
     await post(tokenA, { company: "Middle", roleTitle: "X", occurredAt: "2026-11-20T00:00:00Z" });
 
     const { applications: items } = (await list(tokenA)).json();
-    expect(items.map((x: { company: string }) => x.company)).toEqual(["Recent", "Middle", "Old"]);
-    expect(items[0].lastActivityAt).toBe("2026-12-10T00:00:00.000Z");
+    // Creation order, not activity order: the client sorts for display.
+    expect(items.map((x: { company: string }) => x.company)).toEqual(["Middle", "Recent", "Old"]);
+    const byCompany = Object.fromEntries(items.map((x: { company: string; lastActivityAt: string }) => [x.company, x.lastActivityAt]));
+    expect(byCompany.Recent).toBe("2026-12-10T00:00:00.000Z");
+    expect(byCompany.Old).toBe("2026-11-01T00:00:00.000Z");
   });
 
   it("caps results and says when there are more", async () => {
@@ -156,7 +159,10 @@ describe("GET /applications", () => {
     const res = (await list(tokenA, "?limit=2")).json();
     expect(res.applications).toHaveLength(2);
     expect(res.hasMore).toBe(true);
-    expect((await list(tokenA, "?limit=3")).json().hasMore).toBe(false);
+    expect(typeof res.nextCursor).toBe("string");
+    const all = (await list(tokenA, "?limit=3")).json();
+    expect(all.hasMore).toBe(false);
+    expect(all.nextCursor).toBeNull();
   });
 
   it("rejects a limit above the cap", async () => {

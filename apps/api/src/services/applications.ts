@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
-import type { z } from "zod";
+import { z } from "zod";
 import type {
   CloseReason,
   InterviewType,
@@ -135,16 +135,63 @@ const nextInterview = sql<NextInterviewRow>`(
   value ? { scheduledAt: new Date(value.scheduledAt).toISOString(), type: value.type } : null,
 );
 
+// --- Paging ------------------------------------------------------------------
+// Pages are in creation order, newest first: (created_at desc, id desc). That
+// order never changes, so new activity on a job between page requests cannot
+// move it across the cursor (paging by last activity could skip it). The
+// cursor carries created_at as Postgres TEXT: timestamps have microseconds,
+// and a JS Date would round them to milliseconds and could skip or repeat
+// rows that share a millisecond.
+
+const cursorSchema = z.strictObject({
+  c: z.string().regex(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?[+-]\d{2}(:\d{2})?$/),
+  i: z.uuid(),
+});
+
+function encodeCursor(createdAtText: string, id: string): string {
+  return Buffer.from(JSON.stringify({ c: createdAtText, i: id })).toString("base64url");
+}
+
+function decodeCursor(cursor: string) {
+  try {
+    const parsed = cursorSchema.safeParse(JSON.parse(Buffer.from(cursor, "base64url").toString("utf8")));
+    if (parsed.success) return parsed.data;
+  } catch {
+    // fall through
+  }
+  throw new ApiError(400, "invalid_input", "Some fields are missing or invalid.", [
+    { path: "cursor", message: "Not a valid cursor. Start again without one." },
+  ]);
+}
+
+const createdAtText = sql<string>`${applications.createdAt}::text`;
+
 export async function listApplications(db: Db, userId: string, query: ListQuery) {
-  // Fetch one extra row to know whether there are more than `limit`.
+  const after = query.cursor ? decodeCursor(query.cursor) : null;
+  // Fetch one extra row to know whether there is another page.
   const rows = await db
-    .select({ ...applicationColumns, lastActivityAt, nextInterview })
+    .select({ ...applicationColumns, lastActivityAt, nextInterview, createdAtText })
     .from(applications)
-    .where(eq(applications.userId, userId))
-    .orderBy(desc(lastActivityAt), desc(applications.createdAt), desc(applications.id))
+    .where(
+      and(
+        eq(applications.userId, userId),
+        after
+          ? sql`(${applications.createdAt}, ${applications.id}) < (${after.c}::timestamptz, ${after.i}::uuid)`
+          : undefined,
+      ),
+    )
+    .orderBy(desc(applications.createdAt), desc(applications.id))
     .limit(query.limit + 1);
 
-  return { applications: rows.slice(0, query.limit), hasMore: rows.length > query.limit };
+  const page = rows.slice(0, query.limit);
+  const hasMore = rows.length > query.limit;
+  const last = page.at(-1);
+  return {
+    // createdAtText is only for the cursor; do not return it.
+    applications: page.map(({ createdAtText: _omit, ...item }) => item),
+    hasMore,
+    nextCursor: hasMore && last ? encodeCursor(last.createdAtText, last.id) : null,
+  };
 }
 
 export async function findApplication(db: Db, userId: string, id: string) {

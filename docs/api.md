@@ -60,10 +60,14 @@ Create an application and its first status event in one transaction.
 
 `201` with an `Application`.
 
-### `GET /applications?limit=200`
-The user's applications, latest activity first. `limit`: 1–500, default 200.
+### `GET /applications?limit=200&cursor=…`
+The user's applications, one page at a time, **newest created first** (`createdAt` desc, then `id` desc). `limit`: 1–500, default 200. `cursor`: the previous page's `nextCursor`; omit it for the first page.
 
-`200 { applications: ApplicationListItem[], hasMore: boolean }`. `ApplicationListItem` is an `Application` plus two derived fields: `lastActivityAt` (the latest status event's `occurredAt`) and `nextInterview` (`{ scheduledAt, type }` of the earliest interview after now, or null). Pagination is not built yet; `hasMore` says when results were cut off.
+`200 { applications: ApplicationListItem[], hasMore: boolean, nextCursor: string | null }`. `ApplicationListItem` is an `Application` plus two derived fields: `lastActivityAt` (the latest status event's `occurredAt`) and `nextInterview` (`{ scheduledAt, type }` of the earliest interview after now, or null).
+
+- Pages follow creation order because it never changes: activity on a job between page requests cannot move it across the cursor, so walking `nextCursor` to the end sees every job exactly once. (Paging by last activity could skip a job that gained activity mid-walk.)
+- The cursor is opaque: base64url JSON holding the last row's `created_at` as Postgres text (microsecond precision; a JS `Date` would round to milliseconds and could skip rows) and its `id`. A malformed cursor is `400` (`fields: [{ path: "cursor" }]`).
+- Clients sort for display. The web app loads every page (up to 5,000 jobs) and sorts by `lastActivityAt`, then `createdAt`, then `id`, newest first.
 
 The "no reply" flag is not an API field: compute it with `isNoReply` from `packages/shared`.
 
