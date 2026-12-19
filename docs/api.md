@@ -31,7 +31,9 @@ Every error has one shape:
 | 400 | `bad_request` | Body cannot be read (malformed JSON, JSON content type with no body) |
 | 401 | `unauthorized` | Missing or invalid token |
 | 404 | `not_found` | No such route, or an application that does not exist, belongs to another user, or has a malformed id. These are indistinguishable on purpose |
-| 409 | `already_in_status` | Status change to the current status without a note |
+| 409 | `already_in_status` | Status change to the current status with neither a note nor a close reason. A safety net: the web app never sends this |
+| 409 | `last_event` | Deleting the only timeline entry of an application |
+| 409 | `too_many_interviews` | Adding a 51st interview to an application |
 | 500 | `internal` | Server bug. Details are logged, never returned |
 
 ## Routes
@@ -79,6 +81,14 @@ Change status: locks the row, inserts a status event, and recomputes `currentSta
 | `closeReason` | optional or null; `rejected`, `withdrawn`, `offer_declined`, `no_response` (shown as "Never heard back"), `other`; **only when `status` is `closed`** (400 otherwise; a database CHECK enforces it too). Not accepted on create |
 
 `200` with the updated `ApplicationWithTimeline`. `409 already_in_status` when `status` equals the current status and there is neither a note nor a close reason (with either, the event is recorded, e.g. to add or correct why it closed). `404` if not found or not yours.
+
+### `PATCH /applications/:id/events/:eventId`
+Edit a timeline entry. Allowlist: `occurredAt` (not more than 5 minutes in the future) and `note` (up to 1000 characters; `null` or blank clears it). `status`, `closeReason`, and `via` are not editable (strict body: 400). An empty body is `400`.
+
+### `DELETE /applications/:id/events/:eventId`
+Remove a timeline entry. `409 last_event` if it is the application's only entry.
+
+Both run in one transaction: lock the application row filtered by the caller (`SELECT … FOR UPDATE`; no row → `404`), change the event filtered by that application (another application's event → `404`), then recompute `currentStatus` from the latest remaining event (by `occurredAt`, ties by `createdAt`) and refresh `updatedAt`. So moving an older entry's date past the latest one changes the status, and deleting the latest entry reverts to the previous status. Both return `200` with the updated `ApplicationWithTimeline`.
 
 ### `PATCH /applications/:id`
 Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFollowUpOn`, `notes`, with the same rules as create.

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type {
   CloseReason,
@@ -7,6 +7,7 @@ import type {
   listApplicationsQuerySchema,
   updateApplicationSchema,
   updateStatusSchema,
+  UpdateEventInput,
 } from "@dogear/shared";
 import type { Db } from "../db/client";
 import { applications, statusEvents } from "../db/schema";
@@ -207,21 +208,51 @@ export async function getApplicationWithTimeline(db: Db, userId: string, id: str
   return { ...application, timeline, interviews: interviewList };
 }
 
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+// Lock this user's application row, or 404. Every change to the timeline goes
+// through here first: it proves ownership (filtered by user id), and a
+// concurrent change to the same application waits until this transaction
+// finishes, so the recompute below always sees every committed event.
+async function lockOwnedApplication(tx: Tx, userId: string, id: string) {
+  const [locked] = await tx
+    .select({ currentStatus: applications.currentStatus })
+    .from(applications)
+    .where(and(eq(applications.id, id), eq(applications.userId, userId)))
+    .for("update");
+  if (!locked) throw notFound("Application not found.");
+  return locked;
+}
+
+// current_status is always the latest event's status: by occurred_at, ties
+// going to the most recently recorded (created_at). Never set directly, so a
+// backfilled, edited, or deleted event cannot leave it wrong. The UPDATE also
+// refreshes updated_at (the schema's $onUpdate).
+async function recomputeCurrentStatus(tx: Tx, userId: string, id: string) {
+  const [latest] = await tx
+    .select({ status: statusEvents.status })
+    .from(statusEvents)
+    .where(eq(statusEvents.applicationId, id))
+    .orderBy(desc(statusEvents.occurredAt), desc(statusEvents.createdAt))
+    .limit(1);
+  if (!latest) throw new Error("An application has no status events");
+  await tx
+    .update(applications)
+    .set({ currentStatus: latest.status })
+    .where(and(eq(applications.id, id), eq(applications.userId, userId)));
+}
+
+async function readBack(db: Db, userId: string, id: string) {
+  const result = await getApplicationWithTimeline(db, userId, id);
+  if (!result) throw notFound("Application not found.");
+  return result;
+}
+
 // Status changes write an event and update current_status in one transaction
-// (CLAUDE.md). current_status is recomputed from the events rather than set
-// to the new status, so a backfilled event (occurredAt earlier than the
-// latest) cannot make it wrong.
+// (CLAUDE.md).
 export async function changeStatus(db: Db, userId: string, id: string, input: UpdateStatusInput) {
   await db.transaction(async (tx) => {
-    // Lock this user's row. A concurrent status change for the same
-    // application waits here until this transaction finishes, so the
-    // recompute below always sees every committed event.
-    const [locked] = await tx
-      .select({ currentStatus: applications.currentStatus })
-      .from(applications)
-      .where(and(eq(applications.id, id), eq(applications.userId, userId)))
-      .for("update");
-    if (!locked) throw notFound("Application not found.");
+    const locked = await lockOwnedApplication(tx, userId, id);
 
     const note = input.note || null;
     // Only set for "closed" (the schema refuses it otherwise; the CHECK
@@ -229,7 +260,8 @@ export async function changeStatus(db: Db, userId: string, id: string, input: Up
     const closeReason = input.closeReason ?? null;
     // Moving to the status it already has adds nothing, unless it records
     // something new: a note ("second round scheduled" while in interview) or
-    // a close reason (adding or correcting why it closed).
+    // a close reason (adding or correcting why it closed). The web app never
+    // sends this case; the 409 is a safety net for other clients.
     if (input.status === locked.currentStatus && !note && !closeReason) {
       throw new ApiError(409, "already_in_status", "This application is already in that status.");
     }
@@ -247,24 +279,62 @@ export async function changeStatus(db: Db, userId: string, id: string, input: Up
       createdAt: sql`clock_timestamp()`,
     });
 
-    // The current status is the latest event's. Ties on occurredAt (same
-    // instant) go to the most recently recorded one.
-    const [latest] = await tx
-      .select({ status: statusEvents.status })
-      .from(statusEvents)
-      .where(eq(statusEvents.applicationId, id))
-      .orderBy(desc(statusEvents.occurredAt), desc(statusEvents.createdAt))
-      .limit(1);
-    if (!latest) throw new Error("No events after insert");
-
-    await tx
-      .update(applications)
-      .set({ currentStatus: latest.status })
-      .where(and(eq(applications.id, id), eq(applications.userId, userId)));
+    await recomputeCurrentStatus(tx, userId, id);
   });
+  return readBack(db, userId, id);
+}
 
-  // Read back after commit for the response.
-  const result = await getApplicationWithTimeline(db, userId, id);
-  if (!result) throw notFound("Application not found.");
-  return result;
+const eventNotFound = () => notFound("Timeline entry not found.");
+
+// Edit a timeline entry's date or note. The event must belong to this
+// application (filtered in the UPDATE), which belongs to this user (the lock).
+export async function updateEvent(
+  db: Db,
+  userId: string,
+  id: string,
+  eventId: string,
+  input: UpdateEventInput,
+) {
+  await db.transaction(async (tx) => {
+    await lockOwnedApplication(tx, userId, id);
+    const changes = {
+      ...(input.occurredAt !== undefined && { occurredAt: new Date(input.occurredAt) }),
+      // A blank note clears it, like null.
+      ...(input.note !== undefined && { note: input.note || null }),
+    };
+    const updated = await tx
+      .update(statusEvents)
+      .set(changes)
+      .where(and(eq(statusEvents.id, eventId), eq(statusEvents.applicationId, id)))
+      .returning({ id: statusEvents.id });
+    if (updated.length === 0) throw eventNotFound();
+    // A new date can make a different event the latest.
+    await recomputeCurrentStatus(tx, userId, id);
+  });
+  return readBack(db, userId, id);
+}
+
+// Delete a timeline entry. Every application keeps at least one event: its
+// status comes from them.
+export async function deleteEvent(db: Db, userId: string, id: string, eventId: string) {
+  await db.transaction(async (tx) => {
+    await lockOwnedApplication(tx, userId, id);
+    const [event] = await tx
+      .select({ id: statusEvents.id })
+      .from(statusEvents)
+      .where(and(eq(statusEvents.id, eventId), eq(statusEvents.applicationId, id)));
+    if (!event) throw eventNotFound();
+
+    const [total] = await tx
+      .select({ n: count() })
+      .from(statusEvents)
+      .where(eq(statusEvents.applicationId, id));
+    if ((total?.n ?? 0) <= 1) {
+      throw new ApiError(409, "last_event", "This is the only entry in the timeline, so it cannot be removed.");
+    }
+
+    await tx.delete(statusEvents).where(eq(statusEvents.id, eventId));
+    await recomputeCurrentStatus(tx, userId, id);
+  });
+  return readBack(db, userId, id);
 }

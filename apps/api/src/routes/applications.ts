@@ -2,6 +2,8 @@ import type { FastifyInstance } from "fastify";
 import {
   applicationIdParamsSchema,
   createApplicationSchema,
+  eventParamsSchema,
+  updateEventSchema,
   listApplicationsQuerySchema,
   updateApplicationSchema,
   updateStatusSchema,
@@ -12,9 +14,11 @@ import {
   changeStatus,
   createApplication,
   deleteApplication,
+  deleteEvent,
   getApplicationWithTimeline,
   listApplications,
   updateApplication,
+  updateEvent,
 } from "../services/applications";
 
 // A malformed id can never match a row, so it is a 404 like any unknown id,
@@ -23,6 +27,12 @@ function parseId(params: unknown): string {
   const result = applicationIdParamsSchema.safeParse(params);
   if (!result.success) throw notFound("Application not found.");
   return result.data.id;
+}
+
+function parseEventParams(params: unknown) {
+  const result = eventParamsSchema.safeParse(params);
+  if (!result.success) throw notFound("Timeline entry not found.");
+  return result.data;
 }
 
 // Registered inside the protected plugin, so request.user is always set.
@@ -49,6 +59,18 @@ export async function applicationRoutes(app: FastifyInstance) {
     const id = parseId(request.params);
     const input = parseInput(updateStatusSchema, request.body);
     return changeStatus(db, request.user.id, id, input);
+  });
+
+  // Timeline entries. Both return the application with its updated timeline.
+  app.patch("/applications/:id/events/:eventId", async (request) => {
+    const { id, eventId } = parseEventParams(request.params);
+    const input = parseInput(updateEventSchema, request.body);
+    return updateEvent(db, request.user.id, id, eventId, input);
+  });
+
+  app.delete("/applications/:id/events/:eventId", async (request) => {
+    const { id, eventId } = parseEventParams(request.params);
+    return deleteEvent(db, request.user.id, id, eventId);
   });
 
   app.patch("/applications/:id", async (request) => {

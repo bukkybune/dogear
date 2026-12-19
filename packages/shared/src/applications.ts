@@ -78,6 +78,14 @@ export const NOTE_MAX = 1000;
 // ahead of the server so "just now" from a slightly fast clock is accepted.
 export const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
+// For edit schemas: an empty body is a 400. Checked only when every field
+// was otherwise valid, so a body with just an unknown key (say, "status")
+// gets "Not an allowed field", not also a misleading "send at least one field".
+const AT_LEAST_ONE_FIELD = {
+  message: "Send at least one field to change.",
+  when: (payload: { issues: readonly unknown[] }) => payload.issues.length === 0,
+};
+
 const requiredText = (max: number) => z.string().trim().min(1, "Required.").max(max);
 
 // http(s) only: a `javascript:` link would run code when clicked in the Tracker.
@@ -145,7 +153,7 @@ export const updateInterviewSchema = z
     linkOrLocation: linkOrLocationSchema.nullable().optional(),
     notes: z.string().trim().max(NOTES_MAX).nullable().optional(),
   })
-  .refine((fields) => Object.keys(fields).length > 0, "Send at least one field to change.");
+  .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD);
 
 export type UpdateInterviewInput = z.input<typeof updateInterviewSchema>;
 
@@ -196,7 +204,7 @@ export const updateApplicationSchema = z
     nextFollowUpOn: calendarDaySchema.nullable().optional(),
     notes: z.string().trim().max(NOTES_MAX).nullable().optional(),
   })
-  .refine((fields) => Object.keys(fields).length > 0, "Send at least one field to change.");
+  .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD);
 
 export type UpdateApplicationInput = z.input<typeof updateApplicationSchema>;
 
@@ -216,9 +224,21 @@ export const updateStatusSchema = z
 
 export type UpdateStatusInput = z.input<typeof updateStatusSchema>;
 
+// Edit a timeline entry. Status is not editable (move status instead); a
+// missing key leaves a field as is, null clears the note.
+export const updateEventSchema = z
+  .strictObject({
+    occurredAt: occurredAtSchema.optional(),
+    note: z.string().trim().max(NOTE_MAX).nullable().optional(),
+  })
+  .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD);
+
+export type UpdateEventInput = z.input<typeof updateEventSchema>;
+
 // Route params. A malformed id is treated as "not found", not a 400: from the
 // client's point of view there is no such application either way.
 export const applicationIdParamsSchema = z.strictObject({ id: z.uuid() });
+export const eventParamsSchema = z.strictObject({ id: z.uuid(), eventId: z.uuid() });
 
 export const LIST_LIMIT_DEFAULT = 200;
 export const LIST_LIMIT_MAX = 500;
