@@ -119,7 +119,10 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
           ))}
         </select>
       </Field>
-      <Field label={`${STATUS_LABELS[form.status]} on`} error={fieldErrors.occurredAt}>
+      {/* When the job reached this status (the first status event), not a
+          scheduled date: it cannot be in the future. Upcoming interviews
+          get their own date later (the interviews table). */}
+      <Field label={statusDateLabel(form.status)} hint="Today or earlier" error={fieldErrors.occurredAt}>
         <input
           type="date"
           required
@@ -163,6 +166,13 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
       </div>
     </form>
   );
+}
+
+// "Saved on" and "Applied on" read clearly. For later stages, "Interview on"
+// sounds like the interview's date, so say "Moved to Interview on".
+function statusDateLabel(status: ApplicationStatus): string {
+  if (status === "saved" || status === "applied") return `${STATUS_LABELS[status]} on`;
+  return `Moved to ${STATUS_LABELS[status]} on`;
 }
 
 // A labelled input with an optional hint and an error shown under it.
