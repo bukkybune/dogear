@@ -4,6 +4,7 @@ import type { ApplicationListItem, ApplicationStatus } from "@dogear/shared";
 import { useApplications, useChangeStatus } from "../lib/applications";
 import { STATUS_LABELS } from "../lib/labels";
 import { usePendingDelete } from "../lib/pending-delete";
+import { useNow } from "../lib/use-now";
 import { PageHeader } from "../layout/PageHeader";
 import { AddJobDialog } from "./tracker/AddJobDialog";
 import { ApplicationsTable } from "./tracker/ApplicationsTable";
@@ -15,6 +16,7 @@ export function TrackerPage() {
   const [adding, setAdding] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
   const { pendingIds } = usePendingDelete();
+  const now = useNow();
   // Jobs in their undo window are hidden as if already deleted.
   const visible = data?.applications.filter((a) => !pendingIds.has(a.id));
 
@@ -68,7 +70,7 @@ export function TrackerPage() {
       )}
       {visible && visible.length > 0 && (
         <>
-          <ApplicationsTable applications={visible} onChangeStatus={handleChangeStatus} />
+          <ApplicationsTable applications={visible} onChangeStatus={handleChangeStatus} now={now} />
           {data?.hasMore && (
             <p className="muted">
               Showing your {data.applications.length} most recent jobs. Older ones are not shown yet.

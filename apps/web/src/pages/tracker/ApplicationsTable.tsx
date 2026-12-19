@@ -1,16 +1,20 @@
 import { APPLICATION_STATUSES, daysSince, isNoReply, type ApplicationListItem, type ApplicationStatus } from "@dogear/shared";
 import { Link, useLocation } from "react-router";
 import { formatDay, formatDaysAgo } from "../../lib/dates";
-import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
+import { formatInterviewTime, upcomingNextInterview } from "../../lib/interviews";
+import { CLOSE_REASON_LABELS, INTERVIEW_TYPE_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
 
 export function ApplicationsTable({
   applications,
   onChangeStatus,
-  now = new Date(),
+  now,
 }: {
   applications: ApplicationListItem[];
   onChangeStatus: (application: ApplicationListItem, status: ApplicationStatus) => void;
-  now?: Date;
+  // Passed in (refreshed every minute by the page) so everything that
+  // compares against "now" agrees and a stale list never shows a past
+  // interview as next.
+  now: Date;
 }) {
   const { search } = useLocation();
   return (
@@ -24,6 +28,7 @@ export function ApplicationsTable({
             <th scope="col">Status</th>
             <th scope="col">Source</th>
             <th scope="col">Last activity</th>
+            <th scope="col">Next interview</th>
             <th scope="col">Follow up</th>
           </tr>
         </thead>
@@ -58,6 +63,9 @@ export function ApplicationsTable({
                 {isNoReply(a, now) && <span className="tag tag-quiet">No reply</span>}
               </td>
               <td>
+                <NextInterviewCell application={a} now={now} />
+              </td>
+              <td>
                 {a.nextFollowUpOn ? (
                   <span className="tag tag-straw">{formatDay(a.nextFollowUpOn, now)}</span>
                 ) : (
@@ -69,5 +77,16 @@ export function ApplicationsTable({
         </tbody>
       </table>
     </div>
+  );
+}
+
+function NextInterviewCell({ application, now }: { application: ApplicationListItem; now: Date }) {
+  // The server picked it when the list was fetched; re-check against now.
+  const next = upcomingNextInterview(application, now);
+  if (!next) return <span className="muted">None</span>;
+  return (
+    <span className="tag tag-interview" title={INTERVIEW_TYPE_LABELS[next.type]}>
+      <time dateTime={next.scheduledAt}>{formatInterviewTime(next.scheduledAt, now)}</time>
+    </span>
   );
 }

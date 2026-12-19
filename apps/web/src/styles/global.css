@@ -870,3 +870,32 @@ td > .tag:first-child {
   border-style: dashed;
   color: var(--text-muted);
 }
+
+/* Next interview in the table: light clay, distinct from straw follow-ups. */
+.tag-interview {
+  background: var(--clay-light);
+  color: var(--clay-text);
+}
+
+.form-fieldset {
+  margin: 0;
+  padding: 14px 16px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-input);
+}
+
+.form-fieldset legend {
+  padding: 0 6px;
+  font-weight: 500;
+  font-size: 0.9375rem;
+}
+
+.form-grid-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+@media (max-width: 560px) {
+  .form-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}

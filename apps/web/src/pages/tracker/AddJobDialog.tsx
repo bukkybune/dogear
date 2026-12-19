@@ -3,16 +3,20 @@ import {
   APPLICATION_SOURCES,
   APPLICATION_STATUSES,
   createApplicationSchema,
+  INTERVIEW_TYPES,
+  STATUSES_WITH_INTERVIEWS,
   type ApplicationSource,
   type ApplicationStatus,
   type CreateApplicationInput,
+  type InterviewType,
 } from "@dogear/shared";
 import { Dialog } from "../../components/Dialog";
 import { Field, statusDateLabel, toFieldErrors } from "../../components/Field";
 import { ApiRequestError } from "../../lib/api";
 import { useCreateApplication } from "../../lib/applications";
 import { localDay, occurredAtForDay } from "../../lib/dates";
-import { SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
+import { zonedDateTimeToIso } from "../../lib/datetime";
+import { INTERVIEW_TYPE_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
 import { FormError } from "../FormError";
 
 type FieldErrors = Partial<Record<string, string>>;
@@ -26,7 +30,14 @@ const emptyForm = () => ({
   day: localDay(),
   nextFollowUpOn: "",
   notes: "",
+  // Optional first interview, offered for Screen and Interview only.
+  interviewDay: "",
+  interviewTime: "",
+  interviewType: "other" as InterviewType,
 });
+
+const offersInterview = (status: ApplicationStatus) =>
+  (STATUSES_WITH_INTERVIEWS as readonly ApplicationStatus[]).includes(status);
 
 export function AddJobDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
@@ -51,6 +62,24 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
     setFieldErrors({});
     setFormError(null);
 
+    // Next interview: only when offered for this status, and only if both a
+    // date and a time were given. Half-filled is a mistake worth flagging.
+    let nextInterview: CreateApplicationInput["nextInterview"];
+    if (offersInterview(form.status) && (form.interviewDay || form.interviewTime)) {
+      if (!form.interviewDay || !form.interviewTime) {
+        setFieldErrors({
+          ...(!form.interviewDay && { interviewDay: "Enter a date, or clear the time." }),
+          ...(!form.interviewTime && { interviewTime: "Enter a time, or clear the date." }),
+        });
+        return;
+      }
+      nextInterview = {
+        // The shared helper turns the local day and time into one instant.
+        scheduledAt: zonedDateTimeToIso(form.interviewDay, form.interviewTime),
+        type: form.interviewType,
+      };
+    }
+
     // Empty optional inputs are sent as null, not "".
     const input: CreateApplicationInput = {
       company: form.company,
@@ -61,6 +90,7 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
       occurredAt: occurredAtForDay(form.day),
       nextFollowUpOn: form.nextFollowUpOn || null,
       notes: form.notes.trim() || null,
+      ...(nextInterview && { nextInterview }),
     };
 
     // Same schema the API uses, so most mistakes show before a request.
@@ -147,6 +177,35 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
           onChange={(e) => set("nextFollowUpOn", e.target.value)}
         />
       </Field>
+
+      {offersInterview(form.status) && (
+        // A scheduled date, unlike "Moved to … on" above: it can be in the future.
+        <fieldset className="form-wide form-fieldset">
+          <legend>
+            Next interview <span className="field-optional">· Optional</span>
+          </legend>
+          <div className="form-grid form-grid-3">
+            <Field label="Date" error={fieldErrors.interviewDay ?? fieldErrors.nextInterview}>
+              <input type="date" value={form.interviewDay} onChange={(e) => set("interviewDay", e.target.value)} />
+            </Field>
+            <Field label="Time" error={fieldErrors.interviewTime}>
+              <input type="time" value={form.interviewTime} onChange={(e) => set("interviewTime", e.target.value)} />
+            </Field>
+            <Field label="Type">
+              <select
+                value={form.interviewType}
+                onChange={(e) => set("interviewType", e.target.value as InterviewType)}
+              >
+                {INTERVIEW_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {INTERVIEW_TYPE_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+        </fieldset>
+      )}
       <Field label="Notes" hint="Optional" error={fieldErrors.notes} wide>
         <textarea rows={3} maxLength={5000} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
       </Field>
