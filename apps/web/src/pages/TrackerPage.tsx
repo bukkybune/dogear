@@ -56,8 +56,9 @@ export function TrackerPage() {
       {data && data.applications.length === 0 && (
         <div className="panel empty-state">
           <h2>No jobs yet</h2>
-          <p className="muted">Add the first job you are interested in or have applied to.</p>
-          {addJobButton}
+          <p className="muted">
+            Use Add job at the top to save the first job you are interested in or have applied to.
+          </p>
         </div>
       )}
       {data && data.applications.length > 0 && (
