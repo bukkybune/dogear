@@ -22,6 +22,6 @@ export const CLOSE_REASON_LABELS: Record<CloseReason, string> = {
   rejected: "Rejected",
   withdrawn: "Withdrawn",
   offer_declined: "Offer declined",
-  no_response: "No response",
+  no_response: "Never heard back",
   other: "Other",
 };

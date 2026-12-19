@@ -54,16 +54,19 @@ Create an application and its first status event in one transaction.
 | `occurredAt` | optional, when that first status happened; default now; at most 5 minutes in the future |
 | `nextFollowUpOn` | optional or null; `YYYY-MM-DD` |
 | `notes` | optional or null; up to 5000 characters |
+| `nextInterview` | optional; an interview object (same rules as `POST .../interviews`); **only when `status` is `screen` or `interview`** (400 otherwise). Created in the same transaction |
 
 `201` with an `Application`.
 
 ### `GET /applications?limit=200`
 The user's applications, latest activity first. `limit`: 1–500, default 200.
 
-`200 { applications: ApplicationListItem[], hasMore: boolean }`. `ApplicationListItem` is an `Application` plus `lastActivityAt` (derived: the latest event's `occurredAt`). Pagination is not built yet; `hasMore` says when results were cut off.
+`200 { applications: ApplicationListItem[], hasMore: boolean }`. `ApplicationListItem` is an `Application` plus two derived fields: `lastActivityAt` (the latest status event's `occurredAt`) and `nextInterview` (`{ scheduledAt, type }` of the earliest interview after now, or null). Pagination is not built yet; `hasMore` says when results were cut off.
+
+The "no reply" flag is not an API field: compute it with `isNoReply` from `packages/shared`.
 
 ### `GET /applications/:id`
-`200` with an `ApplicationWithTimeline`: an `Application` plus `timeline: StatusEvent[]`, oldest first (by `occurredAt`, then `createdAt`). `404` if not found or not yours.
+`200` with an `ApplicationWithTimeline`: an `Application` plus `timeline: StatusEvent[]`, oldest first (by `occurredAt`, then `createdAt`), and `interviews: Interview[]`, earliest first. `404` if not found or not yours.
 
 ### `PATCH /applications/:id/status`
 Change status: locks the row, inserts a status event, and recomputes `currentStatus` from the latest event (by `occurredAt`, ties by `createdAt`), in one transaction. A backfilled event older than the latest does not change `currentStatus`.
@@ -73,7 +76,7 @@ Change status: locks the row, inserts a status event, and recomputes `currentSta
 | `status` | required |
 | `occurredAt` | optional; default the time of the insert; at most 5 minutes in the future |
 | `note` | optional or null; up to 1000 characters; blank counts as none |
-| `closeReason` | optional or null; `rejected`, `withdrawn`, `offer_declined`, `no_response`, `other`; **only when `status` is `closed`** (400 otherwise; a database CHECK enforces it too). Not accepted on create |
+| `closeReason` | optional or null; `rejected`, `withdrawn`, `offer_declined`, `no_response` (shown as "Never heard back"), `other`; **only when `status` is `closed`** (400 otherwise; a database CHECK enforces it too). Not accepted on create |
 
 `200` with the updated `ApplicationWithTimeline`. `409 already_in_status` when `status` equals the current status and there is neither a note nor a close reason (with either, the event is recorded, e.g. to add or correct why it closed). `404` if not found or not yours.
 
@@ -87,16 +90,41 @@ Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFo
 `200` with the updated `Application`. `404` if not found or not yours.
 
 ### `DELETE /applications/:id`
-Hard delete; the timeline is removed by `ON DELETE CASCADE`. `204` with no body. `404` if not found, not yours, or already deleted.
+Hard delete; the timeline and interviews are removed by `ON DELETE CASCADE`. `204` with no body. `404` if not found, not yours, or already deleted.
+
+### Interviews
+Scheduled interviews belong to an application. They are separate from status events: adding one does not change the status, does not create a timeline entry, and does not count as activity for `lastActivityAt`.
+
+Every interview route checks, in the same statement as the read or write, that the interview belongs to the application in the URL **and** the application belongs to the caller. Anything else (another user's, another application's, unknown, malformed id) is the same `404`.
+
+#### `POST /applications/:id/interviews`
+| Field | Rule |
+|---|---|
+| `scheduledAt` | required; ISO timestamp with offset; past is allowed; at most 2 calendar years from now |
+| `type` | optional, default `other`; `phone_screen`, `technical`, `behavioral`, `onsite`, `final`, `other` |
+| `durationMinutes` | optional or null; integer 5–600 (a database CHECK enforces the range too) |
+| `linkOrLocation` | optional or null; trimmed, up to 2048 characters; free text (a meeting link or an address) |
+| `notes` | optional or null; up to 5000 characters |
+
+`201` with an `Interview`. `409 too_many_interviews` when the application already has 50 (the count runs with the application row locked, so concurrent adds cannot exceed it).
+
+#### `PATCH /applications/:id/interviews/:interviewId`
+Same fields, all optional. A missing key leaves the field unchanged; `null` clears `durationMinutes`, `linkOrLocation`, or `notes`; `scheduledAt` and `type` cannot be cleared. An empty body is `400`. `updatedAt` is refreshed. `200` with the updated `Interview`.
+
+#### `DELETE /applications/:id/interviews/:interviewId`
+`204` with no body; `404` the second time.
 
 ## Types
 ```ts
 Application = { id, company, roleTitle, jobUrl, source, currentStatus, closedReason,
                 nextFollowUpOn, notes, createdAt, updatedAt }   // no userId
-ApplicationListItem = Application & { lastActivityAt }
-ApplicationWithTimeline = Application & { timeline: StatusEvent[] }
+ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduledAt, type } | null }
+ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
+Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, createdAt, updatedAt }
 ```
+
+Clients show `linkOrLocation` as a link only when `new URL()` parses it with an `http:` or `https:` protocol (with `rel="noopener noreferrer"`); otherwise as plain text.
 
 `closedReason` on an application is derived, never stored on it: while `currentStatus` is `closed`, it is the most recent close reason from a closed event with no non-closed event after it; otherwise null. So reopening clears it, closing again without a reason does not bring an old one back, and a note-only closed event keeps it. On a `StatusEvent`, `closedReason` is the reason stored on that event (closed events only).
 

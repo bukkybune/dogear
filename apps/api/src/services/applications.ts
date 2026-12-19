@@ -2,6 +2,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type {
   CloseReason,
+  InterviewType,
   createApplicationSchema,
   listApplicationsQuerySchema,
   updateApplicationSchema,
@@ -10,6 +11,7 @@ import type {
 import type { Db } from "../db/client";
 import { applications, statusEvents } from "../db/schema";
 import { ApiError, notFound } from "../errors";
+import { insertInterview, listInterviews } from "./interviews";
 
 // Data access for applications. Every function takes the user id from the
 // verified token and filters by it; none accepts a user id from input.
@@ -88,6 +90,10 @@ export async function createApplication(db: Db, userId: string, input: CreateInp
       via: "manual",
     });
 
+    // Optional first interview (Screen or Interview only; the schema checks).
+    // Same transaction: if it fails, the application is not kept either.
+    if (input.nextInterview) await insertInterview(tx, application.id, input.nextInterview);
+
     return application;
   });
 }
@@ -108,10 +114,27 @@ const lastActivityAt = sql<Date>`(
   where ${se}.${sql.identifier("application_id")} = ${app}.${sql.identifier("id")}
 )`.mapWith(statusEvents.occurredAt);
 
+// The earliest interview that has not happened yet, as { scheduledAt, type },
+// or null. Same plain-SQL, every-table-named approach as closedReason.
+// Answered from the (application_id, scheduled_at) index.
+type NextInterviewRow = { scheduledAt: string; type: InterviewType } | null;
+const nextInterview = sql<NextInterviewRow>`(
+  select json_build_object('scheduledAt', "upcoming"."scheduled_at", 'type', "upcoming"."type")
+  from "interviews" as "upcoming"
+  where "upcoming"."application_id" = "applications"."id"
+    and "upcoming"."scheduled_at" > now()
+  order by "upcoming"."scheduled_at" asc
+  limit 1
+)`.mapWith((value: NextInterviewRow) =>
+  // json_build_object renders timestamps as "2027-01-08T19:00:00+00:00";
+  // normalize to the same ISO format as every other timestamp we return.
+  value ? { scheduledAt: new Date(value.scheduledAt).toISOString(), type: value.type } : null,
+);
+
 export async function listApplications(db: Db, userId: string, query: ListQuery) {
   // Fetch one extra row to know whether there are more than `limit`.
   const rows = await db
-    .select({ ...applicationColumns, lastActivityAt })
+    .select({ ...applicationColumns, lastActivityAt, nextInterview })
     .from(applications)
     .where(eq(applications.userId, userId))
     .orderBy(desc(lastActivityAt), desc(applications.createdAt), desc(applications.id))
@@ -180,7 +203,8 @@ export async function getApplicationWithTimeline(db: Db, userId: string, id: str
     .from(statusEvents)
     .where(eq(statusEvents.applicationId, id))
     .orderBy(asc(statusEvents.occurredAt), asc(statusEvents.createdAt));
-  return { ...application, timeline };
+  const interviewList = await listInterviews(db, id);
+  return { ...application, timeline, interviews: interviewList };
 }
 
 // Status changes write an event and update current_status in one transaction

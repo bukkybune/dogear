@@ -2,6 +2,7 @@ import Fastify, { type FastifyServerOptions } from "fastify";
 import { authenticate } from "./auth/authenticate";
 import { registerErrorHandlers } from "./errors";
 import { applicationRoutes } from "./routes/applications";
+import { interviewRoutes } from "./routes/interviews";
 import { meRoutes } from "./routes/me";
 
 // Builds the app without starting it. Tests import this and send requests
@@ -21,6 +22,7 @@ export function buildApp(options: FastifyServerOptions = {}) {
     protectedApp.addHook("onRequest", authenticate);
     await protectedApp.register(meRoutes);
     await protectedApp.register(applicationRoutes);
+    await protectedApp.register(interviewRoutes);
   });
 
   return app;

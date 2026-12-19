@@ -94,20 +94,92 @@ export const occurredAtSchema = z.iso
 // A calendar day, YYYY-MM-DD. Not a timestamp, so it never shifts across time zones.
 const calendarDaySchema = z.iso.date();
 
-// strictObject rejects unknown keys. A body that includes `userId` (or any
-// field we do not expect) is a 400, never silently accepted or ignored.
-export const createApplicationSchema = z.strictObject({
-  company: requiredText(COMPANY_MAX),
-  roleTitle: requiredText(ROLE_TITLE_MAX),
-  jobUrl: jobUrlSchema.nullish(),
-  source: applicationSourceSchema.nullish(),
-  // Lets you add a job you already applied to, not only "saved" ones.
-  status: applicationStatusSchema.default("saved"),
-  // When that first status happened. Defaults to now on the server.
-  occurredAt: occurredAtSchema.optional(),
-  nextFollowUpOn: calendarDaySchema.nullish(),
+// --- Interviews -------------------------------------------------------------
+
+export const INTERVIEW_MAX_YEARS_AHEAD = 2;
+export const LINK_OR_LOCATION_MAX = 2048;
+
+// The latest allowed interview time: the same moment, two calendar years on.
+export function interviewLatestAllowed(now: Date = new Date()): Date {
+  const limit = new Date(now);
+  limit.setUTCFullYear(limit.getUTCFullYear() + INTERVIEW_MAX_YEARS_AHEAD);
+  return limit;
+}
+
+// When an interview is (or was). Past times are fine (recording one that
+// happened); the future is capped to catch typos like 2207.
+const scheduledAtSchema = z.iso
+  .datetime({ offset: true })
+  .refine(
+    (value) => Date.parse(value) <= interviewLatestAllowed().getTime(),
+    `Must be within ${INTERVIEW_MAX_YEARS_AHEAD} years from now.`,
+  );
+
+const durationMinutesSchema = z
+  .number()
+  .int()
+  .min(INTERVIEW_DURATION_MIN)
+  .max(INTERVIEW_DURATION_MAX);
+
+// A meeting link or an address: free text. The UI shows it as a link only
+// when it parses as an http(s) URL.
+const linkOrLocationSchema = z.string().trim().max(LINK_OR_LOCATION_MAX);
+
+export const createInterviewSchema = z.strictObject({
+  scheduledAt: scheduledAtSchema,
+  type: interviewTypeSchema.default("other"),
+  durationMinutes: durationMinutesSchema.nullish(),
+  linkOrLocation: linkOrLocationSchema.nullish(),
   notes: z.string().trim().max(NOTES_MAX).nullish(),
 });
+
+export type CreateInterviewInput = z.input<typeof createInterviewSchema>;
+
+// Same allowlist; a missing key leaves a field as is, null clears an optional
+// one. scheduledAt and type can be changed but not cleared.
+export const updateInterviewSchema = z
+  .strictObject({
+    scheduledAt: scheduledAtSchema.optional(),
+    type: interviewTypeSchema.optional(),
+    durationMinutes: durationMinutesSchema.nullable().optional(),
+    linkOrLocation: linkOrLocationSchema.nullable().optional(),
+    notes: z.string().trim().max(NOTES_MAX).nullable().optional(),
+  })
+  .refine((fields) => Object.keys(fields).length > 0, "Send at least one field to change.");
+
+export type UpdateInterviewInput = z.input<typeof updateInterviewSchema>;
+
+export const interviewParamsSchema = z.strictObject({ id: z.uuid(), interviewId: z.uuid() });
+
+// The statuses where Add job offers "Next interview".
+export const STATUSES_WITH_INTERVIEWS = ["screen", "interview"] as const;
+
+// --- Applications -----------------------------------------------------------
+
+// strictObject rejects unknown keys. A body that includes `userId` (or any
+// field we do not expect) is a 400, never silently accepted or ignored.
+export const createApplicationSchema = z
+  .strictObject({
+    company: requiredText(COMPANY_MAX),
+    roleTitle: requiredText(ROLE_TITLE_MAX),
+    jobUrl: jobUrlSchema.nullish(),
+    source: applicationSourceSchema.nullish(),
+    // Lets you add a job you already applied to, not only "saved" ones.
+    status: applicationStatusSchema.default("saved"),
+    // When that first status happened. Defaults to now on the server.
+    occurredAt: occurredAtSchema.optional(),
+    nextFollowUpOn: calendarDaySchema.nullish(),
+    notes: z.string().trim().max(NOTES_MAX).nullish(),
+    // Optional first interview, created in the same transaction. Only for
+    // Screen and Interview, where the form offers it.
+    nextInterview: createInterviewSchema.optional(),
+  })
+  .refine(
+    (input) =>
+      input.nextInterview === undefined ||
+      (STATUSES_WITH_INTERVIEWS as readonly string[]).includes(input.status),
+    { path: ["nextInterview"], message: "Only allowed when the status is screen or interview." },
+  );
 
 export type CreateApplicationInput = z.input<typeof createApplicationSchema>;
 
@@ -181,6 +253,19 @@ export type ApplicationListItem = Application & {
   // Derived, not stored: the latest status event's occurredAt. Powers
   // "days since activity" and the "no reply" flag (isNoReply).
   lastActivityAt: string;
+  // Derived: the earliest interview that has not happened yet, or null.
+  nextInterview: { scheduledAt: string; type: InterviewType } | null;
+};
+
+export type Interview = {
+  id: string;
+  scheduledAt: string;
+  type: InterviewType;
+  durationMinutes: number | null;
+  linkOrLocation: string | null;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
 };
 
 export type ApplicationList = {
@@ -200,9 +285,11 @@ export type StatusEvent = {
   createdAt: string;
 };
 
-// One application with its full history, oldest event first.
+// One application with its full history, oldest event first, and its
+// interviews, earliest first.
 export type ApplicationWithTimeline = Application & {
   timeline: StatusEvent[];
+  interviews: Interview[];
 };
 
 // Error body shared by every API error.
