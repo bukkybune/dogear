@@ -1200,3 +1200,47 @@ td > .tag:first-child {
   margin-top: 4px;
   font-size: 0.875rem;
 }
+
+/* Drag and drop: the paper look. */
+.board-card[draggable="true"] {
+  cursor: grab;
+}
+
+.board-card[draggable="true"] select,
+.board-card[draggable="true"] a {
+  cursor: pointer;
+}
+
+/* What the browser snapshots as the carried card: lifted off the page. */
+.board-card--preview {
+  transform: rotate(-2deg);
+  box-shadow: 0 12px 28px rgb(59 47 38 / 0.22);
+  border-color: var(--clay);
+}
+
+/* The spot it left: a faded, dashed placeholder. */
+.board-card--dragging {
+  opacity: 0.45;
+  border-style: dashed;
+}
+
+/* The column under the pointer. */
+.board-column {
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.board-column[data-drop-over] {
+  background: rgb(232 195 181 / 0.35);
+  border-color: var(--clay);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-column {
+    transition: none;
+  }
+
+  /* No tilt; the shadow alone says "lifted". */
+  .board-card--preview {
+    transform: none;
+  }
+}
