@@ -1,0 +1,20 @@
+// Work authorization: the values the database, validation and UI share.
+// The rules themselves (90, 150, 20 hours...) live in rules.ts, dated and
+// sourced; these are only field shapes and the app's own caps.
+
+export const AUTHORIZATION_TYPES = ["opt", "stem_opt", "cpt", "other"] as const;
+export type AuthorizationType = (typeof AUTHORIZATION_TYPES)[number];
+
+export const PERIOD_NOTE_MAX = 2000;
+export const EMPLOYER_MAX = 200;
+export const JOB_TITLE_MAX = 200;
+export const HOURS_PER_WEEK_MIN = 1;
+export const HOURS_PER_WEEK_MAX = 168;
+
+// Caps, enforced by the API with the parent row locked (like interviews).
+export const MAX_PERIODS_PER_USER = 20;
+export const MAX_JOBS_PER_PERIOD = 50;
+
+// Every authorization date must fall in this range (a typo guard; zod).
+export const AUTHORIZATION_DATE_MIN = "2000-01-01";
+export const AUTHORIZATION_DATE_MAX = "2100-12-31";

@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   pgEnum,
@@ -15,11 +16,17 @@ import { authUsers } from "drizzle-orm/supabase";
 import {
   APPLICATION_SOURCES,
   APPLICATION_STATUSES,
+  AUTHORIZATION_TYPES,
   CLOSE_REASONS,
+  EMPLOYER_MAX,
   EVENT_VIA,
+  HOURS_PER_WEEK_MAX,
+  HOURS_PER_WEEK_MIN,
   INTERVIEW_DURATION_MAX,
   INTERVIEW_DURATION_MIN,
   INTERVIEW_TYPES,
+  JOB_TITLE_MAX,
+  PERIOD_NOTE_MAX,
 } from "@dogear/shared";
 
 // Enum values come from packages/shared, so the database, zod validation,
@@ -29,10 +36,17 @@ export const applicationSource = pgEnum("application_source", APPLICATION_SOURCE
 export const eventVia = pgEnum("event_via", EVENT_VIA);
 export const closeReason = pgEnum("close_reason", CLOSE_REASONS);
 export const interviewType = pgEnum("interview_type", INTERVIEW_TYPES);
+export const authorizationType = pgEnum("authorization_type", AUTHORIZATION_TYPES);
 
 // Every timestamp is timestamptz: stored in UTC, converted on display.
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const updatedAt = () =>
+  timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+const n = (value: number) => sql.raw(String(value));
 
 // RLS is enabled with no policies on every table. The API connects as the
 // table owner, which bypasses RLS, and does user isolation in code. The
@@ -137,6 +151,74 @@ export const interviews = pgTable(
     check(
       "interviews_duration_minutes_range",
       sql`${t.durationMinutes} is null or ${t.durationMinutes} between ${sql.raw(String(INTERVIEW_DURATION_MIN))} and ${sql.raw(String(INTERVIEW_DURATION_MAX))}`,
+    ),
+  ],
+).enableRLS();
+
+// Work authorization (immigration data: owner-only, never logged).
+// A period of OPT, STEM OPT, CPT or Other. Its limits are not stored: they
+// come from packages/shared authorization/rules.ts. Unemployment days are
+// derived from periods and jobs, never saved.
+export const authorizationPeriods = pgTable(
+  "authorization_periods",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    type: authorizationType("type").notNull(),
+    // Calendar days ("YYYY-MM-DD"), so no time zone can move them.
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    // Null while the end date is not known yet.
+    endDate: date("end_date", { mode: "string" }),
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("authorization_periods_user_start_idx").on(t.userId, t.startDate),
+    // The API validates these too; the constraints make them hold for any writer.
+    check("authorization_periods_dates_ordered", sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
+    check("authorization_periods_note_length", sql`${t.note} is null or char_length(${t.note}) <= ${n(PERIOD_NOTE_MAX)}`),
+  ],
+).enableRLS();
+
+// A job during a period. Ownership goes through the period (no user_id),
+// like interviews through applications. No pay amount: only paid or unpaid.
+export const employmentRecords = pgTable(
+  "employment_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    authorizationPeriodId: uuid("authorization_period_id").notNull(),
+    employer: text("employer").notNull(),
+    jobTitle: text("job_title"),
+    startDate: date("start_date", { mode: "string" }).notNull(),
+    // Null = "I still work here".
+    endDate: date("end_date", { mode: "string" }),
+    hoursPerWeek: integer("hours_per_week").notNull(),
+    paid: boolean("paid").notNull(),
+    relatedToField: boolean("related_to_field").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // Named by hand: the generated name is 71 characters, and Postgres would
+    // silently cut it to 63, out of step with Drizzle's snapshot.
+    foreignKey({
+      name: "employment_records_period_fk",
+      columns: [t.authorizationPeriodId],
+      foreignColumns: [authorizationPeriods.id],
+    }).onDelete("cascade"),
+    index("employment_records_period_start_idx").on(t.authorizationPeriodId, t.startDate),
+    check("employment_records_dates_ordered", sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
+    check(
+      "employment_records_hours_range",
+      sql`${t.hoursPerWeek} between ${n(HOURS_PER_WEEK_MIN)} and ${n(HOURS_PER_WEEK_MAX)}`,
+    ),
+    check("employment_records_employer_length", sql`char_length(${t.employer}) between 1 and ${n(EMPLOYER_MAX)}`),
+    check(
+      "employment_records_job_title_length",
+      sql`${t.jobTitle} is null or char_length(${t.jobTitle}) <= ${n(JOB_TITLE_MAX)}`,
     ),
   ],
 ).enableRLS();
