@@ -1,0 +1,49 @@
+// Date handling for the UI. Two kinds of values, never mixed:
+// - instants (ISO timestamps, e.g. occurredAt): shown in the user's local time
+// - calendar days ("YYYY-MM-DD", e.g. nextFollowUpOn): shown exactly as stored
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+// Today's calendar day in the user's time zone, as "YYYY-MM-DD".
+export function localDay(now: Date = new Date()): string {
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+// Turn a day picked in a date input ("when did this happen?") into the
+// occurredAt to send. Today → undefined, so the server uses the exact
+// current time. A past day → noon local time on that day: midnight would
+// show as the previous day for anyone west of UTC.
+export function occurredAtForDay(day: string, now: Date = new Date()): string | undefined {
+  if (day === localDay(now)) return undefined;
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y!, m! - 1, d!, 12, 0, 0).toISOString();
+}
+
+// "Jan 5" for a calendar day, with the year when it is not this year. Built
+// in UTC on both sides, so no time zone can move it to another day.
+export function formatDay(day: string, now: Date = new Date()): string {
+  const [y, m, d] = day.split("-").map(Number);
+  const date = new Date(Date.UTC(y!, m! - 1, d!));
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+    ...(y !== now.getFullYear() && { year: "numeric" }),
+  });
+}
+
+// "Dec 14, 4:00 PM" for an instant, in the user's local time.
+export function formatInstant(iso: string): string {
+  return new Date(iso).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+// "today", "1 day ago", "6 days ago".
+export function formatDaysAgo(days: number): string {
+  if (days === 0) return "today";
+  return days === 1 ? "1 day ago" : `${days} days ago`;
+}

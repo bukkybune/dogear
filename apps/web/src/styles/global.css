@@ -412,3 +412,204 @@ a {
     padding: 20px 16px 32px;
   }
 }
+
+/* Tags (docs/design.md): sage for source, straw for follow-ups. */
+.tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 10px;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  border-radius: 10px 12px 9px 13px;
+}
+
+td > .tag:first-child {
+  margin-left: 0;
+}
+
+.tag-sage {
+  background: var(--sage);
+  color: var(--sage-text);
+}
+
+.tag-straw {
+  background: var(--straw);
+  color: var(--straw-text);
+}
+
+.tag-closed {
+  background: var(--bar-track);
+  color: var(--text);
+}
+
+.tag-quiet {
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px dashed var(--border);
+}
+
+/* Tracker table */
+.table-scroll {
+  overflow-x: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.jobs-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+}
+
+.jobs-table th,
+.jobs-table td {
+  padding: 12px 16px;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.jobs-table thead th {
+  font-weight: 500;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.jobs-table tbody tr {
+  border-top: 1px dashed var(--border);
+}
+
+.jobs-role {
+  font-weight: 500;
+}
+
+.status-select {
+  font: inherit;
+  padding: 4px 8px;
+  color: var(--text);
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+}
+
+.empty-state {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.empty-state h2 {
+  margin: 0;
+  font-size: 1.375rem;
+}
+
+.empty-state p {
+  margin: 0 0 8px;
+}
+
+/* Dialog (native <dialog>) */
+.dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  padding: 28px;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.dialog::backdrop {
+  background: rgb(59 47 38 / 0.35);
+}
+
+.dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.dialog-header h2 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.dialog-close {
+  width: 32px;
+  height: 32px;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+/* Forms */
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.form-wide {
+  grid-column: 1 / -1;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.field-label {
+  font-weight: 500;
+  font-size: 0.9375rem;
+}
+
+.field-optional {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.field input,
+.field select,
+.field textarea {
+  font: inherit;
+  width: 100%;
+  padding: 9px 12px;
+  color: var(--text);
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field-invalid input,
+.field-invalid select,
+.field-invalid textarea {
+  border-color: var(--error-border);
+}
+
+.field-error {
+  font-size: 0.875rem;
+  color: var(--error-text);
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+@media (max-width: 560px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+}

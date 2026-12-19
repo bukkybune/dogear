@@ -1,19 +1,45 @@
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../lib/api";
-import { queryKeys } from "../lib/query";
+import { useState } from "react";
+import type { ApplicationListItem, ApplicationStatus } from "@dogear/shared";
+import { useApplications, useChangeStatus } from "../lib/applications";
+import { STATUS_LABELS } from "../lib/labels";
 import { PageHeader } from "../layout/PageHeader";
+import { AddJobDialog } from "./tracker/AddJobDialog";
+import { ApplicationsTable } from "./tracker/ApplicationsTable";
+import { FormError } from "./FormError";
 
-// 6a: proves the shell, the fetch wrapper, and the data cache work together.
-// 6b replaces the list with the table view and adds "Add job".
 export function TrackerPage() {
-  const { data, isPending, isError, error, refetch } = useQuery({
-    queryKey: queryKeys.applications,
-    queryFn: api.listApplications,
-  });
+  const { data, isPending, isError, error, refetch } = useApplications();
+  const changeStatus = useChangeStatus();
+  const [adding, setAdding] = useState(false);
+  const [statusError, setStatusError] = useState<string | null>(null);
+
+  function handleChangeStatus(application: ApplicationListItem, status: ApplicationStatus) {
+    setStatusError(null);
+    changeStatus.mutate(
+      { id: application.id, input: { status } },
+      {
+        // The row has already been put back by the hook; say what happened.
+        onError: (e) =>
+          setStatusError(
+            `Could not move ${application.company} to ${STATUS_LABELS[status]}. ${e.message}`,
+          ),
+      },
+    );
+  }
+
+  const addJobButton = (
+    <button type="button" className="button-primary" onClick={() => setAdding(true)}>
+      + Add job
+    </button>
+  );
 
   return (
     <>
-      <PageHeader title="Tracker" />
+      <PageHeader title="Tracker" actions={addJobButton} />
+      <AddJobDialog open={adding} onClose={() => setAdding(false)} />
+
+      {statusError && <FormError message={statusError} />}
+
       {isPending && (
         <p className="muted" role="status">
           Loading your jobs…
@@ -28,23 +54,21 @@ export function TrackerPage() {
         </div>
       )}
       {data && data.applications.length === 0 && (
-        <div className="panel">
-          <p>No jobs yet. Your applications will show up here.</p>
+        <div className="panel empty-state">
+          <h2>No jobs yet</h2>
+          <p className="muted">Add the first job you are interested in or have applied to.</p>
+          {addJobButton}
         </div>
       )}
       {data && data.applications.length > 0 && (
-        <div className="panel">
-          <p className="muted">
-            {data.applications.length} {data.applications.length === 1 ? "job" : "jobs"}
-          </p>
-          <ul className="plain-list">
-            {data.applications.map((a) => (
-              <li key={a.id}>
-                <strong>{a.roleTitle}</strong> · {a.company} · {a.currentStatus}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <>
+          <ApplicationsTable applications={data.applications} onChangeStatus={handleChangeStatus} />
+          {data.hasMore && (
+            <p className="muted">
+              Showing your {data.applications.length} most recent jobs. Older ones are not shown yet.
+            </p>
+          )}
+        </>
       )}
     </>
   );

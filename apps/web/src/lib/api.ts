@@ -1,4 +1,11 @@
-import type { ApplicationList } from "@dogear/shared";
+import type {
+  Application,
+  ApplicationList,
+  ApplicationWithTimeline,
+  CreateApplicationInput,
+  UpdateApplicationInput,
+  UpdateStatusInput,
+} from "@dogear/shared";
 import { createApiClient } from "./api-client";
 import { supabase } from "./supabase";
 
@@ -17,9 +24,26 @@ const client = createApiClient({
   },
 });
 
-// One function per route, typed with the response types from packages/shared.
+// One function per route (docs/api.md), typed with packages/shared.
 export const api = {
   listApplications: () => client.request<ApplicationList>("/applications"),
+
+  getApplication: (id: string) => client.request<ApplicationWithTimeline>(`/applications/${id}`),
+
+  createApplication: (input: CreateApplicationInput) =>
+    client.request<Application>("/applications", { method: "POST", body: input }),
+
+  changeStatus: (id: string, input: UpdateStatusInput) =>
+    client.request<ApplicationWithTimeline>(`/applications/${id}/status`, {
+      method: "PATCH",
+      body: input,
+    }),
+
+  updateApplication: (id: string, input: UpdateApplicationInput) =>
+    client.request<Application>(`/applications/${id}`, { method: "PATCH", body: input }),
+
+  deleteApplication: (id: string) =>
+    client.request<void>(`/applications/${id}`, { method: "DELETE" }),
 };
 
 export { ApiRequestError } from "./api-client";
