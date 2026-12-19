@@ -16,6 +16,7 @@ Every route except `/health` needs `Authorization: Bearer <Supabase access token
 - Any failure is the same `401 unauthorized`, with no reason given.
 - The first authenticated request creates the user's `profiles` row (`ON CONFLICT DO NOTHING`).
 - Authorization and cookie headers are redacted from logs.
+- Logs never contain user data. Request lines have the method, path (ids only) and status, never a body. Errors are logged by shape only: type, Postgres error code, constraint/table/column names, and stack frames. Messages, query parameters and Postgres details are dropped, because they can repeat what the user typed.
 
 ## Errors
 Every error has one shape:
