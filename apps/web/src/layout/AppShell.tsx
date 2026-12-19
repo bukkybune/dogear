@@ -3,6 +3,7 @@ import { NavLink, Outlet } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
 import { PendingDeleteProvider } from "../lib/pending-delete";
 import { supabase } from "../lib/supabase";
+import { ToastProvider } from "../lib/toast";
 
 // Pages appear here as their slice is built (decision: no links to empty
 // pages). The mockups also show Home, Calendar, Authorization, and Settings.
@@ -45,10 +46,12 @@ export function AppShell() {
         </div>
       </aside>
       <div className="app-main">
-        {/* Delete-with-undo state and its toast, shared by every page. */}
-        <PendingDeleteProvider>
-          <Outlet />
-        </PendingDeleteProvider>
+        {/* One toast at a time for every page; delete-with-undo uses it. */}
+        <ToastProvider>
+          <PendingDeleteProvider>
+            <Outlet />
+          </PendingDeleteProvider>
+        </ToastProvider>
       </div>
     </div>
   );

@@ -74,3 +74,12 @@ export function writeStoredView(storage: Pick<Storage, "setItem"> | undefined, v
 export function resolveView(params: URLSearchParams, stored: TrackerView | null): TrackerView {
   return parseView(params) ?? stored ?? DEFAULT_VIEW;
 }
+
+// window.localStorage itself can throw (e.g. storage blocked for the site).
+export function browserStorage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}

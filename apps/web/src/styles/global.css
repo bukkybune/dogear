@@ -1071,3 +1071,132 @@ td > .tag:first-child {
   outline: 2px solid var(--clay);
   outline-offset: 2px;
 }
+
+/* Tracker toolbar: filters on the left, Board | Table on the right. */
+.tracker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tracker-toolbar .filter-bar {
+  flex: 1 1 auto;
+}
+
+.view-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  background: var(--card);
+  overflow: hidden;
+}
+
+.view-toggle button {
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.view-toggle button + button {
+  border-left: 1px solid var(--border);
+}
+
+.view-toggle button[aria-pressed="true"] {
+  color: var(--clay-text);
+  background: var(--clay-light);
+  font-weight: 500;
+}
+
+/* Board (mockup): columns of paper cards. Scrolls sideways when narrow. */
+.board {
+  display: grid;
+  grid-auto-flow: column;
+  /* Six columns fit at desktop widths (mockup); narrower screens scroll. */
+  grid-auto-columns: minmax(160px, 1fr);
+  gap: 16px;
+  overflow-x: auto;
+  padding: 4px 2px 12px;
+}
+
+.board-column {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 160px;
+  padding: 4px;
+  border: 1px dashed transparent;
+  border-radius: var(--radius-card);
+}
+
+.board-column-title {
+  margin: 0 0 4px 4px;
+  font-size: 1.0625rem;
+}
+
+.board-column-count {
+  font-weight: 500;
+}
+
+.board-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.board-empty {
+  margin: 0;
+  padding: 14px;
+  color: var(--text-muted);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.board-card {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.board-card-role {
+  font-weight: 600;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.board-card-role:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.board-card-company {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.board-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 2px;
+}
+
+.board-card-tags .tag {
+  margin-left: 0;
+}
+
+.board-card-select {
+  justify-self: start;
+  margin-top: 4px;
+  font-size: 0.875rem;
+}

@@ -23,12 +23,17 @@ export function useUrlFilters() {
     if (now === pending.current.next.toString() || !pending.current.written.has(now)) pending.current = null;
   }, [searchParams]);
 
-  const setFilters = (update: (latest: TrackerFilters) => TrackerFilters) => {
+  // Every URL change from the Tracker goes through here, so filters and the
+  // view (?view=) build on each other instead of racing.
+  const updateParams = (change: (latest: URLSearchParams) => URLSearchParams) => {
     const base = pending.current?.next ?? searchParams;
-    const next = writeFilters(base, update(parseFilters(base)));
+    const next = change(new URLSearchParams(base));
     pending.current = { next, written: new Set([...(pending.current?.written ?? []), next.toString()]) };
     setSearchParams(next, { replace: true });
   };
 
-  return { filters: parseFilters(searchParams), setFilters, searchParams };
+  const setFilters = (update: (latest: TrackerFilters) => TrackerFilters) =>
+    updateParams((base) => writeFilters(base, update(parseFilters(base))));
+
+  return { filters: parseFilters(searchParams), setFilters, updateParams, searchParams };
 }

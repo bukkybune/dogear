@@ -3,15 +3,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../auth/AuthProvider";
 import { api } from "./api";
 import { queryKeys } from "./query";
+import { TOAST_DURATION_MS, useToast } from "./toast";
 
 // Delete with undo, done on the client (decision in step 6): the job is hidden
 // at once and a toast offers Undo; the DELETE is only sent when the toast
-// times out. The server stays a simple hard delete.
+// ends any other way: it times out, it is replaced by another toast (only one
+// shows at a time, so the delete is sent rather than lost), or the page goes
+// away. The server stays a simple hard delete.
 
-export const UNDO_WINDOW_MS = 6000;
+export const UNDO_WINDOW_MS = TOAST_DURATION_MS;
 
-type Pending = { id: string; label: string; token: string | null; timer: number };
-type Message = { kind: "deleted"; label: string } | { kind: "failed"; label: string };
+type Pending = { id: string; label: string; token: string | null };
 
 type PendingDeleteContext = {
   pendingIds: ReadonlySet<string>;
@@ -23,9 +25,9 @@ const Context = createContext<PendingDeleteContext | null>(null);
 export function PendingDeleteProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const auth = useAuth();
+  const { showToast } = useToast();
   const pendingRef = useRef<Pending | null>(null);
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(new Set());
-  const [message, setMessage] = useState<Message | null>(null);
 
   const unhide = useCallback((id: string) => {
     setPendingIds((ids) => {
@@ -40,8 +42,6 @@ export function PendingDeleteProvider({ children }: { children: ReactNode }) {
     const pending = pendingRef.current;
     if (!pending) return;
     pendingRef.current = null;
-    window.clearTimeout(pending.timer);
-    setMessage((m) => (m?.kind === "deleted" ? null : m));
     try {
       await api.deleteApplication(pending.id);
       queryClient.removeQueries({ queryKey: queryKeys.application(pending.id) });
@@ -50,32 +50,42 @@ export function PendingDeleteProvider({ children }: { children: ReactNode }) {
     } catch {
       // Put it back and say so.
       unhide(pending.id);
-      setMessage({ kind: "failed", label: pending.label });
+      showToast({
+        message: `Could not delete ${pending.label}. It is back in your list.`,
+        tone: "error",
+        actions: [{ label: "Dismiss", onClick: () => {} }],
+      });
     }
-  }, [queryClient, unhide]);
+  }, [queryClient, unhide, showToast]);
 
   const scheduleDelete = useCallback(
     (id: string, label: string) => {
-      // One undo at a time: a new delete commits the previous one now.
-      void commit();
-      const timer = window.setTimeout(() => void commit(), UNDO_WINDOW_MS);
       // Captured now so the page-close path below needs nothing async.
       const token = auth.status === "signed_in" ? auth.session.access_token : null;
-      pendingRef.current = { id, label, token, timer };
+      // Showing this toast ends the previous one, which commits any earlier
+      // pending delete (through its onEnd) before this one is recorded.
+      showToast({
+        message: `Deleted ${label}`,
+        durationMs: UNDO_WINDOW_MS,
+        actions: [
+          {
+            label: "Undo",
+            onClick: () => {
+              if (pendingRef.current?.id !== id) return;
+              pendingRef.current = null;
+              unhide(id);
+            },
+          },
+        ],
+        onEnd: (how) => {
+          if (how !== "action" && pendingRef.current?.id === id) void commit();
+        },
+      });
+      pendingRef.current = { id, label, token };
       setPendingIds((ids) => new Set(ids).add(id));
-      setMessage({ kind: "deleted", label });
     },
-    [auth, commit],
+    [auth, commit, showToast, unhide],
   );
-
-  const undo = useCallback(() => {
-    const pending = pendingRef.current;
-    if (!pending) return;
-    pendingRef.current = null;
-    window.clearTimeout(pending.timer);
-    unhide(pending.id);
-    setMessage(null);
-  }, [unhide]);
 
   // Closing the tab during the undo window: send the DELETE anyway with
   // `keepalive`, which lets the request outlive the page. It must start
@@ -94,36 +104,12 @@ export function PendingDeleteProvider({ children }: { children: ReactNode }) {
     window.addEventListener("pagehide", handlePageHide);
     return () => {
       window.removeEventListener("pagehide", handlePageHide);
-      // Unmounting (e.g. signing out) during the window: send it now too,
-      // rather than leaving a timer to fire after the session is gone.
-      if (pendingRef.current) window.clearTimeout(pendingRef.current.timer);
+      // Unmounting (e.g. signing out) during the window: send it now too.
       handlePageHide();
     };
   }, []);
 
-  return (
-    <Context.Provider value={{ pendingIds, scheduleDelete }}>
-      {children}
-      <div className="toast-region" role="status" aria-live="polite">
-        {message?.kind === "deleted" && (
-          <div className="toast">
-            <span>Deleted {message.label}</span>
-            <button type="button" className="toast-action" onClick={undo}>
-              Undo
-            </button>
-          </div>
-        )}
-        {message?.kind === "failed" && (
-          <div className="toast toast-error">
-            <span>Could not delete {message.label}. It is back in your list.</span>
-            <button type="button" className="toast-action" onClick={() => setMessage(null)}>
-              Dismiss
-            </button>
-          </div>
-        )}
-      </div>
-    </Context.Provider>
-  );
+  return <Context.Provider value={{ pendingIds, scheduleDelete }}>{children}</Context.Provider>;
 }
 
 export function usePendingDelete(): PendingDeleteContext {
