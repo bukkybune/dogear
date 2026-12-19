@@ -6,7 +6,10 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import type { ApplicationListItem, ApplicationStatus } from "@dogear/shared";
 import { Board } from "./Board";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 const now = new Date("2026-12-19T15:00:00Z");
 const job = (id: string, company: string, currentStatus: ApplicationStatus): ApplicationListItem => ({
@@ -59,14 +62,14 @@ const column = (status: string) => document.querySelector<HTMLElement>(`[data-co
 describe("Board keyboard path (card select)", () => {
   it("moves the card to the new column and keeps focus on its select there", async () => {
     renderBoard();
-    const select = screen.getByLabelText("Status for Engineer at Acme");
+    const select = screen.getByLabelText("Change status for Engineer at Acme");
     select.focus();
 
     await act(async () => {
       fireEvent.change(select, { target: { value: "interview" } });
     });
 
-    const moved = within(column("interview")).getByLabelText("Status for Engineer at Acme");
+    const moved = within(column("interview")).getByLabelText("Change status for Engineer at Acme");
     expect(within(column("applied")).queryByText("Acme")).toBeNull();
     expect(document.activeElement).toBe(moved);
     expect((moved as HTMLSelectElement).value).toBe("interview");
@@ -77,16 +80,60 @@ describe("Board keyboard path (card select)", () => {
     renderBoard({ hideStatus: "offer", onLeftList });
 
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("Status for Engineer at Acme"), { target: { value: "offer" } });
+      fireEvent.change(screen.getByLabelText("Change status for Engineer at Acme"), { target: { value: "offer" } });
     });
 
     expect(screen.queryByText("Acme")).toBeNull();
     expect(onLeftList).toHaveBeenCalledTimes(1);
   });
 
-  it("shows each column's count and an empty column's message", () => {
+  it("shows a tray's status pill and count", () => {
     renderBoard();
-    expect(within(column("applied")).getByRole("heading").textContent).toBe("Applied · 1");
-    expect(within(column("offer")).getByText("Nothing yet")).toBeTruthy();
+    const applied = column("applied");
+    expect(within(applied).getByRole("heading").textContent).toBe("Applied, 1 job");
+    expect(applied.querySelector(".tray-count")?.textContent).toBe("1");
+  });
+});
+
+describe("Board folding (trays and rails)", () => {
+  it("folds empty columns and Closed into rails labelled with their count", () => {
+    renderBoard();
+    expect(screen.getByRole("button", { name: "Expand Offer column, 0 jobs" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Expand Closed column, 0 jobs" })).toBeTruthy();
+    expect(column("applied").classList.contains("tray")).toBe(true);
+  });
+
+  it("expands a rail into a tray, shows the empty slot, and remembers it", async () => {
+    renderBoard();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Expand Offer column, 0 jobs" }));
+    });
+    expect(column("offer").classList.contains("tray")).toBe(true);
+    expect(within(column("offer")).getByText("Nothing yet. Soon.")).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("dogear.board.expanded") ?? "[]")).toEqual(["offer"]);
+
+    // It can be folded again.
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Fold Offer column" }));
+    });
+    expect(screen.getByRole("button", { name: "Expand Offer column, 0 jobs" })).toBeTruthy();
+  });
+
+  it("lays out trays and rails in board order", () => {
+    renderBoard();
+    const grid = (document.querySelector(".board") as HTMLElement).style.gridTemplateColumns;
+    // saved (empty), applied, screen, interview (empty), offer (empty), closed
+    expect(grid).toBe(
+      "var(--rail-width) minmax(0, 1fr) minmax(0, 1fr) var(--rail-width) var(--rail-width) var(--rail-width)",
+    );
+  });
+
+  it("after a keyboard move into a folded column, focuses that rail", async () => {
+    renderBoard();
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Change status for Engineer at Acme"), { target: { value: "closed" } });
+    });
+    const rail = screen.getByRole("button", { name: "Expand Closed column, 1 job" });
+    expect(document.activeElement).toBe(rail);
   });
 });

@@ -1,8 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ApplicationListItem, ApplicationStatus } from "@dogear/shared";
 import {
+  BOARD_EXPANDED_KEY,
   boardColumns,
+  boardGridTemplate,
+  foldable,
   groupByStatus,
+  isFolded,
+  readExpanded,
+  writeExpanded,
   parseView,
   planMove,
   readStoredView,
@@ -85,5 +91,49 @@ describe("view preference", () => {
     expect(readStoredView(throwing)).toBeNull();
     expect(() => writeStoredView(throwing, "table")).not.toThrow();
     expect(readStoredView(undefined)).toBeNull();
+  });
+});
+
+describe("folding (trays and rails)", () => {
+  const none = new Set<ApplicationStatus>();
+
+  it("folds empty columns and Closed by default", () => {
+    expect(isFolded("offer", 0, none)).toBe(true);
+    expect(isFolded("closed", 3, none)).toBe(true);
+    expect(isFolded("applied", 2, none)).toBe(false);
+  });
+
+  it("keeps a column the user expanded open, empty or not", () => {
+    const expanded = new Set<ApplicationStatus>(["closed", "offer"]);
+    expect(isFolded("closed", 3, expanded)).toBe(false);
+    expect(isFolded("offer", 0, expanded)).toBe(false);
+  });
+
+  it("only offers folding where it applies", () => {
+    expect(foldable("applied", 2)).toBe(false);
+    expect(foldable("applied", 0)).toBe(true);
+    expect(foldable("closed", 5)).toBe(true);
+  });
+
+  it("builds the grid in board order: shared width for trays, fixed rails", () => {
+    expect(boardGridTemplate([false, false, true, false, true, true])).toBe(
+      "minmax(0, 1fr) minmax(0, 1fr) var(--rail-width) minmax(0, 1fr) var(--rail-width) var(--rail-width)",
+    );
+  });
+
+  it("remembers expanded columns, ignores junk, and never throws", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    writeExpanded(storage, new Set<ApplicationStatus>(["closed"]));
+    expect([...readExpanded(storage)]).toEqual(["closed"]);
+
+    store.set(BOARD_EXPANDED_KEY, JSON.stringify(["closed", "bogus", 7]));
+    expect([...readExpanded(storage)]).toEqual(["closed"]);
+    store.set(BOARD_EXPANDED_KEY, "{not json");
+    expect(readExpanded(storage).size).toBe(0);
+
+    const throwing = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
+    expect(readExpanded(throwing).size).toBe(0);
+    expect(() => writeExpanded(throwing, new Set())).not.toThrow();
   });
 });

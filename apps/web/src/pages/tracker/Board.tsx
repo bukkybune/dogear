@@ -4,7 +4,6 @@ import {
   dropTargetForElements,
   monitorForElements,
 } from "@atlaskit/pragmatic-drag-and-drop/element/adapter";
-import { combine } from "@atlaskit/pragmatic-drag-and-drop/combine";
 import { Link, useLocation } from "react-router";
 import {
   APPLICATION_STATUSES,
@@ -13,19 +12,33 @@ import {
   type ApplicationListItem,
   type ApplicationStatus,
 } from "@dogear/shared";
-import { groupByStatus } from "../../lib/board";
+import {
+  boardGridTemplate,
+  browserStorage,
+  foldable,
+  groupByStatus,
+  isFolded,
+  readExpanded,
+  writeExpanded,
+} from "../../lib/board";
+import { formatDay } from "../../lib/dates";
 import { createClickGuard, dragStartsFrom } from "../../lib/drag-guards";
 import { formatInterviewTime, upcomingNextInterview } from "../../lib/interviews";
 import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
 
-// The board (mockup): one column per status, cards in activity order. The
-// keyboard path is each card's status <select>; drag and drop (Pragmatic
-// drag and drop, the browser's native dragging) is added on top of these
-// columns and cards, never instead of them. Both paths call the same onMove.
+// The board, "Board D" (docs/mockups/Board D · Trays + rails@1x.png): each
+// status is a tray of paper cards; empty columns and Closed fold into slim
+// rails. The keyboard path is each card's status control (a native <select>);
+// drag and drop (Pragmatic drag and drop, the browser's native dragging) sits
+// on top of it. Both call the same onMove. Colors come from the Board D tokens
+// in global.css.
 
 const CARD = "board-card"; // drag data type
 
 type MoveFn = (application: ApplicationListItem, target: ApplicationStatus) => boolean;
+type ClickGuard = ReturnType<typeof createClickGuard>;
+
+const jobs = (n: number) => `${n} ${n === 1 ? "job" : "jobs"}`;
 
 export function Board({
   applications,
@@ -38,20 +51,32 @@ export function Board({
   columns: ApplicationStatus[];
   now: Date;
   onMove: MoveFn;
-  // Called when a card moved with its select is no longer shown (filtered
-  // out or its column hidden), so the page can move focus somewhere sensible.
+  // Called when a card moved with its control is no longer on the board
+  // (filtered out or its column hidden), so the page can move focus.
   onLeftList: () => void;
 }) {
   const groups = groupByStatus(applications, columns);
   const boardRef = useRef<HTMLDivElement>(null);
   const clickGuard = useMemo(() => createClickGuard(), []);
 
+  // Columns the user expanded (remembered in this browser).
+  const [expanded, setExpanded] = useState(() => readExpanded(browserStorage()));
+  function setColumnExpanded(status: ApplicationStatus, open: boolean) {
+    const next = new Set(expanded);
+    if (open) next.add(status);
+    else next.delete(status);
+    setExpanded(next);
+    writeExpanded(browserStorage(), next);
+  }
+
+  const folded = columns.map((status) => isFolded(status, groups.get(status)?.length ?? 0, expanded));
+
   // The latest list and handler, for the long-lived drop monitor below.
   const latest = useRef({ applications, onMove });
   latest.current = { applications, onMove };
 
-  // A card dropped on a column: the same move as the select (optimistic,
-  // rolled back on error, then the Undo toast). Same column: nothing sent.
+  // A card dropped on a tray or rail: the same move as the status control
+  // (optimistic, rolled back on error, then the Undo toast).
   useEffect(
     () =>
       monitorForElements({
@@ -65,9 +90,10 @@ export function Board({
       }),
     [clickGuard],
   );
-  // After a keyboard move, follow the card to its new column.
-  const followFocus = useRef<{ id: string; status: ApplicationStatus; until: number } | null>(null);
 
+  // After a keyboard move, follow the card to its new column. If that column
+  // is a folded rail, focus the rail (its label has the new count).
+  const followFocus = useRef<{ id: string; status: ApplicationStatus; until: number } | null>(null);
   useEffect(() => {
     const follow = followFocus.current;
     if (!follow) return;
@@ -75,85 +101,126 @@ export function Board({
       followFocus.current = null; // the move failed and rolled back, or never landed
       return;
     }
-    const card = boardRef.current?.querySelector<HTMLElement>(`[data-card-id="${follow.id}"]`);
-    if (!card) {
+    const board = boardRef.current;
+    const card = board?.querySelector<HTMLElement>(`[data-card-id="${follow.id}"]`);
+    if (card) {
+      if (card.dataset.status !== follow.status) return; // not moved yet: wait for the next render
       followFocus.current = null;
-      onLeftList();
+      card.querySelector<HTMLSelectElement>("select")?.focus();
       return;
     }
-    if (card.dataset.status !== follow.status) return; // not moved yet: wait for the next render
+    // No card on the board: either its column is folded (the job is still in
+    // the list), or it left the list (filtered out, or its column hidden).
     followFocus.current = null;
-    card.querySelector<HTMLSelectElement>("select")?.focus();
+    const stillListed = latest.current.applications.some((a) => a.id === follow.id);
+    const rail = board?.querySelector<HTMLButtonElement>(`[data-rail="${follow.status}"]`);
+    if (stillListed && rail) rail.focus();
+    else onLeftList();
   }, [applications, onLeftList]);
 
-  function moveWithSelect(application: ApplicationListItem, target: ApplicationStatus) {
+  function moveWithControl(application: ApplicationListItem, target: ApplicationStatus) {
     if (onMove(application, target)) {
       followFocus.current = { id: application.id, status: target, until: Date.now() + 5000 };
     }
   }
 
   return (
-    <div ref={boardRef} className="board" aria-label="Board">
-      {columns.map((status) => (
-        <BoardColumn
-          key={status}
-          status={status}
-          cards={groups.get(status) ?? []}
-          now={now}
-          onMove={moveWithSelect}
-          clickGuard={clickGuard}
-        />
-      ))}
+    <div
+      ref={boardRef}
+      className="board"
+      aria-label="Board"
+      // Open trays share the width; rails are fixed (see boardGridTemplate).
+      style={{ gridTemplateColumns: boardGridTemplate(folded) }}
+    >
+      {columns.map((status, i) => {
+        const cards = groups.get(status) ?? [];
+        return folded[i] ? (
+          <Rail key={status} status={status} count={cards.length} onExpand={() => setColumnExpanded(status, true)} />
+        ) : (
+          <Tray
+            key={status}
+            status={status}
+            cards={cards}
+            now={now}
+            onMove={moveWithControl}
+            clickGuard={clickGuard}
+            onFold={foldable(status, cards.length) ? () => setColumnExpanded(status, false) : undefined}
+          />
+        );
+      })}
     </div>
   );
 }
 
-type ClickGuard = ReturnType<typeof createClickGuard>;
-
-function BoardColumn({
-  status,
-  cards,
-  now,
-  onMove,
-  clickGuard,
-}: {
-  status: ApplicationStatus;
-  cards: ApplicationListItem[];
-  now: Date;
-  onMove: (application: ApplicationListItem, target: ApplicationStatus) => void;
-  clickGuard: ClickGuard;
-}) {
+// Registers an element as a drop target for cards, except cards already in
+// this status (dropping a card on its own column does nothing).
+function useDropTarget(status: ApplicationStatus) {
   const ref = useRef<HTMLElement>(null);
   const [isOver, setIsOver] = useState(false);
-
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
     return dropTargetForElements({
       element,
       getData: () => ({ status }),
-      canDrop: ({ source }) => source.data.type === CARD,
+      canDrop: ({ source }) => source.data.type === CARD && source.data.status !== status,
       onDragEnter: () => setIsOver(true),
       onDragLeave: () => setIsOver(false),
       onDrop: () => setIsOver(false),
     });
   }, [status]);
+  return { ref, isOver };
+}
 
+function StatusPill({ status }: { status: ApplicationStatus }) {
+  return <span className={`status-pill status-pill--${status}`}>{STATUS_LABELS[status]}</span>;
+}
+
+function Tray({
+  status,
+  cards,
+  now,
+  onMove,
+  clickGuard,
+  onFold,
+}: {
+  status: ApplicationStatus;
+  cards: ApplicationListItem[];
+  now: Date;
+  onMove: (application: ApplicationListItem, target: ApplicationStatus) => void;
+  clickGuard: ClickGuard;
+  onFold?: () => void;
+}) {
+  const { ref, isOver } = useDropTarget(status);
   return (
     <section
       ref={ref}
-      className="board-column"
+      className="tray"
       data-column={status}
       data-drop-over={isOver || undefined}
       aria-labelledby={`column-${status}`}
     >
-      <h2 id={`column-${status}`} className="board-column-title">
-        {STATUS_LABELS[status]} <span className="board-column-count">· {cards.length}</span>
-      </h2>
+      <header className="tray-header">
+        <h2 id={`column-${status}`} className="tray-title">
+          <StatusPill status={status} />
+          <span className="visually-hidden">, {jobs(cards.length)}</span>
+        </h2>
+        <span className="tray-count" aria-hidden="true">
+          {cards.length}
+        </span>
+        {onFold && (
+          <button type="button" className="tray-fold" aria-label={`Fold ${STATUS_LABELS[status]} column`} onClick={onFold}>
+            <Chevron direction="left" />
+          </button>
+        )}
+      </header>
+
+      {isOver && <p className="drop-slot">Drop to move to {STATUS_LABELS[status]}</p>}
+
       {cards.length === 0 ? (
-        <p className="board-empty">Nothing yet</p>
+        !isOver && <p className="tray-empty">Nothing yet. Soon.</p>
       ) : (
-        <ul className="board-cards">
+        <ul className="tray-cards">
           {cards.map((application) => (
             <li key={application.id}>
               <BoardCard application={application} now={now} onMove={onMove} clickGuard={clickGuard} />
@@ -162,6 +229,39 @@ function BoardColumn({
         </ul>
       )}
     </section>
+  );
+}
+
+function Rail({ status, count, onExpand }: { status: ApplicationStatus; count: number; onExpand: () => void }) {
+  const { ref, isOver } = useDropTarget(status);
+  return (
+    <section ref={ref} className="rail" data-column={status} data-drop-over={isOver || undefined}>
+      <button
+        type="button"
+        className="rail-button"
+        data-rail={status}
+        aria-label={`Expand ${STATUS_LABELS[status]} column, ${jobs(count)}`}
+        onClick={onExpand}
+      >
+        <span className={`rail-bar status-bar--${status}`} aria-hidden="true" />
+        <span className="rail-count" aria-hidden="true">
+          {count}
+        </span>
+        <span className="rail-name" aria-hidden="true">
+          {STATUS_LABELS[status]}
+        </span>
+        <Chevron direction="right" />
+      </button>
+    </section>
+  );
+}
+
+function Chevron({ direction }: { direction: "down" | "right" | "left" }) {
+  const rotate = { down: 0, right: -90, left: 90 }[direction];
+  return (
+    <svg className="chevron" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
+      <path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" transform={`rotate(${rotate} 6 6)`} />
+    </svg>
   );
 }
 
@@ -183,26 +283,26 @@ export function BoardCard({
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    return combine(
-      draggable({
-        element,
-        // Never from the select, the role link, or another control.
-        canDrag: ({ input }) => dragStartsFrom(document.elementFromPoint(input.clientX, input.clientY)),
-        getInitialData: () => ({ type: CARD, id: a.id, status: a.currentStatus }),
-        // The browser snapshots the card right after this: lift it for the
-        // snapshot (tilt and shadow), then leave a placeholder behind.
-        onGenerateDragPreview: () => element.classList.add("board-card--preview"),
-        onDragStart: () => {
-          element.classList.remove("board-card--preview");
-          setDragging(true);
-        },
-        onDrop: () => setDragging(false),
-      }),
-    );
+    return draggable({
+      element,
+      // Never from the status control, the role link, or another control.
+      canDrag: ({ input }) => dragStartsFrom(document.elementFromPoint(input.clientX, input.clientY)),
+      getInitialData: () => ({ type: CARD, id: a.id, status: a.currentStatus }),
+      // While dragging, the card in the tray is lifted (Board D).
+      onDragStart: () => setDragging(true),
+      onDrop: () => setDragging(false),
+    });
   }, [a.id, a.currentStatus]);
+
   const days = daysSince(a.lastActivityAt, now);
   const next = upcomingNextInterview(a, now);
-  const activity = days === 0 ? "today" : `${days}d`;
+  const ago = days === 0 ? "today" : days === 1 ? "1 day ago" : `${days} days ago`;
+  // One muted line: activity, then a follow-up day if set. On Saved cards the
+  // "Saved Nd ago" tag already says when, so the line skips activity.
+  const meta = [
+    a.currentStatus === "saved" ? null : `Active ${ago}`,
+    a.nextFollowUpOn ? `Follow up ${formatDay(a.nextFollowUpOn, now)}` : null,
+  ].filter(Boolean);
 
   return (
     <article
@@ -211,44 +311,65 @@ export function BoardCard({
       data-card-id={a.id}
       data-status={a.currentStatus}
     >
-      <Link
-        to={{ pathname: `/tracker/${a.id}`, search }}
-        className="board-card-role"
-        // The card is what drags; the link must not start its own URL drag.
-        draggable={false}
-        onClick={(event) => {
-          // The click some browsers fire on release after a drop.
-          if (clickGuard?.shouldBlockClick()) event.preventDefault();
-        }}
-      >
-        {a.roleTitle}
-      </Link>
-      <p className="board-card-company">{a.company}</p>
-      <p className="board-card-tags">
-        <span className="tag tag-sage" title={`Last activity ${days === 0 ? "today" : `${days} days ago`}`}>
-          {a.source ? `${SOURCE_LABELS[a.source]} · ${activity}` : activity}
+      <div className="board-card-head">
+        <div className="board-card-titles">
+          <Link
+            to={{ pathname: `/tracker/${a.id}`, search }}
+            className="board-card-role"
+            // The card is what drags; the link must not start its own URL drag.
+            draggable={false}
+            onClick={(event) => {
+              // The click some browsers fire on release after a drop.
+              if (clickGuard?.shouldBlockClick()) event.preventDefault();
+            }}
+          >
+            {a.roleTitle}
+          </Link>
+          <p className="board-card-company">{a.company}</p>
+        </div>
+        {/* The keyboard and touch path: a native <select> over a 22px circle,
+            with a 44px hit area. */}
+        <span className="card-status-control">
+          <select
+            value={a.currentStatus}
+            aria-label={`Change status for ${a.roleTitle} at ${a.company}`}
+            onChange={(e) => onMove(a, e.target.value as ApplicationStatus)}
+          >
+            {APPLICATION_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {STATUS_LABELS[s]}
+              </option>
+            ))}
+          </select>
+          <span className="card-status-circle" aria-hidden="true">
+            <Chevron direction="down" />
+          </span>
         </span>
+      </div>
+
+      <p className="card-tags">
+        {a.currentStatus === "saved" && <span className="card-tag card-tag--neutral">Saved {days === 0 ? "today" : `${days}d ago`}</span>}
+        {a.source && <span className="card-tag card-tag--source">{SOURCE_LABELS[a.source]}</span>}
         {next && (
-          <span className="tag tag-interview">
+          <span className="card-tag card-tag--interview">
             <time dateTime={next.scheduledAt}>{formatInterviewTime(next.scheduledAt, now)}</time>
           </span>
         )}
-        {a.closedReason && <span className="tag tag-closed">{CLOSE_REASON_LABELS[a.closedReason]}</span>}
-        {isNoReply(a, now) && <span className="tag tag-quiet">No reply</span>}
+        {a.closedReason && <span className="card-tag card-tag--neutral">{CLOSE_REASON_LABELS[a.closedReason]}</span>}
+        {isNoReply(a, now) && <span className="card-tag card-tag--noreply">No reply</span>}
       </p>
-      {/* The keyboard (and touch) path: move without dragging. */}
-      <select
-        className="status-select board-card-select"
-        value={a.currentStatus}
-        aria-label={`Status for ${a.roleTitle} at ${a.company}`}
-        onChange={(e) => onMove(a, e.target.value as ApplicationStatus)}
-      >
-        {APPLICATION_STATUSES.map((s) => (
-          <option key={s} value={s}>
-            {STATUS_LABELS[s]}
-          </option>
-        ))}
-      </select>
+
+      {meta.length > 0 && (
+        <p className="card-meta">
+          {meta.map((part, i) => (
+            <span key={part}>
+              {part}
+              {/* The separator ends a part, so a wrapped line never starts with it. */}
+              {i < meta.length - 1 && <span aria-hidden="true"> ·</span>}
+            </span>
+          ))}
+        </p>
+      )}
     </article>
   );
 }

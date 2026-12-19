@@ -28,6 +28,50 @@
   --radius-card: 16px 22px 14px 24px;
   --radius-button: 14px 18px 12px 20px;
   --radius-input: 10px 14px 9px 13px;
+
+  /* --- Board D (docs/mockups/Board D · Trays + rails@1x.png) -------------
+     All board colors live here; components only use these variables.
+     Every text/background pair below was checked at 4.5:1 or better. */
+  --tray-bg: #e9dfcb;
+  --tray-border: #cdbfa6;
+  --tray-radius: 16px 22px 14px 24px;
+  --tray-over-bg: #f6e6dd; /* the tray a dragged card would land in */
+  --tray-over-border: #a64b30;
+  --board-card-radius: 14px 18px 12px 20px;
+  --board-pill-radius: 12px 16px 10px 18px;
+  --rail-width: 60px;
+
+  /* Status pills (text on background; Saved also has a border). */
+  --status-saved-fg: #4a3c30;
+  --status-saved-bg: #fbf7ee;
+  --status-saved-border: #cdbfa6;
+  --status-applied-fg: #5b2312;
+  --status-applied-bg: #e8c3b5;
+  --status-screen-fg: #4d3d10;
+  --status-screen-bg: #f0dfa8;
+  --status-interview-fg: #33402a;
+  --status-interview-bg: #c9d3b8;
+  --status-offer-fg: #f1e9da;
+  --status-offer-bg: #33402a;
+  --status-closed-fg: #fbf7ee;
+  --status-closed-bg: #6b5b4b;
+
+  /* Card tags. */
+  --tag-source-fg: #33402a;
+  --tag-source-bg: #c9d3b8;
+  --tag-interview-fg: #5b2312;
+  --tag-interview-bg: #e8c3b5;
+  --tag-noreply-fg: #5a4a3b;
+  --tag-noreply-border: #8c7b66;
+  --tag-neutral-fg: #5a4a3b;
+  --tag-neutral-bg: #e4d9c3;
+
+  /* Drop slot ("Drop to move to Screen"). */
+  --drop-slot-fg: #5b2312;
+  --drop-slot-bg: #fbf7ee;
+
+  /* The card being dragged. */
+  --drag-lift-shadow: 0 12px 26px rgb(59 47 38 / 0.24);
 }
 
 *,
@@ -1112,37 +1156,72 @@ td > .tag:first-child {
   font-weight: 500;
 }
 
-/* Board (mockup): columns of paper cards. Scrolls sideways when narrow. */
+
+/* ==========================================================================
+   Board D: trays and rails (docs/mockups/Board D · Trays + rails@1x.png).
+   Colors and radii come from the Board D tokens in :root.
+   ========================================================================== */
+
+/* Open trays share the width; rails are var(--rail-width). The template is
+   set per column from JS (boardGridTemplate), in board order. */
 .board {
   display: grid;
-  grid-auto-flow: column;
-  /* Six columns fit at desktop widths (mockup); narrower screens scroll. */
-  grid-auto-columns: minmax(160px, 1fr);
-  gap: 16px;
-  overflow-x: auto;
-  padding: 4px 2px 12px;
+  gap: 12px;
+  align-items: stretch;
+  min-height: 560px;
+  padding: 2px 0 12px;
 }
 
-.board-column {
+.tray,
+.rail {
+  min-width: 0;
+  background: var(--tray-bg);
+  border: 1px dashed var(--tray-border);
+  border-radius: var(--tray-radius);
+}
+
+.tray {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-height: 160px;
-  padding: 4px;
-  border: 1px dashed transparent;
-  border-radius: var(--radius-card);
+  padding: 12px 10px;
 }
 
-.board-column-title {
-  margin: 0 0 4px 4px;
-  font-size: 1.0625rem;
+.tray-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
 }
 
-.board-column-count {
-  font-weight: 500;
+.tray-title {
+  margin: 0;
+  flex: 1;
+  font-size: inherit;
 }
 
-.board-cards {
+.tray-count {
+  font-family: var(--font-heading);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tray-fold {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -6px -4px 0;
+  padding: 0;
+  color: var(--text-muted);
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.tray-cards {
   list-style: none;
   margin: 0;
   padding: 0;
@@ -1150,28 +1229,162 @@ td > .tag:first-child {
   gap: 10px;
 }
 
-.board-empty {
+/* An expanded empty column. */
+.tray-empty,
+.drop-slot {
   margin: 0;
-  padding: 14px;
-  color: var(--text-muted);
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  padding: 26px 12px;
+  text-align: center;
+  font-size: 0.875rem;
+  border: 1px dashed var(--tray-border);
+  border-radius: var(--board-card-radius);
 }
 
+.tray-empty {
+  color: var(--text-muted);
+}
+
+/* Status pills (header). */
+.status-pill {
+  display: inline-block;
+  padding: 3px 10px;
+  /* Body font, even inside the column's heading (mockup). */
+  font-family: var(--font-body);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  border-radius: var(--board-pill-radius);
+  border: 1px solid transparent;
+}
+
+.status-pill--saved {
+  color: var(--status-saved-fg);
+  background: var(--status-saved-bg);
+  border-color: var(--status-saved-border);
+}
+
+.status-pill--applied {
+  color: var(--status-applied-fg);
+  background: var(--status-applied-bg);
+}
+
+.status-pill--screen {
+  color: var(--status-screen-fg);
+  background: var(--status-screen-bg);
+}
+
+.status-pill--interview {
+  color: var(--status-interview-fg);
+  background: var(--status-interview-bg);
+}
+
+.status-pill--offer {
+  color: var(--status-offer-fg);
+  background: var(--status-offer-bg);
+}
+
+.status-pill--closed {
+  color: var(--status-closed-fg);
+  background: var(--status-closed-bg);
+}
+
+/* Rails: a folded column. The whole rail is the expand button. */
+.rail {
+  display: flex;
+}
+
+.rail-button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+  font: inherit;
+  color: var(--text);
+  background: none;
+  border: none;
+  border-radius: var(--tray-radius);
+  cursor: pointer;
+}
+
+.rail-bar {
+  width: 32px;
+  height: 5px;
+  border-radius: 3px;
+}
+
+.status-bar--saved {
+  background: var(--status-saved-border);
+}
+
+.status-bar--applied {
+  background: var(--status-applied-bg);
+}
+
+.status-bar--screen {
+  background: var(--status-screen-bg);
+}
+
+.status-bar--interview {
+  background: var(--status-interview-bg);
+}
+
+.status-bar--offer {
+  background: var(--status-offer-bg);
+}
+
+.status-bar--closed {
+  background: var(--status-closed-bg);
+}
+
+.rail-count {
+  font-family: var(--font-heading);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.rail-name {
+  writing-mode: vertical-rl;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Cards. */
 .board-card {
   display: grid;
-  gap: 4px;
-  padding: 14px;
+  gap: 8px;
+  padding: 12px;
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  border-radius: var(--board-card-radius);
+}
+
+.board-card[draggable="true"] {
+  cursor: grab;
+}
+
+.board-card-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.board-card-titles {
+  flex: 1;
+  min-width: 0;
 }
 
 .board-card-role {
+  display: block;
+  font-family: var(--font-heading);
+  font-size: 15px;
   font-weight: 600;
+  line-height: 1.25;
   color: var(--text);
   text-decoration: none;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
 .board-card-role:hover {
@@ -1180,67 +1393,150 @@ td > .tag:first-child {
 }
 
 .board-card-company {
-  margin: 0;
+  margin: 2px 0 0;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
-.board-card-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 4px 0 2px;
+/* Status control: a 22px circle, 44px hit area. The native <select> is laid
+   invisibly over the whole hit area, so a click opens the native menu and
+   the keyboard works as usual; the focus ring shows on the circle. Negative
+   margin keeps the card from growing. */
+.card-status-control {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -11px -11px -11px 0;
 }
 
-.board-card-tags .tag {
-  margin-left: 0;
-}
-
-.board-card-select {
-  justify-self: start;
-  margin-top: 4px;
-  font-size: 0.875rem;
-}
-
-/* Drag and drop: the paper look. */
-.board-card[draggable="true"] {
-  cursor: grab;
-}
-
-.board-card[draggable="true"] select,
-.board-card[draggable="true"] a {
+.card-status-control select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
   cursor: pointer;
 }
 
-/* What the browser snapshots as the carried card: lifted off the page. */
-.board-card--preview {
-  transform: rotate(-2deg);
-  box-shadow: 0 12px 28px rgb(59 47 38 / 0.22);
-  border-color: var(--clay);
+.card-status-circle {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: var(--text-muted);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  pointer-events: none;
 }
 
-/* The spot it left: a faded, dashed placeholder. */
+.card-status-control select:focus-visible + .card-status-circle {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+.card-status-control:hover .card-status-circle {
+  border-color: var(--text-muted);
+}
+
+/* Tags. */
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.card-tags:empty {
+  display: none;
+}
+
+.card-tag {
+  display: inline-block;
+  padding: 2px 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  border-radius: var(--board-pill-radius);
+}
+
+.card-tag--source {
+  color: var(--tag-source-fg);
+  background: var(--tag-source-bg);
+}
+
+.card-tag--interview {
+  color: var(--tag-interview-fg);
+  background: var(--tag-interview-bg);
+}
+
+.card-tag--neutral {
+  color: var(--tag-neutral-fg);
+  background: var(--tag-neutral-bg);
+}
+
+.card-tag--noreply {
+  color: var(--tag-noreply-fg);
+  border: 1px dashed var(--tag-noreply-border);
+}
+
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Each part stays whole; the line only breaks between parts. */
+.card-meta > span {
+  white-space: nowrap;
+}
+
+/* Drag state: the card being dragged is lifted; the tray or rail it would
+   land in lights up, and a tray shows where it will go. */
 .board-card--dragging {
-  opacity: 0.45;
-  border-style: dashed;
+  position: relative;
+  z-index: 2;
+  transform: translate(18px, -6px) rotate(2deg);
+  box-shadow: var(--drag-lift-shadow);
 }
 
-/* The column under the pointer. */
-.board-column {
-  transition: background-color 0.15s ease, border-color 0.15s ease;
+.tray[data-drop-over],
+.rail[data-drop-over] {
+  background: var(--tray-over-bg);
+  border: 2px dashed var(--tray-over-border);
 }
 
-.board-column[data-drop-over] {
-  background: rgb(232 195 181 / 0.35);
-  border-color: var(--clay);
+/* Keep the content still when the border grows from 1px to 2px. */
+.tray[data-drop-over] {
+  padding: 11px 9px;
+}
+
+.drop-slot {
+  color: var(--drop-slot-fg);
+  background: var(--drop-slot-bg);
+  border: 2px dashed var(--tray-over-border);
+}
+
+.board-card,
+.tray,
+.rail {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .board-column {
-    transition: none;
+  .board-card--dragging {
+    transform: translate(18px, -6px);
   }
 
-  /* No tilt; the shadow alone says "lifted". */
-  .board-card--preview {
-    transform: none;
+  .board-card,
+  .tray,
+  .rail {
+    transition: none;
   }
 }

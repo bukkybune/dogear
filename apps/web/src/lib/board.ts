@@ -83,3 +83,40 @@ export function browserStorage(): Storage | undefined {
     return undefined;
   }
 }
+
+// --- Folding (Board D: trays and rails) -------------------------------------
+// A column folds into a slim rail when it is empty or it is Closed, unless the
+// user expanded it; an expanded column stays open (even if it later empties,
+// it then shows "Nothing yet. Soon."). The user can fold it back.
+
+export const BOARD_EXPANDED_KEY = "dogear.board.expanded";
+
+export function foldable(status: ApplicationStatus, count: number): boolean {
+  return count === 0 || status === "closed";
+}
+
+export function isFolded(status: ApplicationStatus, count: number, expanded: ReadonlySet<ApplicationStatus>): boolean {
+  return foldable(status, count) && !expanded.has(status);
+}
+
+// Grid columns in board order: open trays share the width, rails are fixed.
+export function boardGridTemplate(folded: readonly boolean[]): string {
+  return folded.map((f) => (f ? "var(--rail-width)" : "minmax(0, 1fr)")).join(" ");
+}
+
+export function readExpanded(storage: Pick<Storage, "getItem"> | undefined): Set<ApplicationStatus> {
+  try {
+    const raw = JSON.parse(storage?.getItem(BOARD_EXPANDED_KEY) ?? "[]");
+    return new Set(Array.isArray(raw) ? APPLICATION_STATUSES.filter((s) => raw.includes(s)) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function writeExpanded(storage: Pick<Storage, "setItem"> | undefined, expanded: ReadonlySet<ApplicationStatus>): void {
+  try {
+    storage?.setItem(BOARD_EXPANDED_KEY, JSON.stringify([...expanded]));
+  } catch {
+    // Not remembered this time.
+  }
+}
