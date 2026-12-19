@@ -17,12 +17,13 @@ import { Dialog } from "../../components/Dialog";
 import { Field, toFieldErrors } from "../../components/Field";
 import { ApiRequestError } from "../../lib/api";
 import { useApplication, useChangeStatus, useUpdateApplication, useUpdateEvent } from "../../lib/applications";
-import { formatDay, formatInstant, localDay } from "../../lib/dates";
+import { formatDay, localDay } from "../../lib/dates";
 import { usePendingDelete } from "../../lib/pending-delete";
 import { defaultDayFor, planStatusSave } from "../../lib/status-save";
 import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
 import { FormError } from "../FormError";
 import { InterviewsSection } from "./InterviewsSection";
+import { Timeline } from "./Timeline";
 
 // Opened by the route /tracker/:id, so Back closes it and the URL can be
 // shared or bookmarked. Closing returns to /tracker with the same query
@@ -101,10 +102,7 @@ function DrawerBody({
 
       <InterviewsSection application={application} />
 
-      <section aria-labelledby="drawer-timeline">
-        <h3 id="drawer-timeline">Timeline</h3>
-        <Timeline application={application} />
-      </section>
+      <Timeline application={application} />
 
       <section className="drawer-danger">
         <button type="button" className="button-danger" onClick={handleDelete}>
@@ -344,31 +342,5 @@ function ChangeStatusForm({ application }: { application: ApplicationWithTimelin
         </button>
       </div>
     </form>
-  );
-}
-
-const VIA_LABELS = { manual: null, extension: "Saved with the extension", email: "From email" } as const;
-
-function Timeline({ application }: { application: ApplicationWithTimeline }) {
-  // The API returns oldest first; the drawer shows the latest at the top.
-  const events = [...application.timeline].reverse();
-  return (
-    <ol className="timeline">
-      {events.map((event) => (
-        <li key={event.id}>
-          <div className="timeline-head">
-            <strong>{STATUS_LABELS[event.status]}</strong>
-            {event.closedReason && (
-              <span className="tag tag-closed">{CLOSE_REASON_LABELS[event.closedReason]}</span>
-            )}
-            <time dateTime={event.occurredAt} className="muted">
-              {formatInstant(event.occurredAt)}
-            </time>
-          </div>
-          {event.note && <p className="timeline-note">{event.note}</p>}
-          {VIA_LABELS[event.via] && <p className="muted field-hint">{VIA_LABELS[event.via]}</p>}
-        </li>
-      ))}
-    </ol>
   );
 }

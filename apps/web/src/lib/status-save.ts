@@ -47,7 +47,7 @@ export function defaultDayFor(
 
 // Editing an existing event's date: today means the exact current time (PATCH
 // has no "use now"); a past day is local noon, like everywhere else.
-function instantForEditedDay(day: string, now: Date): string {
+export function instantForEditedDay(day: string, now: Date = new Date()): string {
   return occurredAtForDay(day, now) ?? now.toISOString();
 }
 

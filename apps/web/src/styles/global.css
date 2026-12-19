@@ -921,3 +921,17 @@ td > .tag:first-child {
 .cell-stack > * {
   white-space: nowrap;
 }
+
+/* Timeline entry editing */
+.timeline-edit {
+  margin-top: 8px;
+}
+
+#drawer-timeline:focus {
+  outline: none;
+}
+
+#drawer-timeline:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
