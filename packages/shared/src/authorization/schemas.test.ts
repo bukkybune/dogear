@@ -122,3 +122,29 @@ describe("updateMeSchema and params", () => {
     expect(jobParamsSchema.safeParse({ id: "not-a-uuid", jobId: "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f" }).success).toBe(false);
   });
 });
+
+describe("priorUnemploymentDays (STEM only, 0 to 90)", () => {
+  const stem = { type: "stem_opt", startDate: "2027-10-01", endDate: "2029-09-30" };
+
+  it("is accepted on a STEM period, from 0 to 90, or null", () => {
+    for (const days of [0, 43, 90, null]) {
+      expect(createPeriodSchema.safeParse({ ...stem, priorUnemploymentDays: days }).success, String(days)).toBe(true);
+    }
+    expect(createPeriodSchema.safeParse(stem).success).toBe(true);
+  });
+
+  it("is refused outside 0 to 90, as a fraction or text, and on any other type", () => {
+    for (const days of [-1, 91, 43.5, "43"]) {
+      expect(paths(createPeriodSchema.safeParse({ ...stem, priorUnemploymentDays: days }))).toContain("priorUnemploymentDays");
+    }
+    expect(paths(createPeriodSchema.safeParse({ ...stem, type: "opt", priorUnemploymentDays: 10 }))).toContain("priorUnemploymentDays");
+    expect(createPeriodSchema.safeParse({ ...stem, type: "opt", priorUnemploymentDays: null }).success).toBe(true);
+  });
+
+  it("can be changed or cleared on edit (the API checks the type)", () => {
+    expect(updatePeriodSchema.parse({ priorUnemploymentDays: 12 })).toEqual({ priorUnemploymentDays: 12 });
+    expect(updatePeriodSchema.parse({ priorUnemploymentDays: null })).toEqual({ priorUnemploymentDays: null });
+    expect(paths(updatePeriodSchema.safeParse({ priorUnemploymentDays: 91 }))).toContain("priorUnemploymentDays");
+    expect(paths(updatePeriodSchema.safeParse({ type: "cpt", priorUnemploymentDays: 5 }))).toContain("priorUnemploymentDays");
+  });
+});

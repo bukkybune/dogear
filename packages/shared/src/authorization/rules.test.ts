@@ -83,6 +83,8 @@ describe("windows, staleness and the watch list", () => {
     expect(RULE_BASIS.dayZeroIsProgramEnd.status).toBe("app_choice");
     expect(RULE_BASIS.stemFilingWindow.status).toBe("partly_confirmed");
     expect(RULE_BASIS.preCompletionNoCounter.status).toBe("confirmed");
+    expect(RULE_BASIS.stemGapNotCounted.status).toBe("not_confirmed");
+    expect(RULE_BASIS.stemGapNotCounted.note).toContain("aren't counted");
   });
 
   it("every watch item says who reports it; the vacatur is marked unconfirmed", () => {

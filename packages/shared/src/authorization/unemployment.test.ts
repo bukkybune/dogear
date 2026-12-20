@@ -7,6 +7,7 @@ import {
   leftWithStem,
   optSummary,
   stemSummary,
+  stemWarningLevel,
   warningLevel,
   type CounterJob,
   type CounterPeriod,
@@ -65,10 +66,10 @@ describe("the worked example: OPT Feb 1, 2026 to Jan 31, 2027, today Sat, Jul 18
   });
 
   it("107 left once STEM OPT (from Feb 1, 2027) is added: 150 - 43", () => {
-    const stemPeriod = stem("2027-02-01", "2029-01-31");
+    const stemPeriod = { ...stem("2027-02-01", "2029-01-31"), priorUnemploymentDays: null };
     const result = stemSummary(stemPeriod, [period, stemPeriod], "2026-07-18");
-    expect(result).toMatchObject({ optUsed: 43, stemUsed: 0, used: 43, left: 107, limit: 150, notes: [] });
-    expect(result.base).toBe(period);
+    expect(result.before).toMatchObject({ source: "paired_opt", days: 43, opt: period });
+    expect(result).toMatchObject({ stemUsed: 0, total: 43, left: 107, limit: 150, notes: [] });
     expect(result.count.status).toBe("not_started");
   });
 });
@@ -199,46 +200,108 @@ describe("period status", () => {
   });
 });
 
-describe("which OPT a STEM period carries over from", () => {
+describe("STEM OPT: days used before STEM come from, in order, a paired OPT, a typed number, or nowhere (unknown)", () => {
   const bachelors = opt("2023-06-01", "2024-05-31", [job("2023-07-01", null)]); // 30 used
-  const masters = opt("2026-02-01", "2027-01-31", [job("2026-03-02", "2026-06-30"), job("2026-07-15", null, 25)]); // 43 by Jul 18
-  const mastersStem = stem("2027-02-01", "2029-01-31");
+  // The worked example: 43 used by Jul 18, 2026.
+  const masters = opt("2026-02-01", "2027-01-31", [job("2026-03-02", "2026-06-30"), job("2026-07-15", null, 25)]);
+  const stemAfter = (prior: number | null = null) => ({ ...stem("2027-02-01", "2029-01-31"), priorUnemploymentDays: prior });
 
-  it("the latest OPT before it, never an older one", () => {
-    const periods = [bachelors, masters, mastersStem];
-    expect(findBaseOpt(mastersStem, periods)).toBe(masters);
-    expect(count(bachelors, "2026-07-18").used).toBe(30);
-    expect(stemSummary(mastersStem, periods, "2026-07-18")).toMatchObject({ optUsed: 43, left: 107 });
+  it("(1) paired OPT, the worked example: 43 used, 47 left on OPT, 107 left once STEM is added", () => {
+    expect(optSummary(masters, "2026-07-18")).toMatchObject({ used: 43, left: 47 });
+    const s = stemAfter();
+    const result = stemSummary(s, [masters, s], "2026-07-18");
+    expect(result.before).toMatchObject({ source: "paired_opt", days: 43 });
+    expect(result).toMatchObject({ stemUsed: 0, total: 43, left: 107, limit: 150, over: 0, notes: [] });
   });
 
-  it("OPT, STEM, STEM with no OPT between: the second STEM counts alone", () => {
-    const first = stem("2024-06-01", "2026-05-31");
-    const second = stem("2026-06-01", "2028-05-31");
-    const periods: (PeriodWithJobs & { type: "opt" | "stem_opt" })[] = [bachelors, first, second];
+  it("(1) wins over a typed number, with a note when they differ", () => {
+    const s = stemAfter(40);
+    const result = stemSummary(s, [masters, s], "2026-07-18");
+    expect(result.before).toMatchObject({ source: "paired_opt", days: 43, typedDays: 40 });
+    expect(result).toMatchObject({ total: 43, left: 107, notes: ["typed_differs"] });
+    const same = stemAfter(43);
+    expect(stemSummary(same, [masters, same], "2026-07-18").notes).toEqual([]);
+  });
+
+  it("(2) typed number, no OPT: STEM from Feb 1, 2027, today Mar 1, 2027: 29 STEM days, 72 used, 78 left", () => {
+    const s = stemAfter(43);
+    const result = stemSummary(s, [s], "2027-03-01");
+    expect(result.before).toEqual({ source: "typed", days: 43 });
+    expect(result).toMatchObject({ stemUsed: 29, total: 72, left: 78, over: 0 });
+  });
+
+  it("(3) unknown is never 0: no total, no remaining number", () => {
+    const s = stemAfter(null);
+    const result = stemSummary(s, [s], "2027-03-01");
+    expect(result.before).toEqual({ source: "unknown", days: null });
+    expect(result).toMatchObject({ stemUsed: 29, total: null, left: null, over: null });
+  });
+
+  it("the latest earlier OPT pairs, never an older one (two chains)", () => {
+    const s = stemAfter();
+    const result = stemSummary(s, [bachelors, masters, s], "2026-07-18");
+    expect(result.before).toMatchObject({ source: "paired_opt", days: 43 });
+    expect(findBaseOpt(s, [bachelors, masters, s])).toBe(masters);
+    expect(count(bachelors, "2026-07-18").used).toBe(30); // its own count, never added in
+  });
+
+  it("OPT, STEM, STEM with no OPT between: the second STEM has no pair (typed, or unknown)", () => {
+    const first = { ...stem("2024-06-01", "2026-05-31"), priorUnemploymentDays: null };
+    const second = { ...stem("2026-06-01", "2028-05-31"), priorUnemploymentDays: null };
+    const periods = [bachelors, first, second];
     expect(findBaseOpt(first, periods)).toBe(bachelors);
-    expect(findBaseOpt(second, periods)).toBeNull();
-    expect(stemSummary(second, periods, "2026-06-10")).toMatchObject({ optUsed: 0, used: 10, notes: ["no_opt"] });
+    expect(stemSummary(second, periods, "2026-06-10").before).toEqual({ source: "unknown", days: null });
+    const typed = { ...second, priorUnemploymentDays: 12 };
+    expect(stemSummary(typed, [bachelors, first, typed], "2026-06-10")).toMatchObject({ total: 22, left: 128 });
   });
 
-  it("no OPT on file: STEM counts alone, with a note", () => {
-    const alone = stem("2027-02-01", "2029-01-31");
-    expect(stemSummary(alone, [alone], "2027-02-10")).toMatchObject({ optUsed: 0, stemUsed: 10, used: 10, left: 140, notes: ["no_opt"] });
+  it("a gap between the OPT end and the STEM start: carried over, gap days not counted, counted for the note", () => {
+    // OPT ends Jan 31, 2027; STEM starts Mar 1, 2027: the 28 days of February are a gap.
+    const late = { ...stem("2027-03-01", "2029-02-28"), priorUnemploymentDays: null };
+    const result = stemSummary(late, [masters, late], "2026-07-18");
+    expect(result).toMatchObject({ total: 43, left: 107, notes: ["gap"], gapDays: 28 });
   });
 
-  it("a gap between OPT end and STEM start: carried over, with a note", () => {
-    const late = stem("2027-03-01", "2029-02-28");
-    expect(stemSummary(late, [masters, late], "2026-07-18")).toMatchObject({ optUsed: 43, notes: ["dates_not_consecutive"] });
+  it("back-to-back OPT and STEM: no gap", () => {
+    const s = stemAfter();
+    expect(stemSummary(s, [masters, s], "2026-07-18")).toMatchObject({ notes: [], gapDays: 0 });
   });
 
   it("each part keeps its own rules: an unpaid job counts on the OPT part only", () => {
     const optPart = opt("2026-10-01", "2026-10-31", [job("2026-10-01", null, 20, { paid: false })]);
-    const stemPart = stem("2026-11-01", "2028-10-31", [job("2026-10-01", null, 20, { paid: false })]);
-    expect(stemSummary(stemPart, [optPart, stemPart], "2026-11-10")).toMatchObject({ optUsed: 0, stemUsed: 10, used: 10 });
+    const stemPart = { ...stem("2026-11-01", "2028-10-31", [job("2026-10-01", null, 20, { paid: false })]), priorUnemploymentDays: null };
+    expect(stemSummary(stemPart, [optPart, stemPart], "2026-11-10")).toMatchObject({ before: { days: 0 }, stemUsed: 10, total: 10 });
   });
 
   it("works for any period list shape (generic)", () => {
     const withId: (CounterPeriod & { id: string; jobs: CounterJob[] })[] = [{ id: "m", ...masters }];
-    expect(findBaseOpt(mastersStem, withId)?.id).toBe("m");
+    expect(findBaseOpt(stemAfter(), withId)?.id).toBe("m");
+  });
+});
+
+describe("STEM warning level: certain warnings only while the days before are unknown", () => {
+  const unknownStem = { ...stem("2027-02-01", "2029-01-31"), priorUnemploymentDays: null };
+
+  it("unknown with few STEM days: 'unknown', never 'calm'", () => {
+    const result = stemSummary(unknownStem, [unknownStem], "2027-03-01"); // 29 STEM days
+    expect(stemWarningLevel(result)).toBe("unknown");
+  });
+
+  it("unknown, 141 STEM days by Jun 21, 2027: certainly at risk (9 left at most)", () => {
+    const result = stemSummary(unknownStem, [unknownStem], "2027-06-21");
+    expect(result.stemUsed).toBe(141);
+    expect(stemWarningLevel(result)).toBe("at_risk");
+  });
+
+  it("unknown, 151 STEM days: certainly over", () => {
+    const result = stemSummary(unknownStem, [unknownStem], "2027-07-01");
+    expect(result.stemUsed).toBe(151);
+    expect(stemWarningLevel(result)).toBe("over");
+  });
+
+  it("known: the usual levels on the 150 total", () => {
+    const typed = { ...unknownStem, priorUnemploymentDays: 43 };
+    expect(stemWarningLevel(stemSummary(typed, [typed], "2027-03-01"))).toBe("calm"); // 78 left
   });
 });
 

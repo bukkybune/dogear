@@ -30,3 +30,8 @@ export const AUTHORIZATION_SITUATIONS = [
   "not_sure",
 ] as const;
 export type AuthorizationSituation = (typeof AUTHORIZATION_SITUATIONS)[number];
+
+// "Unemployment days you had already used before this STEM period" (typed
+// on a STEM period when no OPT period is paired). At most the OPT limit:
+// more than 90 on OPT is a status question for the DSO.
+export const PRIOR_UNEMPLOYMENT_DAYS_MAX = 90;

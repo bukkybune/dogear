@@ -290,6 +290,11 @@ export const RULE_BASIS = {
     sources: ["viewEmploymentInfo", "regulation"],
     quote: "CPT and Pre-completion OPT will display \"Not Calculated.\"",
   },
+  stemGapNotCounted: {
+    status: "not_confirmed",
+    sources: [],
+    note: "Days between the OPT end date and the STEM start date are not counted by Dogear. The page says: \"These N days between your OPT and STEM OPT aren't counted. If your OPT was extended while your STEM application was pending, extend your OPT end date so those days count. Ask your DSO.\"",
+  },
   noCptCounter: {
     status: "confirmed",
     sources: ["cpt", "uscisPolicyManual"],

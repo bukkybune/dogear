@@ -177,28 +177,82 @@ export function optSummary(opt: PeriodWithJobs & { type: "opt" }, today: Calenda
   return { count, ...summarize(AUTHORIZATION_RULES.opt.unemploymentLimitDays, count.used) };
 }
 
-export type StemNote = "no_opt" | "dates_not_consecutive";
+// Where the days used before a STEM period come from, in this order:
+// (1) the paired OPT period, counted with OPT rules (wins when present);
+// (2) the number the user typed on the STEM period;
+// (3) unknown. Unknown is never treated as 0: no total, no remaining days.
+export type BeforeStem<P> =
+  | { source: "paired_opt"; days: number; opt: P; typedDays: number | null }
+  | { source: "typed"; days: number }
+  | { source: "unknown"; days: null };
 
-// STEM OPT: 150 in total, counting the days used on the OPT it extends. Each
-// part is counted with its own type's rules.
-export function stemSummary<P extends PeriodWithJobs>(stem: P & { type: "stem_opt" }, periods: P[], today: CalendarDay) {
+export type StemNote = "typed_differs" | "gap";
+
+export type StemSummary<P> = {
+  before: BeforeStem<P>;
+  stemUsed: number;
+  count: PeriodCount;
+  limit: number;
+  // Null while the days before STEM are unknown.
+  total: number | null;
+  left: number | null;
+  over: number | null;
+  notes: StemNote[];
+  // Days between the paired OPT's end and the STEM start: not counted.
+  gapDays: number;
+};
+
+export function stemSummary<P extends PeriodWithJobs>(
+  stem: P & { type: "stem_opt"; priorUnemploymentDays?: number | null },
+  periods: P[],
+  today: CalendarDay,
+): StemSummary<P> {
+  const limit = AUTHORIZATION_RULES.stemOpt.aggregateLimitDays;
   const base = findBaseOpt(stem, periods);
-  const optCount = base ? countUnemployment({ ...base, type: "opt" }, base.jobs, today) : null;
-  const stemCount = countUnemployment(stem, stem.jobs, today);
-  const optUsed = optCount?.used ?? 0;
-
+  const typed = stem.priorUnemploymentDays ?? null;
+  const count = countUnemployment(stem, stem.jobs, today);
   const notes: StemNote[] = [];
-  if (!base) notes.push("no_opt");
-  else if (base.endDate === null || addDays(base.endDate, 1) !== stem.startDate) notes.push("dates_not_consecutive");
 
-  return {
-    base,
-    optUsed,
-    stemUsed: stemCount.used,
-    count: stemCount,
-    notes,
-    ...summarize(AUTHORIZATION_RULES.stemOpt.aggregateLimitDays, optUsed + stemCount.used),
-  };
+  let before: BeforeStem<P>;
+  let gapDays = 0;
+  if (base) {
+    const optUsed = countUnemployment({ ...base, type: "opt" }, base.jobs, today).used;
+    before = { source: "paired_opt", days: optUsed, opt: base, typedDays: typed };
+    if (typed !== null && typed !== optUsed) notes.push("typed_differs");
+    if (base.endDate !== null && addDays(base.endDate, 1) < stem.startDate) {
+      gapDays = dayNumber(stem.startDate) - dayNumber(base.endDate) - 1;
+      notes.push("gap");
+    }
+  } else if (typed !== null) {
+    before = { source: "typed", days: typed };
+  } else {
+    before = { source: "unknown", days: null };
+  }
+
+  if (before.days === null) {
+    return { before, stemUsed: count.used, count, limit, total: null, left: null, over: null, notes, gapDays };
+  }
+  const { used, left, over } = summarize(limit, before.days + count.used);
+  return { before, stemUsed: count.used, count, limit, total: used, left, over, notes, gapDays };
+}
+
+// The STEM warning. While the days before STEM are unknown, only warnings
+// that are certain from the STEM days alone are given (they are a minimum);
+// otherwise "unknown", never "calm".
+export type StemWarningLevel = WarningLevel | "unknown";
+
+export function stemWarningLevel(summary: StemSummary<unknown>): StemWarningLevel {
+  if (summary.total !== null) {
+    return warningLevel(
+      { limit: summary.limit, used: summary.total, left: summary.left!, over: summary.over! },
+      summary.count.employedToday,
+      summary.count.status,
+    );
+  }
+  const atLeast = summary.stemUsed;
+  if (atLeast > summary.limit) return "over";
+  if (summary.limit - atLeast <= WARNING_THRESHOLDS.atRiskDaysLeft) return "at_risk";
+  return "unknown";
 }
 
 // What the OPT's remaining days would become with STEM OPT added: the 90's

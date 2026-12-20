@@ -12,6 +12,7 @@ import {
   HOURS_PER_WEEK_MIN,
   JOB_TITLE_MAX,
   PERIOD_NOTE_MAX,
+  PRIOR_UNEMPLOYMENT_DAYS_MAX,
   type AuthorizationSituation,
   type AuthorizationType,
 } from "./constants";
@@ -54,14 +55,33 @@ const datesOrdered = (input: { startDate?: CalendarDay; endDate?: CalendarDay | 
 
 // --- Periods ---------------------------------------------------------------
 
+// Days used before a STEM period, typed by the user (STEM OPT only).
+export const priorUnemploymentDaysSchema = z
+  .number()
+  .int("Use a whole number of days.")
+  .min(0, "Use 0 or more.")
+  .max(PRIOR_UNEMPLOYMENT_DAYS_MAX, "OPT allows at most 90 days. If you had more, talk to your DSO.");
+
+const priorDaysOnlyForStem = {
+  path: ["priorUnemploymentDays"],
+  message: "Only for STEM OPT periods.",
+};
+const priorDaysFitType = (input: { type?: AuthorizationType; priorUnemploymentDays?: number | null }) =>
+  input.priorUnemploymentDays === undefined ||
+  input.priorUnemploymentDays === null ||
+  input.type === undefined ||
+  input.type === "stem_opt";
+
 export const createPeriodSchema = z
   .strictObject({
     type: authorizationTypeSchema,
     startDate: authorizationDaySchema,
     endDate: authorizationDaySchema.nullish(),
     note: optionalText(PERIOD_NOTE_MAX).nullish(),
+    priorUnemploymentDays: priorUnemploymentDaysSchema.nullish(),
   })
-  .refine(datesOrdered, endNotBeforeStart);
+  .refine(datesOrdered, endNotBeforeStart)
+  .refine((input) => input.priorUnemploymentDays == null || input.type === "stem_opt", priorDaysOnlyForStem);
 
 export type CreatePeriodInput = z.input<typeof createPeriodSchema>;
 
@@ -73,9 +93,12 @@ export const updatePeriodSchema = z
     startDate: authorizationDaySchema.optional(),
     endDate: authorizationDaySchema.nullable().optional(),
     note: optionalText(PERIOD_NOTE_MAX).nullable().optional(),
+    // When the body has no type, the API checks the period's type.
+    priorUnemploymentDays: priorUnemploymentDaysSchema.nullable().optional(),
   })
   .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD)
-  .refine(datesOrdered, endNotBeforeStart);
+  .refine(datesOrdered, endNotBeforeStart)
+  .refine(priorDaysFitType, priorDaysOnlyForStem);
 
 export type UpdatePeriodInput = z.input<typeof updatePeriodSchema>;
 
@@ -195,6 +218,8 @@ export type AuthorizationPeriod = {
   startDate: CalendarDay;
   endDate: CalendarDay | null;
   note: string | null;
+  // STEM OPT only: days used before it, as typed (null when not typed).
+  priorUnemploymentDays: number | null;
   createdAt: string;
   updatedAt: string;
 };
