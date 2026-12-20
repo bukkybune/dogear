@@ -5,12 +5,14 @@ import { z } from "zod";
 import {
   AUTHORIZATION_DATE_MAX,
   AUTHORIZATION_DATE_MIN,
+  AUTHORIZATION_SITUATIONS,
   AUTHORIZATION_TYPES,
   EMPLOYER_MAX,
   HOURS_PER_WEEK_MAX,
   HOURS_PER_WEEK_MIN,
   JOB_TITLE_MAX,
   PERIOD_NOTE_MAX,
+  type AuthorizationSituation,
   type AuthorizationType,
 } from "./constants";
 import { isCalendarDay, type CalendarDay } from "./days";
@@ -118,6 +120,41 @@ export const updateJobSchema = z
 
 export type UpdateJobInput = z.input<typeof updateJobSchema>;
 
+// --- First-visit setup ----------------------------------------------------
+
+// PUT /authorization/setup. Each situation takes only the dates it uses;
+// null means "I don't know it yet" (nothing is computed until a real date
+// is entered). Or { skipped: true }.
+const unknownOrDay = authorizationDaySchema.nullable();
+
+export const setupSchema = z.union([
+  z.strictObject({ skipped: z.literal(true) }),
+  z.strictObject({
+    situation: z.enum(["student", "graduated_not_applied"]),
+    programEndDate: unknownOrDay,
+  }),
+  z.strictObject({
+    situation: z.literal("applied_waiting"),
+    programEndDate: unknownOrDay,
+    requestedStartDate: unknownOrDay,
+  }),
+  // "I have my EAD" adds an OPT period through the periods route; "On STEM
+  // OPT" and "Not sure" take no dates here.
+  z.strictObject({ situation: z.enum(["have_ead", "on_stem", "not_sure"]) }),
+]);
+
+export type SetupInput = z.input<typeof setupSchema>;
+
+export type AuthorizationSetup = {
+  situation: AuthorizationSituation | null; // null when skipped
+  programEndDate: CalendarDay | null;
+  requestedStartDate: CalendarDay | null;
+  skippedAt: string | null;
+  updatedAt: string;
+};
+
+export const authorizationSituationSchema = z.enum(AUTHORIZATION_SITUATIONS);
+
 // --- Profile toggle --------------------------------------------------------
 
 // PATCH /me: only the Authorization module toggle for now.
@@ -169,6 +206,8 @@ export type AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: Employme
 export type AuthorizationResponse = {
   enabled: boolean;
   periods: AuthorizationPeriodWithJobs[];
+  // The first-visit setup answers; null until answered or skipped.
+  setup: AuthorizationSetup | null;
 };
 
 // Which period types may not overlap each other (the STEM carry-over pairs a

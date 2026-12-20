@@ -18,3 +18,15 @@ export const MAX_JOBS_PER_PERIOD = 50;
 // Every authorization date must fall in this range (a typo guard; zod).
 export const AUTHORIZATION_DATE_MIN = "2000-01-01";
 export const AUTHORIZATION_DATE_MAX = "2100-12-31";
+
+// "Where are you now?" in the first-visit setup. Stored in
+// authorization_setup.situation (null when the user skipped).
+export const AUTHORIZATION_SITUATIONS = [
+  "student",
+  "graduated_not_applied",
+  "applied_waiting",
+  "have_ead",
+  "on_stem",
+  "not_sure",
+] as const;
+export type AuthorizationSituation = (typeof AUTHORIZATION_SITUATIONS)[number];
