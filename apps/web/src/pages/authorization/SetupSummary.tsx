@@ -35,8 +35,10 @@ export function SetupSummary({
     case "student":
       body = (
         <p>
-          Your program end date is {formatLegalDay(setup.programEndDate!)}. You could apply for OPT from{" "}
-          {formatLegalDay(view.filingWindow.opens)} (an estimate).
+          Your program end date is {formatLegalDay(setup.programEndDate!)}.{" "}
+          {view.filingWindow.opens <= today
+            ? `You can apply for OPT now. The window opened ${formatLegalDay(view.filingWindow.opens)} (an estimate).`
+            : `You could apply for OPT from ${formatLegalDay(view.filingWindow.opens)} (an estimate).`}
         </p>
       );
       break;

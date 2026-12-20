@@ -3,8 +3,10 @@ import {
   AUTHORIZATION_DATE_MAX,
   AUTHORIZATION_DATE_MIN,
   createPeriodSchema,
+  isCalendarDay,
   notAppliedDates,
   optFilingWindow,
+  programEndProblem,
   setupSchema,
   suggestedEndDate,
   type AuthorizationSetup,
@@ -138,6 +140,12 @@ function UnknownableDate({
 
 const I20_HELP = "Use the end date on your I-20. It can differ from your graduation ceremony.";
 
+export const PROGRAM_END_PROBLEM_TEXT = {
+  passed_for_student:
+    "That date has passed. If you've finished your program, go back and choose 'I've graduated and haven't applied for OPT'.",
+  future_for_graduate: "That date hasn't happened yet. If you're still a student, go back and choose that.",
+} as const;
+
 // The flow lives in one dialog (like Add job): both steps and Back happen
 // inside it. Escape, the backdrop, × and "Skip for now" all call onDismiss;
 // the page decides what a dismissal means. Mount it with a new key each
@@ -224,6 +232,8 @@ export function SetupFlow({
     if (situation === "student" || situation === "graduated_not_applied") {
       const end = dateOrNull(programEnd, programEndUnknown, "programEndDate");
       if (end === false) return;
+      // The date must fit the answer: shown as the field's error, never saved.
+      if (programEndProblem(situation, end, today)) return;
       await save({ situation, programEndDate: end });
     } else if (situation === "applied_waiting") {
       const end = dateOrNull(programEnd, false, "programEndDate", "Enter your program end date.");
@@ -315,7 +325,9 @@ export function SetupFlow({
   );
 
   if (situation === "student" || situation === "graduated_not_applied") {
-    const showWindow = situation === "graduated_not_applied" && !programEndUnknown && /^\d{4}-\d{2}-\d{2}$/.test(programEnd);
+    const enteredEnd = !programEndUnknown && isCalendarDay(programEnd) ? programEnd : null;
+    const problem = programEndProblem(situation, enteredEnd, today);
+    const showWindow = situation === "graduated_not_applied" && enteredEnd !== null && problem === null;
     return dialog(
       label,
       "Your program end date",
@@ -326,7 +338,7 @@ export function SetupFlow({
             help={I20_HELP}
             value={programEnd}
             unknown={programEndUnknown}
-            error={fieldErrors.programEndDate}
+            error={problem ? PROGRAM_END_PROBLEM_TEXT[problem] : fieldErrors.programEndDate}
             onChange={setProgramEnd}
             onUnknown={(unknown) => {
               setProgramEndUnknown(unknown);
@@ -338,7 +350,7 @@ export function SetupFlow({
               {showWindow ? (
                 <ApplyWindowCard programEnd={programEnd} today={today} />
               ) : (
-                <p className="auth-small">Add your program end date to see when to apply.</p>
+                !problem && <p className="auth-small">Add your program end date to see when to apply.</p>
               )}
               <p className="auth-small setup-why">{WHY_TWO_DATES}</p>
             </div>

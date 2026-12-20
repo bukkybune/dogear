@@ -2,7 +2,7 @@
 // I-20). Estimates only: every value comes from OPT_WINDOWS in rules.ts, and
 // the program end date is day 0 (an app choice). With no date ("I don't know
 // it yet") nothing is computed: each function returns null.
-import type { AuthorizationType } from "./constants";
+import type { AuthorizationSituation, AuthorizationType } from "./constants";
 import { addDays, type CalendarDay } from "./days";
 import { OPT_WINDOWS } from "./rules";
 import type { AuthorizationSetup } from "./schemas";
@@ -82,4 +82,20 @@ export function setupStage(setup: AuthorizationSetup | null, periods: { type: Au
     case "not_sure":
       return { stage: "not_sure" };
   }
+}
+
+// Whether a program end date fits the situation chosen: a student's end is
+// today or later; a graduate's is today or earlier. "Applied, waiting" may
+// be either (some apply up to 90 days before the end). No date: no problem.
+export type ProgramEndProblem = "passed_for_student" | "future_for_graduate";
+
+export function programEndProblem(
+  situation: AuthorizationSituation,
+  programEnd: CalendarDay | null,
+  today: CalendarDay,
+): ProgramEndProblem | null {
+  if (programEnd === null) return null;
+  if (situation === "student" && programEnd < today) return "passed_for_student";
+  if (situation === "graduated_not_applied" && programEnd > today) return "future_for_graduate";
+  return null;
 }

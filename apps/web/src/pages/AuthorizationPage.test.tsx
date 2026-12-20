@@ -677,3 +677,69 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     expect(dateField("Program end date").value).toBe("2026-12-12");
   });
 });
+
+describe("bug 1: setup date checks (today Dec 20, 2026)", () => {
+  beforeEach(() => {
+    server = { enabled: true, setup: null, periods: [] };
+    mocked.saveSetup.mockImplementation(async (input: Record<string, unknown>) => {
+      server.setup = { ...SKIPPED, skippedAt: null, situation: input.situation as AuthorizationSetup["situation"], programEndDate: (input.programEndDate as string | null) ?? null };
+      return server.setup;
+    });
+  });
+  const dateField = (label: string) =>
+    within(screen.getByRole("dialog")).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input")!;
+  async function step2(answer: string) {
+    renderPage();
+    fireEvent.click(await screen.findByLabelText(answer));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  }
+  const PASSED = "That date has passed. If you've finished your program, go back and choose 'I've graduated and haven't applied for OPT'.";
+  const NOT_YET = "That date hasn't happened yet. If you're still a student, go back and choose that.";
+
+  it("still a student: a past program end date is refused, and nothing is saved", async () => {
+    await step2("I'm still a student");
+    fireEvent.change(dateField("Program end date"), { target: { value: "2026-12-19" } });
+    expect(screen.getByText(PASSED)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(mocked.saveSetup).not.toHaveBeenCalled();
+    expect(screen.getByText(PASSED)).toBeTruthy();
+
+    fireEvent.change(dateField("Program end date"), { target: { value: "2026-12-20" } }); // today is fine
+    expect(screen.queryByText(PASSED)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "student", programEndDate: "2026-12-20" }));
+  });
+
+  it("graduated, not applied: a future program end date is refused, with no dates shown", async () => {
+    await step2("I've graduated and haven't applied for OPT");
+    fireEvent.change(dateField("Program end date"), { target: { value: "2027-01-05" } });
+    expect(screen.getByText(NOT_YET)).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "When to apply for OPT (estimates)" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(mocked.saveSetup).not.toHaveBeenCalled();
+  });
+
+  it("applied, waiting: a future program end date is fine", async () => {
+    await step2("I've applied and I'm waiting for my EAD");
+    fireEvent.change(dateField("Program end date"), { target: { value: "2027-05-15" } });
+    fireEvent.click(screen.getByLabelText("I don't know it yet"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "applied_waiting", programEndDate: "2027-05-15", requestedStartDate: null }));
+  });
+
+  it("a student whose filing window has opened: 'You can apply for OPT now. The window opened <date> (an estimate).'", async () => {
+    // Program end Feb 1, 2027: the window opened Nov 3, 2026, before today.
+    server.setup = { ...SKIPPED, skippedAt: null, situation: "student", programEndDate: "2027-02-01" };
+    renderPage();
+    expect(await screen.findByText(/You can apply for OPT now\. The window opened Nov 3, 2026 \(an estimate\)\./)).toBeTruthy();
+    expect(screen.queryByText(/You could apply for OPT from/)).toBeNull();
+  });
+
+  it("a student whose window opens later keeps 'You could apply for OPT from <date>'", async () => {
+    server.setup = { ...SKIPPED, skippedAt: null, situation: "student", programEndDate: "2027-05-15" };
+    renderPage();
+    expect(await screen.findByText(/You could apply for OPT from Feb 14, 2027 \(an estimate\)\./)).toBeTruthy();
+  });
+});

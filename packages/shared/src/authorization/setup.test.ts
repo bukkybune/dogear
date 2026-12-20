@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AuthorizationSetup } from "./schemas";
 import { setupSchema } from "./schemas";
-import { latestRequestedStart, notAppliedDates, optFilingWindow, setupStage } from "./setup";
+import { latestRequestedStart, notAppliedDates, optFilingWindow, programEndProblem, setupStage } from "./setup";
 
 // All dates written out. The program end date is day 0.
 
@@ -132,5 +132,25 @@ describe("setupSchema", () => {
     ]) {
       expect(setupSchema.safeParse(body).success, JSON.stringify(body)).toBe(false);
     }
+  });
+});
+
+describe("programEndProblem (does the date fit the chosen situation? today Dec 20, 2026)", () => {
+  it("a student's program end date must be today or later", () => {
+    expect(programEndProblem("student", "2026-12-19", "2026-12-20")).toBe("passed_for_student");
+    expect(programEndProblem("student", "2026-12-20", "2026-12-20")).toBeNull();
+    expect(programEndProblem("student", "2027-05-15", "2026-12-20")).toBeNull();
+  });
+
+  it("a graduate's program end date must be today or earlier", () => {
+    expect(programEndProblem("graduated_not_applied", "2026-12-21", "2026-12-20")).toBe("future_for_graduate");
+    expect(programEndProblem("graduated_not_applied", "2026-12-20", "2026-12-20")).toBeNull();
+    expect(programEndProblem("graduated_not_applied", "2026-12-12", "2026-12-20")).toBeNull();
+  });
+
+  it("'applied, waiting' accepts any date, and no date is never a problem", () => {
+    expect(programEndProblem("applied_waiting", "2027-05-15", "2026-12-20")).toBeNull();
+    expect(programEndProblem("applied_waiting", "2026-05-15", "2026-12-20")).toBeNull();
+    expect(programEndProblem("student", null, "2026-12-20")).toBeNull();
   });
 });
