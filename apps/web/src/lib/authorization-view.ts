@@ -203,3 +203,27 @@ export function opensText(date: CalendarDay, today: CalendarDay): string {
   if (days <= 0) return "already open";
   return days === 1 ? "opens tomorrow" : `opens in ${days} days`;
 }
+
+// Axis labels must stay inside the chart. Each label is about `labelPx` wide
+// (12px text: "Jan 2028" is about 50px). A label is centred on its tick when
+// it fits; near an edge it is anchored inward (left edge: starts at the
+// tick; right edge: ends at it); with no room it is hidden. A label that
+// would touch the previous visible one is hidden too.
+export type AxisLabel = { left: number; anchor: "start" | "middle" | "end"; visible: boolean };
+export const AXIS_LABEL_PX = 60;
+
+export function placeAxisLabels(lefts: number[], widthPx: number, labelPx = AXIS_LABEL_PX, gapPx = 8): AxisLabel[] {
+  let previousEnd = -Infinity;
+  return lefts.map((left) => {
+    const x = (left / 100) * widthPx;
+    const options: [AxisLabel["anchor"], number, number][] = [
+      ["middle", x - labelPx / 2, x + labelPx / 2],
+      ["start", x, x + labelPx],
+      ["end", x - labelPx, x],
+    ];
+    const fit = options.find(([, from, to]) => from >= 0 && to <= widthPx);
+    if (!fit || fit[1] < previousEnd + gapPx) return { left, anchor: fit?.[0] ?? "middle", visible: false };
+    previousEnd = fit[2];
+    return { left, anchor: fit[0], visible: true };
+  });
+}

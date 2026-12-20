@@ -9,6 +9,7 @@ import {
   rightNowText,
   verdictLabel,
   daysLeftText,
+  placeAxisLabels,
   opensText,
 } from "./authorization-view";
 
@@ -120,5 +121,42 @@ describe("daysLeftText and opensText (the mockup: today Dec 20, 2026)", () => {
     expect(opensText("2026-12-20", "2026-12-20")).toBe("already open");
     expect(opensText("2026-12-21", "2026-12-20")).toBe("opens tomorrow");
     expect(opensText("2027-02-14", "2026-12-20")).toBe("opens in 56 days");
+  });
+});
+
+describe("bug 2: placeAxisLabels keeps every axis label inside the chart", () => {
+  // The span a placed label covers, in pixels.
+  const span = (label: { left: number; anchor: string }, width: number, labelPx: number) => {
+    const x = (label.left / 100) * width;
+    if (label.anchor === "start") return [x, x + labelPx];
+    if (label.anchor === "end") return [x - labelPx, x];
+    return [x - labelPx / 2, x + labelPx / 2];
+  };
+
+  it("centers a label when it fits, and anchors it inward at either edge", () => {
+    const placed = placeAxisLabels([1, 50, 99], 600, 60);
+    expect(placed.map((l) => l.anchor)).toEqual(["start", "middle", "end"]);
+    expect(placed.every((l) => l.visible)).toBe(true);
+  });
+
+  it("hides a label with no room at all, and one that would collide with its neighbour", () => {
+    expect(placeAxisLabels([50], 40, 60)[0]!.visible).toBe(false);
+    expect(placeAxisLabels([40, 45, 80], 600, 60).map((l) => l.visible)).toEqual([true, false, true]);
+  });
+
+  it.each([
+    ["Dec 17, 2026 to Dec 16, 2027 (the reported case)", "2026-12-17", "2027-12-16"],
+    ["Feb 1, 2027 to Jan 31, 2028", "2027-02-01", "2028-01-31"],
+  ])("%s: every visible tick label stays inside at 1000, 600 and 300 px", (_label, start, end) => {
+    const model = buildTimeline([period("p", start, end)], "2026-12-20")!;
+    for (const width of [1000, 600, 300]) {
+      const placed = placeAxisLabels(model.ticks.map((t) => t.left), width, 60);
+      for (const label of placed.filter((l) => l.visible)) {
+        const [from, to] = span(label, width, 60);
+        expect(from, `width ${width}`).toBeGreaterThanOrEqual(0);
+        expect(to, `width ${width}`).toBeLessThanOrEqual(width);
+      }
+      expect(placed.some((l) => l.visible)).toBe(true);
+    }
   });
 });

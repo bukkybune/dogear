@@ -1847,7 +1847,8 @@ td > .tag:first-child {
 
 .auth-timeline-chart {
   display: block;
-  overflow: visible;
+  /* Labels are placed inside (placeAxisLabels); clip anything that is not. */
+  overflow: hidden;
 }
 
 .auth-timeline-rule {

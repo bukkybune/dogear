@@ -1,5 +1,28 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import type { TimelineModel } from "../../lib/authorization-view";
-import { formatRange, TYPE_LABELS } from "../../lib/authorization-view";
+import { formatRange, placeAxisLabels, TYPE_LABELS } from "../../lib/authorization-view";
+
+// The chart's width in pixels, kept up to date as the window resizes, so the
+// axis labels can be placed inside it. 600 until it is measured (and in
+// environments without layout).
+function useWidth<T extends Element>() {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(600);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const update = () => {
+      const measured = element.getBoundingClientRect().width;
+      if (measured > 0) setWidth(measured);
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width] as const;
+}
 
 const KIND_TEXT = {
   employed: "employed",
@@ -14,6 +37,9 @@ export function TimelineCard({ model }: { model: TimelineModel }) {
   const rowHeight = 40;
   const top = 26;
   const height = top + model.tracks.length * rowHeight + 28;
+  const [chartRef, width] = useWidth<SVGSVGElement>();
+  const ticks = placeAxisLabels(model.ticks.map((t) => t.left), width);
+  const [todayLabel] = placeAxisLabels([model.today], width, 44);
   return (
     <section className="panel auth-timeline" aria-labelledby="auth-timeline-title">
       <div className="auth-card-head">
@@ -32,7 +58,7 @@ export function TimelineCard({ model }: { model: TimelineModel }) {
             </li>
           ))}
         </ul>
-        <svg className="auth-timeline-chart" width="100%" height={height} aria-hidden="true">
+        <svg ref={chartRef} className="auth-timeline-chart" width="100%" height={height} aria-hidden="true">
           {model.tracks.map((track, i) => {
             const y = top + i * rowHeight;
             return (
@@ -53,14 +79,18 @@ export function TimelineCard({ model }: { model: TimelineModel }) {
             );
           })}
           <line className="auth-today" x1={`${model.today}%`} x2={`${model.today}%`} y1={top - 6} y2={height - 26} />
-          <text className="auth-today-label" x={`${model.today}%`} y={top - 10} textAnchor="middle">
-            Today
-          </text>
-          {model.ticks.map((t) => (
-            <text key={t.day} className="auth-tick" x={`${t.left}%`} y={height - 6}>
-              {t.label}
+          {todayLabel!.visible && (
+            <text className="auth-today-label" x={`${model.today}%`} y={top - 10} textAnchor={todayLabel!.anchor}>
+              Today
             </text>
-          ))}
+          )}
+          {model.ticks.map((t, i) =>
+            ticks[i]!.visible ? (
+              <text key={t.day} className="auth-tick" x={`${t.left}%`} y={height - 6} textAnchor={ticks[i]!.anchor}>
+                {t.label}
+              </text>
+            ) : null,
+          )}
         </svg>
       </div>
       <ul className="visually-hidden">
