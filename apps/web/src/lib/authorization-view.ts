@@ -188,3 +188,18 @@ export const stemLimitText = (leftWithStem: number) =>
 // Types the forms offer. Stage 1 builds OPT; STEM OPT (stage 2) and CPT and
 // Other (stage 3) are added here as they are built.
 export const AVAILABLE_TYPES: AuthorizationType[] = ["opt"];
+
+// "22 days left" for a date to act before; "today"; "passed" once it is gone.
+export function daysLeftText(date: CalendarDay, today: CalendarDay): string {
+  const days = dayNumber(date) - dayNumber(today);
+  if (days < 0) return "passed";
+  if (days === 0) return "today";
+  return days === 1 ? "1 day left" : `${days} days left`;
+}
+
+// For a window that opens on a date: "already open", or "opens in 5 days".
+export function opensText(date: CalendarDay, today: CalendarDay): string {
+  const days = dayNumber(date) - dayNumber(today);
+  if (days <= 0) return "already open";
+  return days === 1 ? "opens tomorrow" : `opens in ${days} days`;
+}

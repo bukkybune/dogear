@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreateJobInput, CreatePeriodInput, UpdateJobInput, UpdatePeriodInput } from "@dogear/shared";
+import type { SetupInput, CreateJobInput, CreatePeriodInput, UpdateJobInput, UpdatePeriodInput } from "@dogear/shared";
 import { api } from "./api";
 import { queryKeys } from "./query";
 
@@ -41,3 +41,5 @@ export const useDeleteJob = () =>
   useAuthorizationMutation(({ periodId, jobId }: { periodId: string; jobId: string }) => api.deleteJob(periodId, jobId));
 
 export const useDeleteAllAuthorization = () => useAuthorizationMutation(() => api.deleteAllAuthorization());
+
+export const useSaveSetup = () => useAuthorizationMutation((input: SetupInput) => api.saveSetup(input));

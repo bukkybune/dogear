@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
-import type { AuthorizationPeriodWithJobs, AuthorizationResponse, EmploymentRecord } from "@dogear/shared";
+import type { AuthorizationPeriodWithJobs, AuthorizationResponse, AuthorizationSetup, EmploymentRecord } from "@dogear/shared";
 
 // Fake API: the test decides what the server "returns". ApiRequestError is
 // the real class, so the page tells field errors and 409s apart as it would.
@@ -18,6 +18,7 @@ vi.mock("../lib/api", async () => ({
     deleteJob: vi.fn(),
     deleteAllAuthorization: vi.fn(),
     getMe: vi.fn(),
+    saveSetup: vi.fn(),
     updateMe: vi.fn(),
   },
   ApiRequestError: (await vi.importActual<typeof import("../lib/api-client")>("../lib/api-client")).ApiRequestError,
@@ -53,13 +54,22 @@ const mockupOpt: AuthorizationPeriodWithJobs = {
   jobs: [globex],
 };
 
+// Most tests start where a user lands after skipping the setup questions.
+const SKIPPED: AuthorizationSetup = {
+  situation: null,
+  programEndDate: null,
+  requestedStartDate: null,
+  skippedAt: "2026-12-19T12:00:00.000Z",
+  updatedAt: "2026-12-19T12:00:00.000Z",
+};
+
 let server: AuthorizationResponse;
 
 beforeEach(() => {
   // Only Date is faked (timers stay real for React Query): today is Dec 20, 2026.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 20, 10, 0));
-  server = { enabled: true, setup: null, periods: [] };
+  server = { enabled: true, setup: SKIPPED, periods: [] };
   for (const fn of Object.values(mocked)) fn.mockReset();
   mocked.getAuthorization.mockImplementation(async () => structuredClone(server));
   mocked.updateMe.mockImplementation(async ({ authorizationEnabled }: { authorizationEnabled: boolean }) => {
@@ -132,7 +142,7 @@ describe("empty state", () => {
 
 describe("hidden state (reached by its URL)", () => {
   it("says the data is kept and points to Settings, with no toggle or delete here", async () => {
-    server = { enabled: false, setup: null, periods: [mockupOpt] };
+    server = { enabled: false, setup: SKIPPED, periods: [mockupOpt] };
     renderPage();
     const hidden = (await screen.findByText("Authorization is hidden.")).closest("section")!;
     expect(hidden.textContent).toBe("Authorization is hidden.Your periods and jobs are kept. Turn it back on in Settings.");
@@ -144,7 +154,7 @@ describe("hidden state (reached by its URL)", () => {
 
 describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from Nov 17), today Dec 20, 2026", () => {
   it("shows the mockup's numbers", async () => {
-    server = { enabled: true, setup: null, periods: [mockupOpt] };
+    server = { enabled: true, setup: SKIPPED, periods: [mockupOpt] };
     renderPage();
     const days = (await screen.findByText("Unemployment days")).closest("section")!;
     expect(days.textContent).toContain("47 of 90 used");
@@ -169,7 +179,7 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
 
   it("mentions STEM's 150 total once the OPT ends within 120 days", async () => {
     // Ends Apr 19, 2027: 120 days after Dec 20, 2026.
-    server = { enabled: true, setup: null, periods: [{ ...mockupOpt, endDate: "2027-04-19" }] };
+    server = { enabled: true, setup: SKIPPED, periods: [{ ...mockupOpt, endDate: "2027-04-19" }] };
     renderPage();
     const days = (await screen.findByText("Unemployment days")).closest("section")!;
     expect(days.textContent).toContain("With STEM OPT the limit becomes 150 in total, which would leave 103.");
@@ -177,7 +187,7 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
 
   it("warns in words when the limit is at risk", async () => {
     // No job: Oct 1 to Dec 20 = 81 used, 9 left.
-    server = { enabled: true, setup: null, periods: [{ ...mockupOpt, jobs: [] }] };
+    server = { enabled: true, setup: SKIPPED, periods: [{ ...mockupOpt, jobs: [] }] };
     renderPage();
     const standing = (await screen.findByText("Where things stand")).closest("section")!;
     expect(within(standing).getByText("Limit at risk")).toBeTruthy();
@@ -185,7 +195,7 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
   });
 
   it("no longer offers delete all on the page (it lives in Settings)", async () => {
-    server = { enabled: true, setup: null, periods: [mockupOpt] };
+    server = { enabled: true, setup: SKIPPED, periods: [mockupOpt] };
     renderPage();
     await screen.findByText("Info and resources");
     expect(screen.queryByRole("button", { name: /Delete all/ })).toBeNull();
@@ -194,7 +204,7 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
 
 describe("Add a job form", () => {
   async function openJobForm() {
-    server = { enabled: true, setup: null, periods: [{ ...mockupOpt, jobs: [] }] };
+    server = { enabled: true, setup: SKIPPED, periods: [{ ...mockupOpt, jobs: [] }] };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "+ Add job" }));
     return screen.getByRole("dialog", { name: "Add a job" });
@@ -241,7 +251,7 @@ describe("Add a job form", () => {
 
 describe("Add a period form: end date suggestion and hints", () => {
   async function openPeriodForm(periods: AuthorizationPeriodWithJobs[] = []) {
-    server = { enabled: true, setup: null, periods };
+    server = { enabled: true, setup: SKIPPED, periods };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: periods.length ? "+ Add period" : "+ Add a period" }));
     return screen.getByRole("dialog", { name: "Add a period" });
@@ -288,7 +298,7 @@ describe("Add a period form: end date suggestion and hints", () => {
   });
 
   it("does not touch an existing period's end date when editing", async () => {
-    server = { enabled: true, setup: null, periods: [{ ...mockupOpt, endDate: "2027-05-31" }] };
+    server = { enabled: true, setup: SKIPPED, periods: [{ ...mockupOpt, endDate: "2027-05-31" }] };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /^Edit Oct 1, 2026/ }));
     const dialog = screen.getByRole("dialog", { name: "Edit period" });
@@ -317,7 +327,7 @@ describe("Add a period form: end date suggestion and hints", () => {
 
 describe("Add a period form", () => {
   it("offers OPT now, shows the limit read-only, and shows an overlap from the API", async () => {
-    server = { enabled: true, setup: null, periods: [mockupOpt] };
+    server = { enabled: true, setup: SKIPPED, periods: [mockupOpt] };
     mocked.createPeriod.mockRejectedValue(
       new ApiRequestError(409, "period_overlap", "These dates overlap your OPT period (Oct 1, 2026 to Sep 30, 2027). OPT and STEM OPT periods cannot overlap."),
     );
@@ -366,7 +376,7 @@ describe("rules age and the watch list", () => {
   });
 
   it("the rules dialog lists pending changes with who reports each", async () => {
-    server = { enabled: true, setup: null, periods: [mockupOpt] };
+    server = { enabled: true, setup: SKIPPED, periods: [mockupOpt] };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
     const dialog = screen.getByRole("dialog", { name: "What counts toward unemployment days" });
@@ -380,5 +390,213 @@ describe("rules age and the watch list", () => {
       expect(link.getAttribute("rel")).toBe("noopener noreferrer");
       expect(link.getAttribute("href")).toMatch(/^https:\/\//);
     }
+  });
+});
+
+describe("first-visit setup flow (docs/mockups/Authorization · setup flow), today Dec 20, 2026", () => {
+  beforeEach(() => {
+    server = { enabled: true, setup: null, periods: [] };
+    mocked.saveSetup.mockImplementation(async (input: Record<string, unknown>) => {
+      server.setup =
+        "skipped" in input
+          ? SKIPPED
+          : {
+              situation: input.situation as AuthorizationSetup["situation"],
+              programEndDate: (input.programEndDate as string | null | undefined) ?? null,
+              requestedStartDate: (input.requestedStartDate as string | null | undefined) ?? null,
+              skippedAt: null,
+              updatedAt: "2026-12-20T12:00:00.000Z",
+            };
+      return server.setup;
+    });
+    mocked.createPeriod.mockImplementation(async (input: { startDate: string; endDate: string | null }) => {
+      const period = { ...mockupOpt, ...input, jobs: [] };
+      server.periods = [period];
+      return period;
+    });
+  });
+
+  async function choose(label: string) {
+    fireEvent.click(await screen.findByLabelText(label));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  }
+  const dateField = (label: string) =>
+    screen.getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input")!;
+
+  it("step 1: the question, six answers in order, STEM coming soon, Next only after a choice", async () => {
+    renderPage();
+    const first = (await screen.findByText("Step 1 of 2")).closest("section")!;
+    expect(within(first).getByRole("heading", { name: "Where are you right now?" })).toBeTruthy();
+    expect(first.textContent).toContain("Pick the closest one. You can skip this and add things yourself later.");
+    const radios = within(first).getAllByRole("radio") as HTMLInputElement[];
+    expect(radios.map((r) => r.closest("label")!.textContent)).toEqual([
+      "I'm still a student",
+      "I've graduated and haven't applied for OPT",
+      "I've applied and I'm waiting for my EAD",
+      "I have my EAD card",
+      "I'm on STEM OPTComing soon",
+      "I'm not sure",
+    ]);
+    expect(radios[4]!.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.queryByText("Nothing here yet.")).toBeNull();
+    expect(screen.getByText(ESTIMATE_NOTE)).toBeTruthy();
+  });
+
+  it("Skip for now saves the skip and shows the empty state, which can reopen the questions", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Skip for now" }));
+    expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
+    expect(mocked.saveSetup).toHaveBeenCalledWith({ skipped: true });
+    fireEvent.click(screen.getByRole("button", { name: "Answer a few questions instead" }));
+    expect(await screen.findByText("Step 1 of 2")).toBeTruthy();
+  });
+
+  it("graduated, not applied: the approved card 2 wording and the mockup's dates", async () => {
+    renderPage();
+    await choose("I've graduated and haven't applied for OPT");
+    expect(screen.getByText("Step 2 of 2 · Graduated, not applied yet")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Your program end date" })).toBeTruthy();
+    expect(screen.getByText("Use the end date on your I-20. It can differ from your graduation ceremony.")).toBeTruthy();
+    fireEvent.change(dateField("Program end date"), { target: { value: "2026-12-12" } });
+
+    const card = screen.getByRole("region", { name: "When to apply for OPT (estimates)" });
+    expect(card.textContent).toContain("Counted from your program end date, Dec 12, 2026.");
+    const rows = [...card.querySelectorAll(".setup-rows > div")].map((row) =>
+      [...row.querySelectorAll("dt > span, dd > *")].map((el) => el.textContent),
+    );
+    expect(rows).toEqual([
+      ["Safer date to aim for", "Apply before this", "Jan 11, 2027", "22 days left"],
+      ["Usual last day to apply", "60 days after program end", "Feb 10, 2027", "52 days left"],
+      ["Earliest you could apply", "90 days before program end", "Sep 13, 2026", "already open"],
+    ]);
+    expect(
+      screen.getByText(
+        "Why two dates? Under the usual rule you can apply up to 60 days after your program end date. A 2026 rule would have cut your grace period to 30 days. A court reportedly cancelled it in November, and an appeal is possible. So aim for the safer date, and talk to your DSO now.",
+      ),
+    ).toBeTruthy();
+    // Never called a deadline, and never a 30-day OPT deadline.
+    expect(document.body.textContent).not.toMatch(/deadline/i);
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "graduated_not_applied", programEndDate: "2026-12-12" }));
+    // Afterwards the page keeps showing the dates, with a way to change them.
+    const summary = (await screen.findByRole("heading", { name: "Graduated, not applied yet" })).closest("section")!;
+    expect(within(summary).getByText("Jan 11, 2027")).toBeTruthy();
+    expect(within(summary).getByRole("button", { name: "Change answers" })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/deadline/i);
+  });
+
+  it("'I don't know it yet' computes nothing and saves no date", async () => {
+    renderPage();
+    await choose("I've graduated and haven't applied for OPT");
+    fireEvent.change(dateField("Program end date"), { target: { value: "2026-12-12" } });
+    fireEvent.click(screen.getByLabelText("I don't know it yet"));
+    expect(dateField("Program end date").disabled).toBe(true);
+    expect(screen.queryByRole("region", { name: "When to apply for OPT (estimates)" })).toBeNull();
+    expect(screen.getByText("Add your program end date to see when to apply.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "graduated_not_applied", programEndDate: null }));
+    expect(await screen.findByText("Add your program end date to see when to apply.")).toBeTruthy();
+  });
+
+  it("a date or the box is required", async () => {
+    renderPage();
+    await choose("I'm still a student");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Enter the date, or tick I don't know it yet.")).toBeTruthy();
+    expect(mocked.saveSetup).not.toHaveBeenCalled();
+  });
+
+  it("still a student: the program end date only, then the filing window opens date", async () => {
+    renderPage();
+    await choose("I'm still a student");
+    expect(screen.getByText("Step 2 of 2 · Still a student")).toBeTruthy();
+    expect(document.querySelectorAll("input[type=date]")).toHaveLength(1); // no requested start date
+    expect(screen.queryByRole("region", { name: "When to apply for OPT (estimates)" })).toBeNull();
+    fireEvent.change(dateField("Program end date"), { target: { value: "2027-05-15" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "student", programEndDate: "2027-05-15" }));
+    expect(await screen.findByText(/You could apply for OPT from Feb 14, 2027 \(an estimate\)\./)).toBeTruthy();
+  });
+
+  it("applied, waiting: the program end date is required, the requested start may be unknown", async () => {
+    renderPage();
+    await choose("I've applied and I'm waiting for my EAD");
+    expect(screen.getByRole("heading", { name: "Your dates so far" })).toBeTruthy();
+    expect(screen.getByText("Not started yet")).toBeTruthy();
+    expect(screen.getByText(/Dogear won't count anything until it has a real date\./)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("I don't know it yet"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Enter your program end date.")).toBeTruthy();
+
+    fireEvent.change(dateField("Program end date"), { target: { value: "2026-12-12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "applied_waiting", programEndDate: "2026-12-12", requestedStartDate: null }),
+    );
+  });
+
+  it("I have my EAD card: the card's dates become the OPT period, then the answer is saved", async () => {
+    renderPage();
+    await choose("I have my EAD card");
+    expect(screen.getByRole("heading", { name: "Dates on your card" })).toBeTruthy();
+    fireEvent.change(dateField("Start date"), { target: { value: "2026-10-01" } });
+    expect(dateField("End date").value).toBe("2027-09-30");
+    expect(screen.getByText("Check your EAD card. It can be shorter.")).toBeTruthy();
+    expect(screen.getByText("This adds your OPT period. Dogear shows days without a job as an estimate. Confirm with your DSO.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save and see my timeline" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "have_ead" }));
+    expect(mocked.createPeriod).toHaveBeenCalledWith({ type: "opt", startDate: "2026-10-01", endDate: "2027-09-30", note: null });
+    expect(mocked.createPeriod.mock.invocationCallOrder[0]!).toBeLessThan(mocked.saveSetup.mock.invocationCallOrder[0]!);
+    expect(await screen.findByText("Unemployment days")).toBeTruthy();
+  });
+
+  it("I have my EAD card: if the period is refused, nothing is saved and the reason shows", async () => {
+    mocked.createPeriod.mockRejectedValue(new ApiRequestError(409, "period_overlap", "These dates overlap your OPT period."));
+    renderPage();
+    await choose("I have my EAD card");
+    fireEvent.change(dateField("Start date"), { target: { value: "2026-10-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and see my timeline" }));
+    expect(await screen.findByText("These dates overlap your OPT period.")).toBeTruthy();
+    expect(mocked.saveSetup).not.toHaveBeenCalled();
+  });
+
+  it("not sure: no dates, points to the DSO and the rules", async () => {
+    renderPage();
+    await choose("I'm not sure");
+    expect(document.querySelectorAll("input[type=date]")).toHaveLength(0);
+    expect(screen.getByText(/Your school's international office \(your DSO\) can tell you/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /See what counts toward unemployment days/ }));
+    expect(screen.getByRole("dialog", { name: "What counts toward unemployment days" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "What counts toward unemployment days" })).getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "not_sure" }));
+  });
+
+  it("every step 2 has Back, which keeps the choice", async () => {
+    renderPage();
+    for (const label of [
+      "I'm still a student",
+      "I've graduated and haven't applied for OPT",
+      "I've applied and I'm waiting for my EAD",
+      "I have my EAD card",
+      "I'm not sure",
+    ]) {
+      await choose(label);
+      expect(screen.getByText(/^Step 2 of 2/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(await screen.findByText("Step 1 of 2")).toBeTruthy();
+      expect((screen.getByLabelText(label) as HTMLInputElement).checked).toBe(true);
+    }
+  });
+
+  it("Change answers reopens the flow with the saved answers", async () => {
+    server.setup = { ...SKIPPED, skippedAt: null, situation: "graduated_not_applied", programEndDate: "2026-12-12" };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Change answers" }));
+    expect((screen.getByLabelText("I've graduated and haven't applied for OPT") as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(dateField("Program end date").value).toBe("2026-12-12");
   });
 });

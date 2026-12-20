@@ -7,6 +7,8 @@ import type {
   CreatePeriodInput,
   EmploymentRecord,
   MeResponse,
+  SetupInput,
+  AuthorizationSetup,
   UpdateJobInput,
   UpdateMeInput,
   UpdatePeriodInput,
@@ -110,6 +112,9 @@ export const api = {
 
   deleteJob: (periodId: string, jobId: string) =>
     client.request<void>(`/authorization/periods/${periodId}/jobs/${jobId}`, { method: "DELETE" }),
+
+  saveSetup: (input: SetupInput) =>
+    client.request<AuthorizationSetup>("/authorization/setup", { method: "PUT", body: input }),
 
   getMe: () => client.request<MeResponse>("/me"),
 

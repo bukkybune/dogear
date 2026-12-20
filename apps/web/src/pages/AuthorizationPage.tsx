@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { rulesAge, type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
+import { rulesAge, setupStage, type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
 import { PageHeader } from "../layout/PageHeader";
 import { useAuthorization } from "../lib/authorization";
 import { useSetAuthorizationEnabled } from "../lib/me";
@@ -17,6 +17,8 @@ import {
   type PeriodDialogState,
 } from "./authorization/Dialogs";
 import { BasicPeriodCard, OptPeriodCard } from "./authorization/PeriodCards";
+import { SetupFlow } from "./authorization/SetupFlow";
+import { SetupSummary } from "./authorization/SetupSummary";
 import { SummaryCards } from "./authorization/SummaryCards";
 import { TimelineCard } from "./authorization/TimelineCard";
 
@@ -73,6 +75,8 @@ export function AuthorizationPage() {
   const [jobDialog, setJobDialog] = useState<JobDialogState | null>(null);
   const [showingRules, setShowingRules] = useState(false);
   const [toggleError, setToggleError] = useState<string | null>(null);
+  // "Change answers" or "Set up": show the setup flow again.
+  const [editingSetup, setEditingSetup] = useState(false);
 
   const addPeriod = (type: AuthorizationType = "opt") => setPeriodDialog({ mode: "add", type });
 
@@ -152,11 +156,40 @@ export function AuthorizationPage() {
 
   const note = <NoteBar today={today} />;
 
+  const stage = setupStage(data.setup, periods);
+
+  // First visit (nothing answered, nothing added), or "Change answers".
+  if (periods.length === 0 && (stage.stage === "ask" || editingSetup)) {
+    return (
+      <>
+        {header(false)}
+        {note}
+        <SetupFlow
+          initial={data.setup}
+          today={today}
+          onDone={() => setEditingSetup(false)}
+          onShowRules={() => setShowingRules(true)}
+        />
+        {dialogs}
+      </>
+    );
+  }
+
   if (periods.length === 0) {
+    const answered = data.setup !== null && data.setup.situation !== null;
     return (
       <>
         {header()}
         {note}
+        {answered ? (
+          <SetupSummary
+            setup={data.setup!}
+            today={today}
+            onChange={() => setEditingSetup(true)}
+            onAddPeriod={() => addPeriod()}
+            onShowRules={() => setShowingRules(true)}
+          />
+        ) : (
         <section className="panel auth-empty" aria-labelledby="auth-empty-title">
           <h2 id="auth-empty-title">Nothing here yet.</h2>
           <p>
@@ -171,9 +204,15 @@ export function AuthorizationPage() {
               This does not apply to me
             </button>
           </div>
-          <p className="auth-small auth-empty-help">You can bring this page back any time from Settings.</p>
+          <p className="auth-small auth-empty-help">
+            You can bring this page back any time from Settings.{" "}
+            <button type="button" className="link-button" onClick={() => setEditingSetup(true)}>
+              Answer a few questions instead
+            </button>
+          </p>
           <FormError message={toggleError} />
         </section>
+        )}
         <h2 className="auth-section-title">What you can track</h2>
         <ul className="auth-tiles">
           {TILES.map((tile) => (

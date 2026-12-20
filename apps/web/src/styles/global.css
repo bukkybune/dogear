@@ -2210,3 +2210,148 @@ td > .tag:first-child {
     transition: none;
   }
 }
+
+/* --- Setup flow (docs/mockups/Authorization · setup flow) ---------------- */
+.setup-step {
+  max-width: 560px;
+  padding: 28px;
+  margin-bottom: 20px;
+}
+
+.setup-step h2 {
+  margin: 4px 0 6px;
+  font-size: 1.5rem;
+}
+
+.setup-step-label {
+  margin: 0;
+}
+
+.setup-intro {
+  margin: 0 0 14px;
+}
+
+.setup-options {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+
+.setup-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+  cursor: pointer;
+}
+
+.setup-option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--clay);
+}
+
+.setup-option--on {
+  font-weight: 700;
+  background: var(--tray-over-bg);
+  border-color: var(--clay);
+}
+
+.setup-option--disabled {
+  color: var(--text-muted);
+  cursor: not-allowed;
+}
+
+.setup-option:has(input:focus-visible) {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+.setup-card {
+  margin: 4px 0 0;
+  padding: 14px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+}
+
+.setup-card h3 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.setup-card-note {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.setup-rows {
+  margin: 10px 0 0;
+}
+
+.setup-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px dashed var(--border);
+}
+
+.setup-rows > div:first-child {
+  border-top: 0;
+}
+
+.setup-card.setup-rows > div {
+  padding: 4px 0;
+}
+
+.setup-rows dt,
+.setup-rows dd {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.setup-rows dd {
+  text-align: right;
+}
+
+.setup-why {
+  margin-top: 14px;
+}
+
+.setup-note {
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 0.875rem;
+  color: var(--straw-text);
+  background: var(--straw);
+  border-radius: var(--radius-button);
+}
+
+.setup-summary {
+  margin-bottom: 28px;
+}
+
+.setup-summary h2 {
+  margin: 0 0 12px;
+  font-size: 1.25rem;
+}
+
+.setup-summary-actions {
+  margin-top: 16px;
+}
+
+.setup-rows .auth-small {
+  margin: 0;
+}
+
+.setup-step .auth-check {
+  font-weight: 700;
+}

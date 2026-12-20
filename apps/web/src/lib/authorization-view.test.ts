@@ -8,6 +8,8 @@ import {
   formatRange,
   rightNowText,
   verdictLabel,
+  daysLeftText,
+  opensText,
 } from "./authorization-view";
 
 const period = (id: string, startDate: string, endDate: string | null, jobs: EmploymentRecord[] = []): AuthorizationPeriodWithJobs => ({
@@ -104,5 +106,19 @@ describe("buildTimeline", () => {
     const future = buildTimeline([period("f", "2027-03-01", "2028-02-29")], "2026-12-20")!;
     expect(future.tracks[0]!.segments.map((s) => s.kind)).toEqual(["not_started"]);
     expect(buildTimeline([], "2026-12-20")).toBeNull();
+  });
+});
+
+describe("daysLeftText and opensText (the mockup: today Dec 20, 2026)", () => {
+  it("count whole days, and say when a date has passed or is open", () => {
+    expect(daysLeftText("2027-01-11", "2026-12-20")).toBe("22 days left");
+    expect(daysLeftText("2027-02-10", "2026-12-20")).toBe("52 days left");
+    expect(daysLeftText("2026-12-21", "2026-12-20")).toBe("1 day left");
+    expect(daysLeftText("2026-12-20", "2026-12-20")).toBe("today");
+    expect(daysLeftText("2026-12-19", "2026-12-20")).toBe("passed");
+    expect(opensText("2026-09-13", "2026-12-20")).toBe("already open");
+    expect(opensText("2026-12-20", "2026-12-20")).toBe("already open");
+    expect(opensText("2026-12-21", "2026-12-20")).toBe("opens tomorrow");
+    expect(opensText("2027-02-14", "2026-12-20")).toBe("opens in 56 days");
   });
 });

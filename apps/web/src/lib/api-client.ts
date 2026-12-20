@@ -30,7 +30,7 @@ export class ApiRequestError extends Error {
   }
 }
 
-type RequestOptions = { method?: "GET" | "POST" | "PATCH" | "DELETE"; body?: unknown };
+type RequestOptions = { method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; body?: unknown };
 
 export function createApiClient(deps: ApiClientDeps) {
   // If several requests get a 401 at the same moment, they share one refresh

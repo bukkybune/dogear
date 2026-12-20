@@ -1,0 +1,464 @@
+import { useId, useState, type ReactNode, type SubmitEvent } from "react";
+import {
+  AUTHORIZATION_DATE_MAX,
+  AUTHORIZATION_DATE_MIN,
+  createPeriodSchema,
+  notAppliedDates,
+  optFilingWindow,
+  setupSchema,
+  suggestedEndDate,
+  type AuthorizationSetup,
+  type AuthorizationSituation,
+  type CalendarDay,
+  type SetupInput,
+} from "@dogear/shared";
+import { Field, toFieldErrors } from "../../components/Field";
+import { ApiRequestError } from "../../lib/api";
+import { useCreatePeriod, useSaveSetup } from "../../lib/authorization";
+import { daysLeftText, formatLegalDay, opensText } from "../../lib/authorization-view";
+import { FormError } from "../FormError";
+
+// The first-visit setup (docs/mockups/Authorization · setup flow). Two steps:
+// where you are, then the dates that situation needs. Every step 2 has Back;
+// step 1 can be skipped. Nothing is counted until a real date is entered.
+
+type FieldErrors = Partial<Record<string, string>>;
+
+const OPTIONS: { value: AuthorizationSituation; label: string; comingSoon?: boolean }[] = [
+  { value: "student", label: "I'm still a student" },
+  { value: "graduated_not_applied", label: "I've graduated and haven't applied for OPT" },
+  { value: "applied_waiting", label: "I've applied and I'm waiting for my EAD" },
+  { value: "have_ead", label: "I have my EAD card" },
+  { value: "on_stem", label: "I'm on STEM OPT", comingSoon: true },
+  { value: "not_sure", label: "I'm not sure" },
+];
+
+export const STEP_TWO_LABEL: Record<AuthorizationSituation, string> = {
+  student: "Still a student",
+  graduated_not_applied: "Graduated, not applied yet",
+  applied_waiting: "Applied, waiting for my EAD",
+  have_ead: "I have my EAD card",
+  on_stem: "On STEM OPT",
+  not_sure: "Not sure",
+};
+
+export const WHY_TWO_DATES =
+  "Why two dates? Under the usual rule you can apply up to 60 days after your program end date. A 2026 rule would have cut your grace period to 30 days. A court reportedly cancelled it in November, and an appeal is possible. So aim for the safer date, and talk to your DSO now.";
+
+export const WAITING_TEXT =
+  "Counting starts on the start date on your EAD card. Add it when your card arrives. If you're not sure of a date, check your I-20, your USCIS approval notice, or ask your DSO. Dogear won't count anything until it has a real date.";
+
+// "When to apply for OPT (estimates)": card 2 of the mockup. The safer date is
+// the grace period under the reportedly vacated 2026 rule; it is never
+// called a filing deadline.
+export function ApplyWindowCard({ programEnd, today }: { programEnd: CalendarDay; today: CalendarDay }) {
+  const dates = notAppliedDates(programEnd)!;
+  const window = optFilingWindow(programEnd)!;
+  const rows = [
+    { label: "Safer date to aim for", sub: "Apply before this", date: dates.earlierDateToAimFor, status: daysLeftText(dates.earlierDateToAimFor, today) },
+    { label: "Usual last day to apply", sub: "60 days after program end", date: dates.laterDate, status: daysLeftText(dates.laterDate, today) },
+    { label: "Earliest you could apply", sub: "90 days before program end", date: window.opens, status: opensText(window.opens, today) },
+  ];
+  return (
+    <section className="setup-card" aria-labelledby="apply-window-title">
+      <h3 id="apply-window-title">
+        When to apply for OPT <span className="setup-card-note">(estimates)</span>
+      </h3>
+      <p className="auth-small">Counted from your program end date, {formatLegalDay(programEnd)}.</p>
+      <dl className="setup-rows">
+        {rows.map((row) => (
+          <div key={row.label}>
+            <dt>
+              <span>{row.label}</span>
+              <span className="auth-small">{row.sub}</span>
+            </dt>
+            <dd>
+              <strong>{formatLegalDay(row.date)}</strong>
+              <span className="auth-small">{row.status}</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+function Step({ label, title, children }: { label: string; title: string; children: ReactNode }) {
+  const titleId = useId();
+  return (
+    <section className="panel setup-step" aria-labelledby={titleId}>
+      <p className="auth-small setup-step-label">{label}</p>
+      <h2 id={titleId}>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Actions({ onBack, saving, saveLabel = "Save" }: { onBack: () => void; saving: boolean; saveLabel?: string }) {
+  return (
+    <div className="form-actions form-wide">
+      <button type="button" className="button-secondary" onClick={onBack}>
+        Back
+      </button>
+      <button type="submit" className="button-primary" disabled={saving}>
+        {saving ? "Saving…" : saveLabel}
+      </button>
+    </div>
+  );
+}
+
+// A date input with an "I don't know it yet" box under it.
+function UnknownableDate({
+  label,
+  help,
+  value,
+  unknown,
+  error,
+  onChange,
+  onUnknown,
+}: {
+  label: string;
+  help?: string;
+  value: string;
+  unknown: boolean;
+  error?: string;
+  onChange: (value: string) => void;
+  onUnknown: (unknown: boolean) => void;
+}) {
+  return (
+    <>
+      <Field label={label} help={help} error={error} wide>
+        <input
+          type="date"
+          min={AUTHORIZATION_DATE_MIN}
+          max={AUTHORIZATION_DATE_MAX}
+          disabled={unknown}
+          value={unknown ? "" : value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </Field>
+      <label className="form-wide auth-check">
+        <input type="checkbox" checked={unknown} onChange={(e) => onUnknown(e.target.checked)} />
+        I don't know it yet
+      </label>
+    </>
+  );
+}
+
+const I20_HELP = "Use the end date on your I-20. It can differ from your graduation ceremony.";
+
+export function SetupFlow({
+  initial,
+  today,
+  onDone,
+  onShowRules,
+}: {
+  initial: AuthorizationSetup | null;
+  today: CalendarDay;
+  onDone: () => void;
+  onShowRules: () => void;
+}) {
+  const [step, setStep] = useState<1 | 2>(1);
+  const [situation, setSituation] = useState<AuthorizationSituation | null>(initial?.situation ?? null);
+  const [programEnd, setProgramEnd] = useState(initial?.programEndDate ?? "");
+  const [programEndUnknown, setProgramEndUnknown] = useState(initial?.situation != null && initial.programEndDate === null);
+  const [requestedStart, setRequestedStart] = useState(initial?.requestedStartDate ?? "");
+  const [requestedStartUnknown, setRequestedStartUnknown] = useState(
+    initial?.situation === "applied_waiting" && initial.requestedStartDate === null,
+  );
+  const [eadStart, setEadStart] = useState("");
+  const [eadEnd, setEadEnd] = useState("");
+  const [eadEndSuggested, setEadEndSuggested] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const saveSetup = useSaveSetup();
+  const createPeriod = useCreatePeriod();
+  const saving = saveSetup.isPending || createPeriod.isPending;
+
+  function back() {
+    setFieldErrors({});
+    setFormError(null);
+    setStep(1);
+  }
+
+  function fail(error: unknown, fallback: string) {
+    if (error instanceof ApiRequestError && error.fields.length > 0) setFieldErrors(toFieldErrors(error.fields));
+    else setFormError(error instanceof Error ? error.message : fallback);
+  }
+
+  async function save(input: SetupInput) {
+    const check = setupSchema.safeParse(input);
+    if (!check.success) {
+      setFieldErrors(toFieldErrors(check.error.issues));
+      return;
+    }
+    try {
+      await saveSetup.mutateAsync(input);
+      onDone();
+    } catch (error) {
+      fail(error, "Could not save your answers.");
+    }
+  }
+
+  async function skip() {
+    setFormError(null);
+    try {
+      await saveSetup.mutateAsync({ skipped: true });
+      onDone();
+    } catch (error) {
+      fail(error, "Could not save that.");
+    }
+  }
+
+  // A date field that is not ticked "I don't know" must have a date.
+  const dateOrNull = (
+    value: string,
+    unknown: boolean,
+    field: string,
+    message = "Enter the date, or tick I don't know it yet.",
+  ): CalendarDay | null | false => {
+    if (unknown) return null;
+    if (!value) {
+      setFieldErrors((e) => ({ ...e, [field]: message }));
+      return false;
+    }
+    return value;
+  };
+
+  async function handleStepTwo(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFieldErrors({});
+    setFormError(null);
+    if (!situation) return;
+
+    if (situation === "student" || situation === "graduated_not_applied") {
+      const end = dateOrNull(programEnd, programEndUnknown, "programEndDate");
+      if (end === false) return;
+      await save({ situation, programEndDate: end });
+    } else if (situation === "applied_waiting") {
+      const end = dateOrNull(programEnd, false, "programEndDate", "Enter your program end date.");
+      const start = dateOrNull(requestedStart, requestedStartUnknown, "requestedStartDate");
+      if (end === false || start === false) return;
+      await save({ situation, programEndDate: end, requestedStartDate: start });
+    } else if (situation === "have_ead") {
+      // The card's dates become an OPT period (the period route checks
+      // overlaps); then the answer is saved.
+      const period = { type: "opt" as const, startDate: eadStart, endDate: eadEnd || null, note: null };
+      const check = createPeriodSchema.safeParse(period);
+      if (!check.success) {
+        setFieldErrors(toFieldErrors(check.error.issues));
+        return;
+      }
+      try {
+        await createPeriod.mutateAsync(period);
+      } catch (error) {
+        fail(error, "Could not add your OPT period.");
+        return;
+      }
+      await save({ situation: "have_ead" });
+    } else if (situation === "not_sure") {
+      await save({ situation: "not_sure" });
+    }
+  }
+
+  if (step === 1) {
+    return (
+      <Step label="Step 1 of 2" title="Where are you right now?">
+        <p className="auth-small setup-intro">Pick the closest one. You can skip this and add things yourself later.</p>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (situation && situation !== "on_stem") setStep(2);
+          }}
+        >
+          <fieldset className="setup-options">
+            <legend className="visually-hidden">Where are you right now?</legend>
+            {OPTIONS.map((option) => (
+              <label
+                key={option.value}
+                className={[
+                  "setup-option",
+                  situation === option.value ? "setup-option--on" : "",
+                  option.comingSoon ? "setup-option--disabled" : "",
+                ].join(" ")}
+              >
+                <input
+                  type="radio"
+                  name="situation"
+                  value={option.value}
+                  checked={situation === option.value}
+                  disabled={option.comingSoon}
+                  onChange={() => setSituation(option.value)}
+                />
+                <span>{option.label}</span>
+                {option.comingSoon && <span className="auth-tag auth-tag--neutral">Coming soon</span>}
+              </label>
+            ))}
+          </fieldset>
+          <FormError message={formError} />
+          <div className="form-actions">
+            <button type="button" className="button-secondary" onClick={skip} disabled={saving}>
+              Skip for now
+            </button>
+            <button type="submit" className="button-primary" disabled={!situation || situation === "on_stem"}>
+              Next
+            </button>
+          </div>
+        </form>
+      </Step>
+    );
+  }
+
+  const label = `Step 2 of 2 · ${STEP_TWO_LABEL[situation!]}`;
+  const errorBlock = (
+    <div className="form-wide">
+      <FormError message={formError} />
+    </div>
+  );
+
+  if (situation === "student" || situation === "graduated_not_applied") {
+    const showWindow = situation === "graduated_not_applied" && !programEndUnknown && /^\d{4}-\d{2}-\d{2}$/.test(programEnd);
+    return (
+      <Step label={label} title="Your program end date">
+        <form className="form-grid" onSubmit={handleStepTwo} noValidate>
+          <UnknownableDate
+            label="Program end date"
+            help={I20_HELP}
+            value={programEnd}
+            unknown={programEndUnknown}
+            error={fieldErrors.programEndDate}
+            onChange={setProgramEnd}
+            onUnknown={(unknown) => {
+              setProgramEndUnknown(unknown);
+              setFieldErrors(({ programEndDate: _resolved, ...rest }) => rest);
+            }}
+          />
+          {situation === "graduated_not_applied" && (
+            <div className="form-wide">
+              {showWindow ? (
+                <ApplyWindowCard programEnd={programEnd} today={today} />
+              ) : (
+                <p className="auth-small">Add your program end date to see when to apply.</p>
+              )}
+              <p className="auth-small setup-why">{WHY_TWO_DATES}</p>
+            </div>
+          )}
+          {errorBlock}
+          <Actions onBack={back} saving={saving} />
+        </form>
+      </Step>
+    );
+  }
+
+  if (situation === "applied_waiting") {
+    return (
+      <Step label={label} title="Your dates so far">
+        <form className="form-grid" onSubmit={handleStepTwo} noValidate>
+          <Field label="Program end date" error={fieldErrors.programEndDate} wide>
+            <input
+              type="date"
+              min={AUTHORIZATION_DATE_MIN}
+              max={AUTHORIZATION_DATE_MAX}
+              value={programEnd}
+              onChange={(e) => setProgramEnd(e.target.value)}
+            />
+          </Field>
+          <UnknownableDate
+            label="Start date you requested"
+            value={requestedStart}
+            unknown={requestedStartUnknown}
+            error={fieldErrors.requestedStartDate}
+            onChange={setRequestedStart}
+            onUnknown={(unknown) => {
+              setRequestedStartUnknown(unknown);
+              setFieldErrors(({ requestedStartDate: _resolved, ...rest }) => rest);
+            }}
+          />
+          <div className="form-wide">
+            <dl className="setup-card setup-rows">
+              <div>
+                <dt>Right now</dt>
+                <dd>
+                  <strong>Not started yet</strong>
+                </dd>
+              </div>
+            </dl>
+            <p className="auth-small setup-why">{WAITING_TEXT}</p>
+          </div>
+          {errorBlock}
+          <Actions onBack={back} saving={saving} />
+        </form>
+      </Step>
+    );
+  }
+
+  if (situation === "have_ead") {
+    return (
+      <Step label={label} title="Dates on your card">
+        <form className="form-grid" onSubmit={handleStepTwo} noValidate>
+          <Field label="Start date" error={fieldErrors.startDate}>
+            <input
+              type="date"
+              required
+              min={AUTHORIZATION_DATE_MIN}
+              max={AUTHORIZATION_DATE_MAX}
+              value={eadStart}
+              onChange={(e) => {
+                setEadStart(e.target.value);
+                // Same suggestion as the period form; a typed end date stays.
+                if (eadEnd === "" || eadEndSuggested) {
+                  const suggestion = suggestedEndDate("opt", e.target.value);
+                  setEadEnd(suggestion ?? "");
+                  setEadEndSuggested(suggestion !== null);
+                }
+              }}
+            />
+          </Field>
+          <Field
+            label="End date"
+            help={eadEndSuggested && eadEnd ? "Check your EAD card. It can be shorter." : undefined}
+            error={fieldErrors.endDate}
+          >
+            <input
+              type="date"
+              min={eadStart || AUTHORIZATION_DATE_MIN}
+              max={AUTHORIZATION_DATE_MAX}
+              value={eadEnd}
+              onChange={(e) => {
+                setEadEnd(e.target.value);
+                setEadEndSuggested(false);
+              }}
+            />
+          </Field>
+          <p className="form-wide auth-small">
+            Copy both dates from your card. Counting starts on the start date, and weekends count.
+          </p>
+          <p className="form-wide setup-note">
+            This adds your OPT period. Dogear shows days without a job as an estimate. Confirm with your DSO.
+          </p>
+          {errorBlock}
+          <Actions onBack={back} saving={saving} saveLabel="Save and see my timeline" />
+        </form>
+      </Step>
+    );
+  }
+
+  // Not sure: no dates.
+  return (
+    <Step label={label} title="That's fine">
+      <form className="form-grid" onSubmit={handleStepTwo} noValidate>
+        <p className="form-wide">
+          Your school's international office (your DSO) can tell you where you stand and which dates apply to you. Dogear
+          won't count anything until it has a real date.
+        </p>
+        <p className="form-wide">
+          <button type="button" className="link-button" onClick={onShowRules}>
+            See what counts toward unemployment days, with links to official sources
+          </button>
+        </p>
+        {errorBlock}
+        <Actions onBack={back} saving={saving} />
+      </form>
+    </Step>
+  );
+}
