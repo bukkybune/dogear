@@ -1,0 +1,360 @@
+// Work authorization periods and jobs. Immigration data: every read and write
+// is filtered by the caller's user id (jobs through their period, in the same
+// statement), and nothing here is ever logged.
+import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
+import type { z } from "zod";
+import {
+  MAX_JOBS_PER_PERIOD,
+  MAX_PERIODS_PER_USER,
+  NON_OVERLAPPING_TYPES,
+  rangesOverlap,
+  type AuthorizationResponse,
+  type AuthorizationType,
+  type CalendarDay,
+  type createJobSchema,
+  type createPeriodSchema,
+  type updateJobSchema,
+  type updatePeriodSchema,
+} from "@dogear/shared";
+import type { Db } from "../db/client";
+import { authorizationPeriods, employmentRecords, profiles } from "../db/schema";
+import { ApiError, notFound } from "../errors";
+
+type CreatePeriod = z.output<typeof createPeriodSchema>;
+type UpdatePeriod = z.output<typeof updatePeriodSchema>;
+type CreateJob = z.output<typeof createJobSchema>;
+type UpdateJob = z.output<typeof updateJobSchema>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+const periodColumns = {
+  id: authorizationPeriods.id,
+  type: authorizationPeriods.type,
+  startDate: authorizationPeriods.startDate,
+  endDate: authorizationPeriods.endDate,
+  note: authorizationPeriods.note,
+  createdAt: authorizationPeriods.createdAt,
+  updatedAt: authorizationPeriods.updatedAt,
+};
+
+const jobColumns = {
+  id: employmentRecords.id,
+  employer: employmentRecords.employer,
+  jobTitle: employmentRecords.jobTitle,
+  startDate: employmentRecords.startDate,
+  endDate: employmentRecords.endDate,
+  hoursPerWeek: employmentRecords.hoursPerWeek,
+  paid: employmentRecords.paid,
+  relatedToField: employmentRecords.relatedToField,
+  createdAt: employmentRecords.createdAt,
+  updatedAt: employmentRecords.updatedAt,
+};
+
+const notFoundPeriod = () => notFound("Period not found.");
+const notFoundJob = () => notFound("Job not found.");
+
+const endBeforeStart = () =>
+  new ApiError(400, "invalid_input", "Some fields are missing or invalid.", [
+    { path: "endDate", message: "The end date cannot be before the start date." },
+  ]);
+
+// --- Reading ----------------------------------------------------------------
+
+export async function getAuthorization(db: Db, userId: string): Promise<AuthorizationResponse> {
+  const [profile] = await db
+    .select({ enabled: profiles.authorizationEnabled })
+    .from(profiles)
+    .where(eq(profiles.id, userId));
+
+  const periods = await db
+    .select(periodColumns)
+    .from(authorizationPeriods)
+    .where(eq(authorizationPeriods.userId, userId))
+    .orderBy(asc(authorizationPeriods.startDate), asc(authorizationPeriods.createdAt));
+
+  const ids = periods.map((p) => p.id);
+  // Filtered by the same user through the join, not only by the ids above.
+  const jobs = ids.length
+    ? await db
+        .select({ ...jobColumns, periodId: employmentRecords.authorizationPeriodId })
+        .from(employmentRecords)
+        .innerJoin(authorizationPeriods, eq(authorizationPeriods.id, employmentRecords.authorizationPeriodId))
+        .where(and(inArray(employmentRecords.authorizationPeriodId, ids), eq(authorizationPeriods.userId, userId)))
+        .orderBy(asc(employmentRecords.startDate), asc(employmentRecords.createdAt))
+    : [];
+
+  return {
+    enabled: profile?.enabled ?? true,
+    periods: periods.map((period) => ({
+      ...period,
+      createdAt: period.createdAt.toISOString(),
+      updatedAt: period.updatedAt.toISOString(),
+      jobs: jobs
+        .filter((job) => job.periodId === period.id)
+        .map(({ periodId: _periodId, ...job }) => ({
+          ...job,
+          createdAt: job.createdAt.toISOString(),
+          updatedAt: job.updatedAt.toISOString(),
+        })),
+    })),
+  };
+}
+
+// --- Periods ----------------------------------------------------------------
+
+// Every period write takes this lock first. Two requests from the same user
+// then run one after the other, so neither the cap count nor the overlap
+// check can be raced (two overlapping OPT periods created at once).
+async function lockProfile(tx: Tx, userId: string) {
+  const [row] = await tx.select({ id: profiles.id }).from(profiles).where(eq(profiles.id, userId)).for("update");
+  // The auth hook creates the profile first, so this is only a safety net.
+  if (!row) throw notFoundPeriod();
+}
+
+const TYPE_LABELS: Record<AuthorizationType, string> = {
+  opt: "OPT",
+  stem_opt: "STEM OPT",
+  cpt: "CPT",
+  other: "Other",
+};
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const formatDay = (day: CalendarDay) => {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  return `${MONTHS[m - 1]} ${d}, ${y}`;
+};
+
+// OPT and STEM OPT periods may not overlap each other: the STEM carry-over
+// pairs a STEM period with the OPT right before it, which needs them in
+// order. CPT and Other may overlap anything. An open end runs forever.
+async function assertNoOverlap(
+  tx: Tx,
+  userId: string,
+  candidate: { type: AuthorizationType; startDate: CalendarDay; endDate: CalendarDay | null },
+  excludeId?: string,
+) {
+  const guarded = NON_OVERLAPPING_TYPES as readonly AuthorizationType[];
+  if (!guarded.includes(candidate.type)) return;
+
+  const others = await tx
+    .select({ type: authorizationPeriods.type, startDate: authorizationPeriods.startDate, endDate: authorizationPeriods.endDate })
+    .from(authorizationPeriods)
+    .where(
+      and(
+        eq(authorizationPeriods.userId, userId),
+        inArray(authorizationPeriods.type, [...NON_OVERLAPPING_TYPES]),
+        ...(excludeId ? [ne(authorizationPeriods.id, excludeId)] : []),
+      ),
+    );
+
+  const self = { start: candidate.startDate, end: candidate.endDate };
+  const clash = others.find((o) => rangesOverlap(self, { start: o.startDate, end: o.endDate }));
+  if (!clash) return;
+
+  const dates = clash.endDate
+    ? `${formatDay(clash.startDate)} to ${formatDay(clash.endDate)}`
+    : `from ${formatDay(clash.startDate)}, no end date`;
+  const hint =
+    clash.endDate === null
+      ? " Set that period's end date first."
+      : candidate.endDate === null
+        ? " Set an end date on this one."
+        : "";
+  throw new ApiError(
+    409,
+    "period_overlap",
+    `These dates overlap your ${TYPE_LABELS[clash.type]} period (${dates}). OPT and STEM OPT periods cannot overlap.${hint}`,
+  );
+}
+
+const toPeriod = (row: typeof authorizationPeriods.$inferSelect) => ({
+  id: row.id,
+  type: row.type,
+  startDate: row.startDate,
+  endDate: row.endDate,
+  note: row.note,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+export async function createPeriod(db: Db, userId: string, input: CreatePeriod) {
+  return db.transaction(async (tx) => {
+    await lockProfile(tx, userId);
+
+    const [existing] = await tx
+      .select({ n: count() })
+      .from(authorizationPeriods)
+      .where(eq(authorizationPeriods.userId, userId));
+    if ((existing?.n ?? 0) >= MAX_PERIODS_PER_USER) {
+      throw new ApiError(409, "too_many_periods", `You can have at most ${MAX_PERIODS_PER_USER} periods.`);
+    }
+
+    const endDate = input.endDate ?? null;
+    await assertNoOverlap(tx, userId, { type: input.type, startDate: input.startDate, endDate });
+
+    const [row] = await tx
+      .insert(authorizationPeriods)
+      .values({ userId, type: input.type, startDate: input.startDate, endDate, note: input.note ?? null })
+      .returning();
+    if (!row) throw new Error("Insert returned no row");
+    return { ...toPeriod(row), jobs: [] };
+  });
+}
+
+export async function updatePeriod(db: Db, userId: string, periodId: string, input: UpdatePeriod) {
+  return db.transaction(async (tx) => {
+    await lockProfile(tx, userId);
+
+    const [current] = await tx
+      .select()
+      .from(authorizationPeriods)
+      .where(and(eq(authorizationPeriods.id, periodId), eq(authorizationPeriods.userId, userId)));
+    if (!current) throw notFoundPeriod();
+
+    // Check the period as it would be after this change.
+    const next = {
+      type: input.type ?? current.type,
+      startDate: input.startDate ?? current.startDate,
+      endDate: input.endDate === undefined ? current.endDate : input.endDate,
+    };
+    if (next.endDate !== null && next.endDate < next.startDate) throw endBeforeStart();
+
+    // The rules for a period's jobs depend on its type, so the type is fixed
+    // once it has jobs.
+    if (next.type !== current.type) {
+      const [jobs] = await tx
+        .select({ n: count() })
+        .from(employmentRecords)
+        .where(eq(employmentRecords.authorizationPeriodId, periodId));
+      if ((jobs?.n ?? 0) > 0) {
+        throw new ApiError(400, "invalid_input", "Some fields are missing or invalid.", [
+          { path: "type", message: "The type cannot change while the period has jobs. Remove its jobs first." },
+        ]);
+      }
+    }
+
+    await assertNoOverlap(tx, userId, next, periodId);
+
+    const [row] = await tx
+      .update(authorizationPeriods)
+      .set({
+        ...(input.type !== undefined && { type: input.type }),
+        ...(input.startDate !== undefined && { startDate: input.startDate }),
+        ...(input.endDate !== undefined && { endDate: input.endDate }),
+        ...(input.note !== undefined && { note: input.note }),
+      })
+      .where(and(eq(authorizationPeriods.id, periodId), eq(authorizationPeriods.userId, userId)))
+      .returning();
+    if (!row) throw notFoundPeriod();
+    return toPeriod(row);
+  });
+}
+
+export async function deletePeriod(db: Db, userId: string, periodId: string) {
+  const deleted = await db
+    .delete(authorizationPeriods)
+    .where(and(eq(authorizationPeriods.id, periodId), eq(authorizationPeriods.userId, userId)))
+    .returning({ id: authorizationPeriods.id });
+  if (deleted.length === 0) throw notFoundPeriod();
+}
+
+// "Delete all work authorization data": every period, and every job by
+// cascade. Returns nothing; deleting nothing is fine.
+export async function deleteAllAuthorization(db: Db, userId: string) {
+  await db.delete(authorizationPeriods).where(eq(authorizationPeriods.userId, userId));
+}
+
+// --- Jobs -------------------------------------------------------------------
+
+const toJob = (row: typeof employmentRecords.$inferSelect) => ({
+  id: row.id,
+  employer: row.employer,
+  jobTitle: row.jobTitle,
+  startDate: row.startDate,
+  endDate: row.endDate,
+  hoursPerWeek: row.hoursPerWeek,
+  paid: row.paid,
+  relatedToField: row.relatedToField,
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+export async function createJob(db: Db, userId: string, periodId: string, input: CreateJob) {
+  return db.transaction(async (tx) => {
+    // Lock the caller's period: proves ownership, and makes concurrent adds
+    // wait, so the count below cannot be raced past the cap.
+    const [period] = await tx
+      .select({ id: authorizationPeriods.id })
+      .from(authorizationPeriods)
+      .where(and(eq(authorizationPeriods.id, periodId), eq(authorizationPeriods.userId, userId)))
+      .for("update");
+    if (!period) throw notFoundPeriod();
+
+    const [existing] = await tx
+      .select({ n: count() })
+      .from(employmentRecords)
+      .where(eq(employmentRecords.authorizationPeriodId, periodId));
+    if ((existing?.n ?? 0) >= MAX_JOBS_PER_PERIOD) {
+      throw new ApiError(409, "too_many_jobs", `A period can have at most ${MAX_JOBS_PER_PERIOD} jobs.`);
+    }
+
+    const [row] = await tx
+      .insert(employmentRecords)
+      .values({
+        authorizationPeriodId: periodId,
+        employer: input.employer,
+        jobTitle: input.jobTitle ?? null,
+        startDate: input.startDate,
+        endDate: input.endDate ?? null,
+        hoursPerWeek: input.hoursPerWeek,
+        paid: input.paid,
+        relatedToField: input.relatedToField,
+      })
+      .returning();
+    if (!row) throw new Error("Insert returned no row");
+    return toJob(row);
+  });
+}
+
+// Matches only when the job belongs to this period AND the period belongs to
+// this user, in the same statement as the read or write.
+const ownedJob = (userId: string, periodId: string, jobId: string) =>
+  and(
+    eq(employmentRecords.id, jobId),
+    eq(employmentRecords.authorizationPeriodId, periodId),
+    sql`exists (select 1 from ${authorizationPeriods} where ${authorizationPeriods.id} = ${periodId} and ${authorizationPeriods.userId} = ${userId})`,
+  );
+
+export async function updateJob(db: Db, userId: string, periodId: string, jobId: string, input: UpdateJob) {
+  return db.transaction(async (tx) => {
+    const [current] = await tx.select().from(employmentRecords).where(ownedJob(userId, periodId, jobId)).for("update");
+    if (!current) throw notFoundJob();
+
+    const startDate = input.startDate ?? current.startDate;
+    const endDate = input.endDate === undefined ? current.endDate : input.endDate;
+    if (endDate !== null && endDate < startDate) throw endBeforeStart();
+
+    const [row] = await tx
+      .update(employmentRecords)
+      .set({
+        ...(input.employer !== undefined && { employer: input.employer }),
+        ...(input.jobTitle !== undefined && { jobTitle: input.jobTitle }),
+        ...(input.startDate !== undefined && { startDate: input.startDate }),
+        ...(input.endDate !== undefined && { endDate: input.endDate }),
+        ...(input.hoursPerWeek !== undefined && { hoursPerWeek: input.hoursPerWeek }),
+        ...(input.paid !== undefined && { paid: input.paid }),
+        ...(input.relatedToField !== undefined && { relatedToField: input.relatedToField }),
+      })
+      .where(ownedJob(userId, periodId, jobId))
+      .returning();
+    if (!row) throw notFoundJob();
+    return toJob(row);
+  });
+}
+
+export async function deleteJob(db: Db, userId: string, periodId: string, jobId: string) {
+  const deleted = await db
+    .delete(employmentRecords)
+    .where(ownedJob(userId, periodId, jobId))
+    .returning({ id: employmentRecords.id });
+  if (deleted.length === 0) throw notFoundJob();
+}

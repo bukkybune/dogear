@@ -1,22 +1,35 @@
 import type { FastifyInstance } from "fastify";
 import { eq } from "drizzle-orm";
+import { updateMeSchema } from "@dogear/shared";
 import { db } from "../db/client";
 import { profiles } from "../db/schema";
+import { parseInput } from "../errors";
+
+const profileColumns = {
+  name: profiles.name,
+  targetRoles: profiles.targetRoles,
+  authorizationEnabled: profiles.authorizationEnabled,
+  createdAt: profiles.createdAt,
+};
 
 export async function meRoutes(app: FastifyInstance) {
   // Who am I? The id and email come from the verified token; the profile row
   // was created by `authenticate` if this was the first request.
   app.get("/me", async (request) => {
-    const [profile] = await db
-      .select({
-        name: profiles.name,
-        targetRoles: profiles.targetRoles,
-        authorizationEnabled: profiles.authorizationEnabled,
-        createdAt: profiles.createdAt,
-      })
-      .from(profiles)
-      .where(eq(profiles.id, request.user.id));
+    const [profile] = await db.select(profileColumns).from(profiles).where(eq(profiles.id, request.user.id));
+    return { id: request.user.id, email: request.user.email ?? null, profile: profile ?? null };
+  });
 
+  // Profile settings. Only the Authorization module toggle for now ("This
+  // does not apply to me", its Undo, and "Show it again"). Hiding the module
+  // never deletes its data.
+  app.patch("/me", async (request) => {
+    const input = parseInput(updateMeSchema, request.body);
+    const [profile] = await db
+      .update(profiles)
+      .set({ authorizationEnabled: input.authorizationEnabled })
+      .where(eq(profiles.id, request.user.id))
+      .returning(profileColumns);
     return { id: request.user.id, email: request.user.email ?? null, profile: profile ?? null };
   });
 }

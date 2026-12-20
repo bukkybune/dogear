@@ -24,6 +24,18 @@ export class ApiError extends Error {
 // learn which ids are real.
 export const notFound = (message = "Not found.") => new ApiError(404, "not_found", message);
 
+// Route params (ids). A malformed id can never match a row: the same 404 as
+// an unknown or foreign id, so nobody can tell them apart.
+export function parseParams<T>(
+  schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false } },
+  params: unknown,
+  what: string,
+): T {
+  const result = schema.safeParse(params);
+  if (!result.success) throw notFound(`${what} not found.`);
+  return result.data;
+}
+
 // Validate untrusted input (body, query, params) with a schema from
 // packages/shared. Returns typed data or throws a 400 listing each bad field.
 export function parseInput<S extends z.ZodType>(schema: S, data: unknown): z.output<S> {

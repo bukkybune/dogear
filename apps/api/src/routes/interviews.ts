@@ -6,15 +6,8 @@ import {
   updateInterviewSchema,
 } from "@dogear/shared";
 import { db } from "../db/client";
-import { notFound, parseInput } from "../errors";
+import { parseInput, parseParams } from "../errors";
 import { createInterview, deleteInterview, updateInterview } from "../services/interviews";
-
-// A malformed id can never match a row: 404, like an unknown or foreign id.
-function parseParams<T>(schema: { safeParse: (v: unknown) => { success: true; data: T } | { success: false } }, params: unknown, what: string): T {
-  const result = schema.safeParse(params);
-  if (!result.success) throw notFound(`${what} not found.`);
-  return result.data;
-}
 
 // Registered inside the protected plugin, so request.user is always set.
 export async function interviewRoutes(app: FastifyInstance) {

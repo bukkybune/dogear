@@ -35,6 +35,9 @@ Every error has one shape:
 | 409 | `already_in_status` | Status change to the current status with neither a note nor a close reason. A safety net: the web app never sends this |
 | 409 | `last_event` | Deleting the only timeline entry of an application |
 | 409 | `too_many_interviews` | Adding a 51st interview to an application |
+| 409 | `period_overlap` | An OPT or STEM OPT period (created or edited) would share a day with another OPT or STEM OPT period |
+| 409 | `too_many_periods` | Adding a 21st authorization period |
+| 409 | `too_many_jobs` | Adding a 51st job to a period |
 | 500 | `internal` | Server bug. Details are logged, never returned |
 
 ## Routes
@@ -44,6 +47,9 @@ Public. `200 { "status": "ok" }`.
 
 ### `GET /me`
 `200 { id, email, profile: { name, targetRoles, authorizationEnabled, createdAt } }`. `id` and `email` come from the token.
+
+### `PATCH /me`
+`{ authorizationEnabled: boolean }`, required, and the only allowed key for now (strict body). Hides or shows the Authorization module ("This does not apply to me", its Undo, "Show it again"). Hiding never deletes authorization data. `200` with the same shape as `GET /me`.
 
 ### `POST /applications`
 Create an application and its first status event in one transaction.
@@ -129,6 +135,54 @@ Same fields, all optional. A missing key leaves the field unchanged; `null` clea
 #### `DELETE /applications/:id/interviews/:interviewId`
 `204` with no body; `404` the second time.
 
+### Work authorization
+Immigration data. Owner-only: every route filters by the caller (jobs through their period, in the same statement), anything else is the same `404`, and nothing from these routes is logged beyond method, path and status. Limits (90, 150, the 20-hour rule) are not stored or accepted: they live in `packages/shared` `authorization/rules.ts`. Unemployment days are never returned: the client derives them for its own "today".
+
+Dates are calendar days (`YYYY-MM-DD`), real dates between `2000-01-01` and `2100-12-31`; an end date (when set) is on or after the start. On a PATCH that sends only one date, the merged values are checked (`400` on `endDate`).
+
+**OPT and STEM OPT periods may not overlap each other** (`409 period_overlap`), on create and on every edit (dates, clearing the end date, or changing the type). An open end date runs forever, so it overlaps every later OPT or STEM OPT period; the message says which period clashes and, for an open end, which end date to set. A rejected edit changes nothing. CPT and Other periods may overlap anything. Period writes lock the user's profile row, so two overlapping periods sent at once cannot both be saved.
+
+#### `GET /authorization`
+`200 { enabled, periods: AuthorizationPeriodWithJobs[] }`: periods by `startDate`, each with `jobs` by `startDate`. `enabled` is `profiles.authorization_enabled`.
+
+#### `POST /authorization/periods`
+| Field | Rule |
+|---|---|
+| `type` | required; `opt`, `stem_opt`, `cpt`, `other` |
+| `startDate` | required |
+| `endDate` | optional or null (not known yet) |
+| `note` | optional or null; up to 2000 characters; blank counts as none |
+
+`201` with the period and `jobs: []`. `409 too_many_periods` past 20 per user, `409 period_overlap`.
+
+#### `PATCH /authorization/periods/:id`
+Same fields, all optional; `null` clears `endDate` and `note`. `type` can change only while the period has no jobs (`400` on `type`). An empty body is `400`. `200` with the period (without jobs).
+
+#### `DELETE /authorization/periods/:id`
+`204`; its jobs go too (`ON DELETE CASCADE`). `404` the second time.
+
+#### `DELETE /authorization`
+Deletes all of the caller's periods and jobs. `204`, also when there was nothing. Does not change `authorizationEnabled`.
+
+#### `POST /authorization/periods/:id/jobs`
+| Field | Rule |
+|---|---|
+| `employer` | required, trimmed, 1–200 characters |
+| `jobTitle` | optional or null; up to 200; blank counts as none |
+| `startDate` | required |
+| `endDate` | optional or null ("I still work here") |
+| `hoursPerWeek` | required; integer 1–168 |
+| `paid` | required boolean (no pay amount is stored) |
+| `relatedToField` | required boolean |
+
+A job may be dated partly or fully outside its period (the counter clips it). `201` with the job. `409 too_many_jobs` past 50 per period (counted with the period row locked).
+
+#### `PATCH /authorization/periods/:id/jobs/:jobId`
+Same fields, optional; `null` clears `jobTitle` and `endDate`. Empty body `400`. `200` with the job.
+
+#### `DELETE /authorization/periods/:id/jobs/:jobId`
+`204`; `404` the second time.
+
 ## Types
 ```ts
 Application = { id, company, roleTitle, jobUrl, source, currentStatus, closedReason,
@@ -137,6 +191,9 @@ ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduled
 ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
 Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, createdAt, updatedAt }
+AuthorizationPeriod = { id, type, startDate, endDate, note, createdAt, updatedAt }   // no userId, no limit
+AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: EmploymentRecord[] }
+EmploymentRecord = { id, employer, jobTitle, startDate, endDate, hoursPerWeek, paid, relatedToField, createdAt, updatedAt }
 ```
 
 Clients show `linkOrLocation` as a link only when `new URL()` parses it with an `http:` or `https:` protocol (with `rel="noopener noreferrer"`); otherwise as plain text.
