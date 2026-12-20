@@ -150,6 +150,22 @@ describe("employment_records constraints", () => {
   });
 });
 
+describe("authorization_setup constraints", () => {
+  it("is either answered or skipped, one row per user, and only for a real profile", async () => {
+    await rolledBack(async (tx) => {
+      const insert = (values: Record<string, unknown>) => (sp: TransactionSql) =>
+        sp`insert into authorization_setup ${sp({ user_id: userA, ...values })}`;
+      expect(await attempt(tx, insert({}))).toBe("23514 authorization_setup_answered_or_skipped");
+      expect(await attempt(tx, insert({ situation: "graduated_not_applied", program_end_date: "2026-12-18" }))).toBe("ok");
+      expect(await attempt(tx, insert({ situation: "not_sure" }))).toBe("23505 authorization_setup_pkey");
+      expect(await attempt(tx, insert({ situation: "h1b" }))).toBe("22P02");
+      expect(
+        await attempt(tx, (sp) => sp`insert into authorization_setup ${sp({ user_id: crypto.randomUUID(), situation: "not_sure" })}`),
+      ).toBe("23503 authorization_setup_user_id_profiles_id_fk");
+    });
+  });
+});
+
 describe("rolled back for real", () => {
   it("left no authorization rows for test user 2 behind", async () => {
     const rows = await sql<{ count: number }[]>`select count(*)::int as count from authorization_periods where user_id = ${userA}`;

@@ -143,7 +143,19 @@ Dates are calendar days (`YYYY-MM-DD`), real dates between `2000-01-01` and `210
 **OPT and STEM OPT periods may not overlap each other** (`409 period_overlap`), on create and on every edit (dates, clearing the end date, or changing the type). An open end date runs forever, so it overlaps every later OPT or STEM OPT period; the message says which period clashes and, for an open end, which end date to set. A rejected edit changes nothing. CPT and Other periods may overlap anything. Period writes lock the user's profile row, so two overlapping periods sent at once cannot both be saved.
 
 #### `GET /authorization`
-`200 { enabled, periods: AuthorizationPeriodWithJobs[] }`: periods by `startDate`, each with `jobs` by `startDate`. `enabled` is `profiles.authorization_enabled`.
+`200 { enabled, setup, periods: AuthorizationPeriodWithJobs[] }`: periods by `startDate`, each with `jobs` by `startDate`. `enabled` is `profiles.authorization_enabled`. `setup` is the first-visit answers (`AuthorizationSetup`) or `null` until they are answered or skipped.
+
+#### `PUT /authorization/setup`
+Saves the first-visit setup answers, one row per user, chosen by the token (there is no id in the URL). Strict body, one of:
+
+| Body | Notes |
+|---|---|
+| `{ skipped: true }` | Clears any answers and records the skip |
+| `{ situation: "student" \| "graduated_not_applied", programEndDate }` | `programEndDate` is a date or `null` ("I don't know it yet"); it must be sent |
+| `{ situation: "applied_waiting", programEndDate, requestedStartDate }` | Each a date or `null` |
+| `{ situation: "have_ead" \| "on_stem" \| "not_sure" }` | No dates (EAD dates go in an OPT period) |
+
+Every column is written each time, so switching situation clears the dates the new one does not use, and answering clears a skip. `200` with the `AuthorizationSetup`. Dates follow the same range rules as periods. The derived dates (filing window, the earlier date to aim for, the later date) are computed on the client with `packages/shared` and never stored.
 
 #### `POST /authorization/periods`
 | Field | Rule |
@@ -162,7 +174,7 @@ Same fields, all optional; `null` clears `endDate` and `note`. `type` can change
 `204`; its jobs go too (`ON DELETE CASCADE`). `404` the second time.
 
 #### `DELETE /authorization`
-Deletes all of the caller's periods and jobs. `204`, also when there was nothing. Does not change `authorizationEnabled`.
+Deletes all of the caller's periods, jobs and setup answers, in one transaction. `204`, also when there was nothing. Does not change `authorizationEnabled`.
 
 #### `POST /authorization/periods/:id/jobs`
 | Field | Rule |
@@ -194,6 +206,7 @@ Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, cre
 AuthorizationPeriod = { id, type, startDate, endDate, note, createdAt, updatedAt }   // no userId, no limit
 AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: EmploymentRecord[] }
 EmploymentRecord = { id, employer, jobTitle, startDate, endDate, hoursPerWeek, paid, relatedToField, createdAt, updatedAt }
+AuthorizationSetup = { situation, programEndDate, requestedStartDate, skippedAt, updatedAt }   // situation null when skipped
 ```
 
 Clients show `linkOrLocation` as a link only when `new URL()` parses it with an `http:` or `https:` protocol (with `rel="noopener noreferrer"`); otherwise as plain text.

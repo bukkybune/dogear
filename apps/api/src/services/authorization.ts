@@ -9,6 +9,8 @@ import {
   NON_OVERLAPPING_TYPES,
   rangesOverlap,
   type AuthorizationResponse,
+  type AuthorizationSetup,
+  type setupSchema,
   type AuthorizationType,
   type CalendarDay,
   type createJobSchema,
@@ -17,13 +19,14 @@ import {
   type updatePeriodSchema,
 } from "@dogear/shared";
 import type { Db } from "../db/client";
-import { authorizationPeriods, employmentRecords, profiles } from "../db/schema";
+import { authorizationPeriods, authorizationSetup, employmentRecords, profiles } from "../db/schema";
 import { ApiError, notFound } from "../errors";
 
 type CreatePeriod = z.output<typeof createPeriodSchema>;
 type UpdatePeriod = z.output<typeof updatePeriodSchema>;
 type CreateJob = z.output<typeof createJobSchema>;
 type UpdateJob = z.output<typeof updateJobSchema>;
+type SetupInput = z.output<typeof setupSchema>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 const periodColumns = {
@@ -84,6 +87,7 @@ export async function getAuthorization(db: Db, userId: string): Promise<Authoriz
 
   return {
     enabled: profile?.enabled ?? true,
+    setup: await getSetup(db, userId),
     periods: periods.map((period) => ({
       ...period,
       createdAt: period.createdAt.toISOString(),
@@ -262,7 +266,48 @@ export async function deletePeriod(db: Db, userId: string, periodId: string) {
 // "Delete all work authorization data": every period, and every job by
 // cascade. Returns nothing; deleting nothing is fine.
 export async function deleteAllAuthorization(db: Db, userId: string) {
-  await db.delete(authorizationPeriods).where(eq(authorizationPeriods.userId, userId));
+  // Periods (and their jobs) and the setup answers go together, or not at all.
+  await db.transaction(async (tx) => {
+    await tx.delete(authorizationPeriods).where(eq(authorizationPeriods.userId, userId));
+    await tx.delete(authorizationSetup).where(eq(authorizationSetup.userId, userId));
+  });
+}
+
+// --- First-visit setup ------------------------------------------------------
+
+const toSetup = (row: typeof authorizationSetup.$inferSelect): AuthorizationSetup => ({
+  situation: row.situation,
+  programEndDate: row.programEndDate,
+  requestedStartDate: row.requestedStartDate,
+  skippedAt: row.skippedAt?.toISOString() ?? null,
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+export async function getSetup(db: Db, userId: string): Promise<AuthorizationSetup | null> {
+  const [row] = await db.select().from(authorizationSetup).where(eq(authorizationSetup.userId, userId));
+  return row ? toSetup(row) : null;
+}
+
+// Save the answers (or a skip) in one upsert, keyed by the caller's id.
+// Every column is written each time, so switching situation clears the
+// dates the new situation does not use, and answering clears a skip.
+export async function saveSetup(db: Db, userId: string, input: SetupInput): Promise<AuthorizationSetup> {
+  const values =
+    "skipped" in input
+      ? { situation: null, programEndDate: null, requestedStartDate: null, skippedAt: sql`now()` }
+      : {
+          situation: input.situation,
+          programEndDate: "programEndDate" in input ? input.programEndDate : null,
+          requestedStartDate: "requestedStartDate" in input ? input.requestedStartDate : null,
+          skippedAt: null,
+        };
+  const [row] = await db
+    .insert(authorizationSetup)
+    .values({ userId, ...values })
+    .onConflictDoUpdate({ target: authorizationSetup.userId, set: { ...values, updatedAt: sql`now()` } })
+    .returning();
+  if (!row) throw new Error("Upsert returned no row");
+  return toSetup(row);
 }
 
 // --- Jobs -------------------------------------------------------------------

@@ -4,6 +4,7 @@ import {
   createPeriodSchema,
   jobParamsSchema,
   periodParamsSchema,
+  setupSchema,
   updateJobSchema,
   updatePeriodSchema,
 } from "@dogear/shared";
@@ -16,6 +17,7 @@ import {
   deleteJob,
   deletePeriod,
   getAuthorization,
+  saveSetup,
   updateJob,
   updatePeriod,
 } from "../services/authorization";
@@ -28,6 +30,13 @@ export async function authorizationRoutes(app: FastifyInstance) {
   app.delete("/authorization", async (request, reply) => {
     await deleteAllAuthorization(db, request.user.id);
     return reply.status(204).send();
+  });
+
+  // The first-visit setup answers (or a skip). Keyed by the caller's id
+  // only: there is no id in the URL to point at anyone else's row.
+  app.put("/authorization/setup", async (request) => {
+    const input = parseInput(setupSchema, request.body);
+    return saveSetup(db, request.user.id, input);
   });
 
   app.post("/authorization/periods", async (request, reply) => {

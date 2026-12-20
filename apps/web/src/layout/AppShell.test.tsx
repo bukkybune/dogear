@@ -32,7 +32,7 @@ beforeEach(() => {
       profile: { name: null, targetRoles: [], authorizationEnabled: enabled, createdAt: "2026-12-01T00:00:00.000Z" },
     }),
   );
-  mocked.getAuthorization.mockImplementation(async (): Promise<AuthorizationResponse> => ({ enabled, periods: [] }));
+  mocked.getAuthorization.mockImplementation(async (): Promise<AuthorizationResponse> => ({ enabled, setup: null, periods: [] }));
   mocked.updateMe.mockImplementation(async ({ authorizationEnabled }: { authorizationEnabled: boolean }) => {
     enabled = authorizationEnabled;
     return {};

@@ -16,6 +16,7 @@ import { authUsers } from "drizzle-orm/supabase";
 import {
   APPLICATION_SOURCES,
   APPLICATION_STATUSES,
+  AUTHORIZATION_SITUATIONS,
   AUTHORIZATION_TYPES,
   CLOSE_REASONS,
   EMPLOYER_MAX,
@@ -37,6 +38,7 @@ export const eventVia = pgEnum("event_via", EVENT_VIA);
 export const closeReason = pgEnum("close_reason", CLOSE_REASONS);
 export const interviewType = pgEnum("interview_type", INTERVIEW_TYPES);
 export const authorizationType = pgEnum("authorization_type", AUTHORIZATION_TYPES);
+export const authorizationSituation = pgEnum("authorization_situation", AUTHORIZATION_SITUATIONS);
 
 // Every timestamp is timestamptz: stored in UTC, converted on display.
 const createdAt = () =>
@@ -218,4 +220,24 @@ export const employmentRecords = pgTable(
       sql`${t.jobTitle} is null or char_length(${t.jobTitle}) <= ${n(JOB_TITLE_MAX)}`,
     ),
   ],
+).enableRLS();
+
+// The first-visit setup answers (immigration data, like the periods): one row
+// per user, deleted with the profile and by "delete all". A row is either
+// answered (situation set) or skipped (skipped_at set). Dates are calendar
+// days; null means "I don't know it yet".
+export const authorizationSetup = pgTable(
+  "authorization_setup",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    situation: authorizationSituation("situation"),
+    programEndDate: date("program_end_date", { mode: "string" }),
+    requestedStartDate: date("requested_start_date", { mode: "string" }),
+    skippedAt: timestamp("skipped_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [check("authorization_setup_answered_or_skipped", sql`${t.situation} is not null or ${t.skippedAt} is not null`)],
 ).enableRLS();

@@ -7,7 +7,7 @@ import { inArray } from "drizzle-orm";
 import type { AuthorizationPeriodWithJobs, AuthorizationResponse, EmploymentRecord } from "@dogear/shared";
 import { buildApp } from "../src/app";
 import { db, sql } from "../src/db/client";
-import { authorizationPeriods, profiles } from "../src/db/schema";
+import { authorizationPeriods, authorizationSetup, profiles } from "../src/db/schema";
 import { loggerOptions } from "../src/logger";
 import { bearer, signInTwoUsers } from "./helpers";
 
@@ -19,6 +19,7 @@ let userB: string;
 
 const cleanup = async () => {
   await db.delete(authorizationPeriods).where(inArray(authorizationPeriods.userId, [userA, userB]));
+  await db.delete(authorizationSetup).where(inArray(authorizationSetup.userId, [userA, userB]));
   await db.update(profiles).set({ authorizationEnabled: true }).where(inArray(profiles.id, [userA, userB]));
 };
 
@@ -70,7 +71,7 @@ const STEM = { type: "stem_opt", startDate: "2027-10-01", endDate: "2029-09-30" 
 
 describe("GET /authorization", () => {
   it("starts empty and enabled", async () => {
-    expect(await page()).toEqual({ enabled: true, periods: [] });
+    expect(await page()).toEqual({ enabled: true, setup: null, periods: [] });
   });
 
   it("returns periods by start date, each with its jobs by start date", async () => {
@@ -351,7 +352,7 @@ describe("DELETE /authorization (delete all)", () => {
     const bBefore = await page(tokenB);
 
     expect((await call({ method: "DELETE", url: "/authorization" })).statusCode).toBe(204);
-    expect(await page()).toEqual({ enabled: true, periods: [] });
+    expect(await page()).toEqual({ enabled: true, setup: null, periods: [] });
     expect(await page(tokenB)).toEqual(bBefore);
 
     expect((await call({ method: "DELETE", url: "/authorization" })).statusCode).toBe(204);

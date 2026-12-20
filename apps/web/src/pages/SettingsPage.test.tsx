@@ -43,7 +43,7 @@ let authorization: AuthorizationResponse;
 
 beforeEach(() => {
   me = { id: "u", email: "test@example.com", profile: { name: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } };
-  authorization = { enabled: true, periods: [] };
+  authorization = { enabled: true, setup: null, periods: [] };
   for (const fn of Object.values(mocked)) fn.mockReset();
   mocked.getMe.mockImplementation(async () => structuredClone(me));
   mocked.getAuthorization.mockImplementation(async () => structuredClone(authorization));
@@ -106,7 +106,7 @@ describe("Settings: delete all authorization data", () => {
   });
 
   it("says what it removes, deletes, and confirms", async () => {
-    authorization = { enabled: true, periods: [period("a", 2), period("b", 0)] };
+    authorization = { enabled: true, setup: null, periods: [period("a", 2), period("b", 0)] };
     renderSettings();
     const button = await screen.findByRole("button", { name: "Delete all authorization data" });
     await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));

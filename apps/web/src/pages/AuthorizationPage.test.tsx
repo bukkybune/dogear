@@ -59,7 +59,7 @@ beforeEach(() => {
   // Only Date is faked (timers stay real for React Query): today is Dec 20, 2026.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 20, 10, 0));
-  server = { enabled: true, periods: [] };
+  server = { enabled: true, setup: null, periods: [] };
   for (const fn of Object.values(mocked)) fn.mockReset();
   mocked.getAuthorization.mockImplementation(async () => structuredClone(server));
   mocked.updateMe.mockImplementation(async ({ authorizationEnabled }: { authorizationEnabled: boolean }) => {
@@ -132,7 +132,7 @@ describe("empty state", () => {
 
 describe("hidden state (reached by its URL)", () => {
   it("says the data is kept and points to Settings, with no toggle or delete here", async () => {
-    server = { enabled: false, periods: [mockupOpt] };
+    server = { enabled: false, setup: null, periods: [mockupOpt] };
     renderPage();
     const hidden = (await screen.findByText("Authorization is hidden.")).closest("section")!;
     expect(hidden.textContent).toBe("Authorization is hidden.Your periods and jobs are kept. Turn it back on in Settings.");
@@ -144,7 +144,7 @@ describe("hidden state (reached by its URL)", () => {
 
 describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from Nov 17), today Dec 20, 2026", () => {
   it("shows the mockup's numbers", async () => {
-    server = { enabled: true, periods: [mockupOpt] };
+    server = { enabled: true, setup: null, periods: [mockupOpt] };
     renderPage();
     const days = (await screen.findByText("Unemployment days")).closest("section")!;
     expect(days.textContent).toContain("47 of 90 used");
@@ -169,7 +169,7 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
 
   it("mentions STEM's 150 total once the OPT ends within 120 days", async () => {
     // Ends Apr 19, 2027: 120 days after Dec 20, 2026.
-    server = { enabled: true, periods: [{ ...mockupOpt, endDate: "2027-04-19" }] };
+    server = { enabled: true, setup: null, periods: [{ ...mockupOpt, endDate: "2027-04-19" }] };
     renderPage();
     const days = (await screen.findByText("Unemployment days")).closest("section")!;
     expect(days.textContent).toContain("With STEM OPT the limit becomes 150 in total, which would leave 103.");
@@ -177,7 +177,7 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
 
   it("warns in words when the limit is at risk", async () => {
     // No job: Oct 1 to Dec 20 = 81 used, 9 left.
-    server = { enabled: true, periods: [{ ...mockupOpt, jobs: [] }] };
+    server = { enabled: true, setup: null, periods: [{ ...mockupOpt, jobs: [] }] };
     renderPage();
     const standing = (await screen.findByText("Where things stand")).closest("section")!;
     expect(within(standing).getByText("Limit at risk")).toBeTruthy();
@@ -185,7 +185,7 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
   });
 
   it("no longer offers delete all on the page (it lives in Settings)", async () => {
-    server = { enabled: true, periods: [mockupOpt] };
+    server = { enabled: true, setup: null, periods: [mockupOpt] };
     renderPage();
     await screen.findByText("Info and resources");
     expect(screen.queryByRole("button", { name: /Delete all/ })).toBeNull();
@@ -194,7 +194,7 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
 
 describe("Add a job form", () => {
   async function openJobForm() {
-    server = { enabled: true, periods: [{ ...mockupOpt, jobs: [] }] };
+    server = { enabled: true, setup: null, periods: [{ ...mockupOpt, jobs: [] }] };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "+ Add job" }));
     return screen.getByRole("dialog", { name: "Add a job" });
@@ -241,7 +241,7 @@ describe("Add a job form", () => {
 
 describe("Add a period form: end date suggestion and hints", () => {
   async function openPeriodForm(periods: AuthorizationPeriodWithJobs[] = []) {
-    server = { enabled: true, periods };
+    server = { enabled: true, setup: null, periods };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: periods.length ? "+ Add period" : "+ Add a period" }));
     return screen.getByRole("dialog", { name: "Add a period" });
@@ -288,7 +288,7 @@ describe("Add a period form: end date suggestion and hints", () => {
   });
 
   it("does not touch an existing period's end date when editing", async () => {
-    server = { enabled: true, periods: [{ ...mockupOpt, endDate: "2027-05-31" }] };
+    server = { enabled: true, setup: null, periods: [{ ...mockupOpt, endDate: "2027-05-31" }] };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: /^Edit Oct 1, 2026/ }));
     const dialog = screen.getByRole("dialog", { name: "Edit period" });
@@ -317,7 +317,7 @@ describe("Add a period form: end date suggestion and hints", () => {
 
 describe("Add a period form", () => {
   it("offers OPT now, shows the limit read-only, and shows an overlap from the API", async () => {
-    server = { enabled: true, periods: [mockupOpt] };
+    server = { enabled: true, setup: null, periods: [mockupOpt] };
     mocked.createPeriod.mockRejectedValue(
       new ApiRequestError(409, "period_overlap", "These dates overlap your OPT period (Oct 1, 2026 to Sep 30, 2027). OPT and STEM OPT periods cannot overlap."),
     );
@@ -366,7 +366,7 @@ describe("rules age and the watch list", () => {
   });
 
   it("the rules dialog lists pending changes with who reports each", async () => {
-    server = { enabled: true, periods: [mockupOpt] };
+    server = { enabled: true, setup: null, periods: [mockupOpt] };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
     const dialog = screen.getByRole("dialog", { name: "What counts toward unemployment days" });
