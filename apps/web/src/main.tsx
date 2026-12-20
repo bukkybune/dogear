@@ -1,3 +1,6 @@
+// Must stay the first import: it configures zod before any schema is built,
+// so zod never probes eval under the strict CSP (see the module's comment).
+import "@dogear/shared/jitless";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 // Fonts are bundled with the app (not loaded from Google), so the CSP can
