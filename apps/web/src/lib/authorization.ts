@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AuthorizationResponse, CreateJobInput, CreatePeriodInput, UpdateJobInput, UpdatePeriodInput } from "@dogear/shared";
+import type { CreateJobInput, CreatePeriodInput, UpdateJobInput, UpdatePeriodInput } from "@dogear/shared";
 import { api } from "./api";
 import { queryKeys } from "./query";
 
@@ -41,22 +41,3 @@ export const useDeleteJob = () =>
   useAuthorizationMutation(({ periodId, jobId }: { periodId: string; jobId: string }) => api.deleteJob(periodId, jobId));
 
 export const useDeleteAllAuthorization = () => useAuthorizationMutation(() => api.deleteAllAuthorization());
-
-// Hide or show the module. Optimistic: the page switches at once, and goes
-// back if the request fails.
-export function useSetAuthorizationEnabled() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (enabled: boolean) => api.updateMe({ authorizationEnabled: enabled }),
-    onMutate: async (enabled) => {
-      await queryClient.cancelQueries({ queryKey: queryKeys.authorization });
-      const previous = queryClient.getQueryData<AuthorizationResponse>(queryKeys.authorization);
-      if (previous) queryClient.setQueryData(queryKeys.authorization, { ...previous, enabled });
-      return { previous };
-    },
-    onError: (_error, _enabled, context) => {
-      if (context?.previous) queryClient.setQueryData(queryKeys.authorization, context.previous);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.authorization }),
-  });
-}

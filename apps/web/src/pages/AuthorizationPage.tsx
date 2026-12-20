@@ -1,14 +1,15 @@
 import { useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
 import { PageHeader } from "../layout/PageHeader";
-import { useAuthorization, useSetAuthorizationEnabled } from "../lib/authorization";
+import { useAuthorization } from "../lib/authorization";
+import { useSetAuthorizationEnabled } from "../lib/me";
 import { AVAILABLE_TYPES, buildTimeline, currentPeriod, TYPE_LABELS } from "../lib/authorization-view";
 import { localDay } from "../lib/dates";
 import { useToast } from "../lib/toast";
 import { useNow } from "../lib/use-now";
 import { FormError } from "./FormError";
 import {
-  DeleteAllDialog,
   JobDialog,
   PeriodDialog,
   RulesDialog,
@@ -35,33 +36,32 @@ export function AuthorizationPage() {
   const { data, isPending, isError, error, refetch } = useAuthorization();
   const setEnabled = useSetAuthorizationEnabled();
   const { showToast } = useToast();
+  const navigate = useNavigate();
   // "Today" is the user's own calendar day; refreshed every minute, so the
   // count moves on at midnight on a page left open.
   const today = localDay(useNow());
 
   const [periodDialog, setPeriodDialog] = useState<PeriodDialogState | null>(null);
   const [jobDialog, setJobDialog] = useState<JobDialogState | null>(null);
-  const [deletingAll, setDeletingAll] = useState(false);
   const [showingRules, setShowingRules] = useState(false);
   const [toggleError, setToggleError] = useState<string | null>(null);
 
   const addPeriod = (type: AuthorizationType = "opt") => setPeriodDialog({ mode: "add", type });
 
-  function setModuleEnabled(enabled: boolean, onDone?: () => void) {
+  // "This does not apply to me": hide the module and leave the page (its
+  // sidebar link goes too). Undo shows it again; Settings can too, any time.
+  function hide() {
     setToggleError(null);
-    setEnabled.mutate(enabled, {
-      onSuccess: onDone,
+    setEnabled.mutate(false, {
+      onSuccess: () => {
+        navigate("/tracker");
+        showToast({
+          message: "Authorization hidden. You can turn it back on in Settings.",
+          actions: [{ label: "Undo", onClick: () => setEnabled.mutate(true) }],
+        });
+      },
       onError: (e) => setToggleError(`Could not save that. ${e.message}`),
     });
-  }
-
-  function hide() {
-    setModuleEnabled(false, () =>
-      showToast({
-        message: "Authorization hidden. It stays in the sidebar.",
-        actions: [{ label: "Undo", onClick: () => setModuleEnabled(true) }],
-      }),
-    );
   }
 
   const header = (actions = true) => (
@@ -104,15 +104,6 @@ export function AuthorizationPage() {
       <PeriodDialog state={periodDialog} onClose={() => setPeriodDialog(null)} />
       <JobDialog state={jobDialog} onClose={() => setJobDialog(null)} />
       <RulesDialog open={showingRules} onClose={() => setShowingRules(false)} />
-      <DeleteAllDialog
-        open={deletingAll}
-        periods={periods}
-        onClose={() => setDeletingAll(false)}
-        onDeleted={() => {
-          setDeletingAll(false);
-          showToast({ message: "All work authorization data was deleted." });
-        }}
-      />
     </>
   );
 
@@ -123,21 +114,10 @@ export function AuthorizationPage() {
         <section className="panel empty-state auth-hidden">
           <h2>Authorization is hidden.</h2>
           <p>
-            {periods.length > 0
-              ? "Your periods and jobs are kept. Show the page again to see your days."
-              : "Show it again any time to track a work authorization period."}
+            {periods.length > 0 ? "Your periods and jobs are kept. " : ""}Turn it back on in{" "}
+            <Link to="/settings">Settings</Link>.
           </p>
-          <button type="button" className="button-primary" onClick={() => setModuleEnabled(true)} disabled={setEnabled.isPending}>
-            Show it again
-          </button>
-          {periods.length > 0 && (
-            <button type="button" className="link-button" onClick={() => setDeletingAll(true)}>
-              Delete all work authorization data
-            </button>
-          )}
-          <FormError message={toggleError} />
         </section>
-        {dialogs}
       </>
     );
   }
@@ -163,7 +143,7 @@ export function AuthorizationPage() {
               This does not apply to me
             </button>
           </div>
-          <p className="auth-small auth-empty-help">If you hide it, it stays in the sidebar, so you can bring it back any time.</p>
+          <p className="auth-small auth-empty-help">You can bring this page back any time from Settings.</p>
           <FormError message={toggleError} />
         </section>
         <h2 className="auth-section-title">What you can track</h2>
@@ -227,12 +207,6 @@ export function AuthorizationPage() {
           </li>
           <li>
             <span>Your school's international office (DSO) can confirm your dates and days.</span>
-          </li>
-          <li>
-            <span>Remove every period and job from Dogear.</span>
-            <button type="button" className="link-button" onClick={() => setDeletingAll(true)}>
-              Delete all data
-            </button>
           </li>
         </ul>
       </section>

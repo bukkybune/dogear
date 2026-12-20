@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryRouter, RouterProvider } from "react-router";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import type { AuthorizationPeriodWithJobs, AuthorizationResponse, EmploymentRecord } from "@dogear/shared";
 
 // Fake API: the test decides what the server "returns". ApiRequestError is
@@ -17,6 +17,7 @@ vi.mock("../lib/api", async () => ({
     updateJob: vi.fn(),
     deleteJob: vi.fn(),
     deleteAllAuthorization: vi.fn(),
+    getMe: vi.fn(),
     updateMe: vi.fn(),
   },
   ApiRequestError: (await vi.importActual<typeof import("../lib/api-client")>("../lib/api-client")).ApiRequestError,
@@ -71,10 +72,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// Like the app: one ToastProvider around every page (AppShell), so a toast
+// survives moving from Authorization to the Tracker.
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter(
-    [{ path: "/authorization", element: <ToastProvider><AuthorizationPage /></ToastProvider> }],
+    [
+      {
+        element: (
+          <ToastProvider>
+            <Outlet />
+          </ToastProvider>
+        ),
+        children: [
+          { path: "/authorization", element: <AuthorizationPage /> },
+          { path: "/tracker", element: <h1>Tracker page</h1> },
+        ],
+      },
+    ],
     { initialEntries: ["/authorization"] },
   );
   render(
@@ -92,8 +107,7 @@ describe("empty state", () => {
     renderPage();
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByText(ESTIMATE_NOTE)).toBeTruthy();
-    expect(screen.getByText("If you hide it, it stays in the sidebar, so you can bring it back any time.")).toBeTruthy();
-    expect(screen.queryByText(/from Settings/)).toBeNull();
+    expect(screen.getByText("You can bring this page back any time from Settings.")).toBeTruthy();
     expect(screen.getAllByRole("listitem").map((li) => li.querySelector(".auth-type")?.textContent)).toEqual([
       "OPT",
       "STEM OPT",
@@ -103,27 +117,28 @@ describe("empty state", () => {
     expect(screen.getByText(/For cap-gap, extend your OPT end date instead/)).toBeTruthy();
   });
 
-  it("'This does not apply to me' hides the page, and Undo brings it back", async () => {
+  it("'This does not apply to me' hides the module, goes to the Tracker, and Undo turns it back on", async () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "This does not apply to me" }));
-    expect(await screen.findByText("Authorization is hidden.")).toBeTruthy();
+    expect(await screen.findByText("Tracker page")).toBeTruthy();
     expect(mocked.updateMe).toHaveBeenLastCalledWith({ authorizationEnabled: false });
-    expect(screen.queryByText(ESTIMATE_NOTE)).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Authorization hidden. You can turn it back on in Settings.");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
-    expect(mocked.updateMe).toHaveBeenLastCalledWith({ authorizationEnabled: true });
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(mocked.updateMe).toHaveBeenLastCalledWith({ authorizationEnabled: true }));
+    expect(server.enabled).toBe(true);
   });
 });
 
-describe("hidden state", () => {
-  it("keeps the data, offers Show it again and delete all", async () => {
+describe("hidden state (reached by its URL)", () => {
+  it("says the data is kept and points to Settings, with no toggle or delete here", async () => {
     server = { enabled: false, periods: [mockupOpt] };
     renderPage();
-    expect(await screen.findByText("Your periods and jobs are kept. Show the page again to see your days.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Delete all work authorization data" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Show it again" }));
-    expect(await screen.findByText("Unemployment days")).toBeTruthy();
+    const hidden = (await screen.findByText("Authorization is hidden.")).closest("section")!;
+    expect(hidden.textContent).toBe("Authorization is hidden.Your periods and jobs are kept. Turn it back on in Settings.");
+    expect(within(hidden).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
+    expect(within(hidden).queryByRole("button")).toBeNull();
+    expect(screen.queryByText(ESTIMATE_NOTE)).toBeNull();
   });
 });
 
@@ -160,18 +175,11 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
     expect(within(standing).getByText("Not employed: the count is running")).toBeTruthy();
   });
 
-  it("delete all says what it removes, and empties the page", async () => {
+  it("no longer offers delete all on the page (it lives in Settings)", async () => {
     server = { enabled: true, periods: [mockupOpt] };
-    mocked.deleteAllAuthorization.mockImplementation(async () => {
-      server.periods = [];
-    });
     renderPage();
-    fireEvent.click(await screen.findByRole("button", { name: "Delete all data" }));
-    const dialog = screen.getByRole("dialog", { name: "Delete all work authorization data?" });
-    expect(dialog.textContent).toContain("This removes 1 period and 1 job from Dogear. It cannot be undone.");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Delete all" }));
-    expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
-    expect(mocked.deleteAllAuthorization).toHaveBeenCalledOnce();
+    await screen.findByText("Info and resources");
+    expect(screen.queryByRole("button", { name: /Delete all/ })).toBeNull();
   });
 });
 

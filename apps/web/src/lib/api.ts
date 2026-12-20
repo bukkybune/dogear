@@ -6,6 +6,7 @@ import type {
   CreateJobInput,
   CreatePeriodInput,
   EmploymentRecord,
+  MeResponse,
   UpdateJobInput,
   UpdateMeInput,
   UpdatePeriodInput,
@@ -110,7 +111,9 @@ export const api = {
   deleteJob: (periodId: string, jobId: string) =>
     client.request<void>(`/authorization/periods/${periodId}/jobs/${jobId}`, { method: "DELETE" }),
 
-  updateMe: (input: UpdateMeInput) => client.request<unknown>("/me", { method: "PATCH", body: input }),
+  getMe: () => client.request<MeResponse>("/me"),
+
+  updateMe: (input: UpdateMeInput) => client.request<MeResponse>("/me", { method: "PATCH", body: input }),
 };
 
 export { ApiRequestError } from "./api-client";

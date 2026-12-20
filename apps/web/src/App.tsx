@@ -4,6 +4,7 @@ import { AuthProvider } from "./auth/AuthProvider";
 import { RedirectIfSignedIn, RequireAuth } from "./auth/guards";
 import { AppShell } from "./layout/AppShell";
 import { AuthorizationPage } from "./pages/AuthorizationPage";
+import { SettingsPage } from "./pages/SettingsPage";
 import { queryClient } from "./lib/query";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -39,6 +40,7 @@ const router = createBrowserRouter([
             children: [{ path: ":id", element: <ApplicationDrawer /> }],
           },
           { path: "/authorization", element: <AuthorizationPage /> },
+          { path: "/settings", element: <SettingsPage /> },
         ],
       },
     ],

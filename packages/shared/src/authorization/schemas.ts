@@ -125,6 +125,13 @@ export const updateMeSchema = z.strictObject({ authorizationEnabled: z.boolean()
 
 export type UpdateMeInput = z.input<typeof updateMeSchema>;
 
+// GET /me and PATCH /me.
+export type MeResponse = {
+  id: string;
+  email: string | null;
+  profile: { name: string | null; targetRoles: string[]; authorizationEnabled: boolean; createdAt: string } | null;
+};
+
 // --- Params ----------------------------------------------------------------
 
 export const periodParamsSchema = z.strictObject({ id: z.uuid() });

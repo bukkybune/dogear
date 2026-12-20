@@ -23,4 +23,5 @@ export const queryKeys = {
   applications: ["applications"] as const,
   application: (id: string) => ["applications", id] as const,
   authorization: ["authorization"] as const,
+  me: ["me"] as const,
 };

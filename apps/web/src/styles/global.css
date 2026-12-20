@@ -2081,3 +2081,90 @@ td > .tag:first-child {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* --- Settings ------------------------------------------------------------ */
+.settings-section {
+  margin-bottom: 16px;
+}
+
+.settings-section h2 {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.settings-label {
+  margin: 0;
+  font-weight: 700;
+}
+
+/* On/off switch: a button with role="switch". The words On/Off sit inside,
+   so the state never relies on color or position alone. */
+.switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 72px;
+  height: 34px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--text);
+  background: var(--bar-track);
+  border: 1px solid var(--bar-closed);
+  border-radius: 17px;
+  cursor: pointer;
+}
+
+.switch[aria-checked="true"] {
+  color: var(--toggle-active-fg);
+  background: var(--toggle-active-bg);
+  border-color: var(--toggle-active-bg);
+}
+
+.switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  background: var(--card);
+  border-radius: 50%;
+  transition: left 0.15s;
+}
+
+.switch[aria-checked="true"] .switch-thumb {
+  left: 41px;
+}
+
+.switch-text {
+  margin-left: auto;
+}
+
+.switch[aria-checked="true"] .switch-text {
+  margin-left: 0;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+.switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch-thumb {
+    transition: none;
+  }
+}
