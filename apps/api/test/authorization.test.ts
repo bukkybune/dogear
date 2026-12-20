@@ -179,6 +179,16 @@ describe("OPT and STEM OPT periods never overlap", () => {
     expect(before.message).toContain("Set an end date on this one.");
   });
 
+  it("gives no end-date hint when an end date would not fix it", async () => {
+    await addPeriod(OPT);
+    // Starts inside the OPT: no end date could avoid the clash.
+    const inside = await overlapOn({ type: "opt", startDate: "2027-01-01" });
+    expect(inside.status).toBe(409);
+    expect(inside.message).toBe(
+      "These dates overlap your OPT period (Oct 1, 2026 to Sep 30, 2027). OPT and STEM OPT periods cannot overlap.",
+    );
+  });
+
   it("rejects an edit that would create an overlap, and keeps the period as it was", async () => {
     const opt = await addPeriod(OPT);
     const stem = await addPeriod(STEM);

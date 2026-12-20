@@ -153,10 +153,12 @@ async function assertNoOverlap(
   const dates = clash.endDate
     ? `${formatDay(clash.startDate)} to ${formatDay(clash.endDate)}`
     : `from ${formatDay(clash.startDate)}, no end date`;
+  // Only suggest setting an end date when that alone would fix it: an open
+  // end that runs into a period starting later.
   const hint =
-    clash.endDate === null
+    clash.endDate === null && clash.startDate < candidate.startDate
       ? " Set that period's end date first."
-      : candidate.endDate === null
+      : candidate.endDate === null && candidate.startDate < clash.startDate
         ? " Set an end date on this one."
         : "";
   throw new ApiError(
