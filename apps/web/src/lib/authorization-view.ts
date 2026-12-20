@@ -187,7 +187,7 @@ export const stemLimitText = (leftWithStem: number) =>
 
 // Types the forms offer. Stage 1 builds OPT; STEM OPT (stage 2) and CPT and
 // Other (stage 3) are added here as they are built.
-export const AVAILABLE_TYPES: AuthorizationType[] = ["opt"];
+export const AVAILABLE_TYPES: AuthorizationType[] = ["opt", "stem_opt"];
 
 // "22 days left" for a date to act before; "today"; "passed" once it is gone.
 export function daysLeftText(date: CalendarDay, today: CalendarDay): string {
@@ -236,3 +236,12 @@ export function deleteAllSummary(periods: number, jobs: number, hasSetup: boolea
   if (hasSetup) items.push("your setup answers");
   return items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : (items[0] ?? "nothing");
 }
+
+// Notes on a STEM period's "Before STEM OPT" block (approved wording).
+export const typedDiffersNote = (optDays: number, typedDays: number) =>
+  `Dogear uses your OPT period's ${optDays} days. You entered ${typedDays}.`;
+
+export const gapNote = (days: number) =>
+  `These ${days} days between your OPT and STEM OPT aren't counted. If your OPT was extended while your STEM application was pending, extend your OPT end date so those days count. Ask your DSO.`;
+
+export const PRIOR_DAYS_LABEL = "Unemployment days you had already used before this STEM period";

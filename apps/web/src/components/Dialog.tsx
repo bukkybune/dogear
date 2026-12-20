@@ -55,7 +55,8 @@ export function Dialog({
       dialog.showModal();
       // Start on the first control of the content (not the × button), the
       // same in every browser.
-      dialog.querySelector<HTMLElement>(FIRST_CONTROL)?.focus();
+      // A control marked data-autofocus wins (e.g. "Type the number of days").
+      (dialog.querySelector<HTMLElement>("[data-autofocus]") ?? dialog.querySelector<HTMLElement>(FIRST_CONTROL))?.focus();
     }
     if (!open && dialog.open) dialog.close(); // the close event does the rest
   }, [open]);

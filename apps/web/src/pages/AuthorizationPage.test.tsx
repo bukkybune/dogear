@@ -326,7 +326,7 @@ describe("Add a period form: end date suggestion and hints", () => {
 });
 
 describe("Add a period form", () => {
-  it("offers OPT now, shows the limit read-only, and shows an overlap from the API", async () => {
+  it("offers OPT and STEM OPT, shows the limit read-only, and shows an overlap from the API", async () => {
     server = { enabled: true, setup: SKIPPED, periods: [mockupOpt] };
     mocked.createPeriod.mockRejectedValue(
       new ApiRequestError(409, "period_overlap", "These dates overlap your OPT period (Oct 1, 2026 to Sep 30, 2027). OPT and STEM OPT periods cannot overlap."),
@@ -338,7 +338,7 @@ describe("Add a period form", () => {
     const radios = within(dialog).getAllByRole("radio") as HTMLInputElement[];
     expect(radios.map((r) => [r.value, r.checked, r.disabled])).toEqual([
       ["opt", true, false],
-      ["stem_opt", false, true],
+      ["stem_opt", false, false], // enabled in stage 2
       ["cpt", false, true],
       ["other", false, true],
     ]);

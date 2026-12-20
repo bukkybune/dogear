@@ -2347,3 +2347,70 @@ td > .tag:first-child {
   font-size: 0.875rem;
   color: var(--text-muted);
 }
+
+/* --- STEM OPT (docs/mockups/Authorization · with STEM OPT) ---------------- */
+:root {
+  /* Days during STEM OPT on the two-part bar: lighter than clay, still a
+     visible step from the track (non-text; the legend says it in words). */
+  --stem-during: #d98a6c;
+}
+
+.auth-meter-during {
+  fill: var(--stem-during);
+}
+
+.auth-meter-legend {
+  display: flex;
+  gap: 18px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.auth-meter-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.auth-swatch--before {
+  background: var(--clay);
+}
+
+.auth-swatch--during {
+  background: var(--stem-during);
+}
+
+.auth-before {
+  margin-top: 18px;
+  padding: 14px 18px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+}
+
+.auth-before h3 {
+  margin: 0 0 6px;
+}
+
+.auth-before-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.auth-before-days {
+  font-size: 1.0625rem;
+}
+
+.auth-before-actions {
+  display: flex;
+  gap: 18px;
+  margin: 10px 0 0;
+}
+
+.auth-stem-rule {
+  margin-top: 16px;
+}

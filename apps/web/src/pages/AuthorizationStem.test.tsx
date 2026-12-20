@@ -1,0 +1,258 @@
+// @vitest-environment happy-dom
+// STEM OPT on the Authorization page, from docs/mockups/Authorization · with
+// STEM OPT and · STEM, days before unknown. Today is Mar 1, 2027 (the
+// mockups' date). The worked example: OPT Feb 1, 2026 to Jan 31, 2027 with
+// 43 days used; STEM OPT from Feb 1, 2027 with 29 days used so far.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
+import type { AuthorizationPeriodWithJobs, AuthorizationResponse, AuthorizationSetup, EmploymentRecord } from "@dogear/shared";
+
+vi.mock("../lib/api", async () => ({
+  api: {
+    getAuthorization: vi.fn(),
+    createPeriod: vi.fn(),
+    updatePeriod: vi.fn(),
+    deletePeriod: vi.fn(),
+    createJob: vi.fn(),
+    updateJob: vi.fn(),
+    deleteJob: vi.fn(),
+    deleteAllAuthorization: vi.fn(),
+    getMe: vi.fn(),
+    saveSetup: vi.fn(),
+    updateMe: vi.fn(),
+  },
+  ApiRequestError: (await vi.importActual<typeof import("../lib/api-client")>("../lib/api-client")).ApiRequestError,
+}));
+
+import { api } from "../lib/api";
+import { ToastProvider } from "../lib/toast";
+import { AuthorizationPage } from "./AuthorizationPage";
+
+const mocked = api as unknown as Record<keyof typeof api, ReturnType<typeof vi.fn>>;
+
+const job = (id: string, employer: string, startDate: string, endDate: string | null, hoursPerWeek: number): EmploymentRecord => ({
+  id,
+  employer,
+  jobTitle: "Software engineer",
+  startDate,
+  endDate,
+  hoursPerWeek,
+  paid: true,
+  relatedToField: true,
+  createdAt: "2026-12-01T00:00:00.000Z",
+  updatedAt: "2026-12-01T00:00:00.000Z",
+});
+const period = (
+  id: string,
+  type: AuthorizationPeriodWithJobs["type"],
+  startDate: string,
+  endDate: string | null,
+  jobs: EmploymentRecord[] = [],
+  priorUnemploymentDays: number | null = null,
+): AuthorizationPeriodWithJobs => ({
+  id,
+  type,
+  startDate,
+  endDate,
+  note: null,
+  priorUnemploymentDays,
+  createdAt: "2026-12-01T00:00:00.000Z",
+  updatedAt: "2026-12-01T00:00:00.000Z",
+  jobs,
+});
+
+// The worked example's OPT: 43 days used (Feb 1 to Mar 1, 2026; Jul 1 to Jul 14, 2026).
+const workedOpt = period("opt-1", "opt", "2026-02-01", "2027-01-31", [
+  job("acme", "Acme Co", "2026-03-02", "2026-06-30", 40),
+  job("globex", "Globex", "2026-07-15", "2027-01-31", 25),
+]);
+const stemPeriod = (prior: number | null = null, start = "2027-02-01", end = "2029-01-31") =>
+  period("stem-1", "stem_opt", start, end, [], prior);
+
+const SKIPPED: AuthorizationSetup = {
+  situation: null,
+  programEndDate: null,
+  requestedStartDate: null,
+  skippedAt: "2026-12-19T12:00:00.000Z",
+  updatedAt: "2026-12-19T12:00:00.000Z",
+};
+
+let server: AuthorizationResponse;
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2027, 2, 1, 10, 0)); // Mar 1, 2027
+  server = { enabled: true, setup: SKIPPED, periods: [] };
+  for (const fn of Object.values(mocked)) fn.mockReset();
+  mocked.getAuthorization.mockImplementation(async () => structuredClone(server));
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+function renderPage() {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const router = createMemoryRouter(
+    [{ element: <ToastProvider><Outlet /></ToastProvider>, children: [{ path: "/authorization", element: <AuthorizationPage /> }] }],
+    { initialEntries: ["/authorization"] },
+  );
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+}
+
+const field = (dialog: HTMLElement, label: string) =>
+  within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input, select, textarea")! as HTMLInputElement;
+const stemCard = () => screen.getByRole("article", { name: "STEM OPT, Feb 1, 2027 – Jan 31, 2029" });
+const PRIOR_LABEL = "Unemployment days you had already used before this STEM period";
+
+describe("step 1: Add period form with STEM OPT", () => {
+  async function openForm(periods: AuthorizationPeriodWithJobs[]) {
+    server.periods = periods;
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: periods.length ? "+ Add period" : "+ Add a period" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a period" });
+    fireEvent.click(within(dialog).getByRole("radio", { name: "STEM OPT" }));
+    return dialog;
+  }
+
+  it("STEM OPT can be chosen; its limit reads 150 days in total", async () => {
+    const dialog = await openForm([]);
+    expect((within(dialog).getByRole("radio", { name: "STEM OPT" }) as HTMLInputElement).disabled).toBe(false);
+    const limit = field(dialog, "Unemployment limit");
+    expect(limit.value).toBe("150 days in total");
+    expect(limit.closest("label")!.querySelector(".field-help")!.textContent).toBe("Set from the type. Includes the days used on your OPT.");
+  });
+
+  it("asks for the days used before STEM (STEM only), with the DSO help; empty is saved as not known", async () => {
+    const dialog = await openForm([]);
+    const prior = field(dialog, PRIOR_LABEL);
+    expect(prior.closest("label")!.textContent).toContain("Ask your DSO. They can see it in SEVIS.");
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
+    expect(field(dialog, "End date").value).toBe("2029-01-31"); // 24 months - 1 day
+    mocked.createPeriod.mockResolvedValue(stemPeriod());
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save period" }));
+    await waitFor(() =>
+      expect(mocked.createPeriod).toHaveBeenCalledWith({
+        type: "stem_opt",
+        startDate: "2027-02-01",
+        endDate: "2029-01-31",
+        note: null,
+        priorUnemploymentDays: null,
+      }),
+    );
+  });
+
+  it("saves a typed number, and refuses more than 90 with the DSO message", async () => {
+    const dialog = await openForm([]);
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
+    fireEvent.change(field(dialog, PRIOR_LABEL), { target: { value: "91" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save period" }));
+    expect(await within(dialog).findByText("OPT allows at most 90 days. If you had more, talk to your DSO.")).toBeTruthy();
+    expect(mocked.createPeriod).not.toHaveBeenCalled();
+
+    fireEvent.change(field(dialog, PRIOR_LABEL), { target: { value: "43" } });
+    mocked.createPeriod.mockResolvedValue(stemPeriod(43));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save period" }));
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ priorUnemploymentDays: 43 })));
+  });
+
+  it("is not asked for OPT", async () => {
+    const dialog = await openForm([]);
+    fireEvent.click(within(dialog).getByRole("radio", { name: "OPT" }));
+    expect(within(dialog).queryByText(PRIOR_LABEL)).toBeNull();
+  });
+
+  it("is replaced by the paired OPT's days when an OPT period comes right before (D-S10)", async () => {
+    const dialog = await openForm([workedOpt]);
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
+    expect(within(dialog).queryByText(PRIOR_LABEL)).toBeNull();
+    expect(within(dialog).getByText("Dogear uses your OPT period's days (43).")).toBeTruthy();
+  });
+});
+
+describe("step 1: the STEM OPT period card", () => {
+  it("paired OPT (the mockup): 72 of 150 days, two-part bar, Before STEM OPT from your OPT period", async () => {
+    server.periods = [workedOpt, stemPeriod()];
+    renderPage();
+    await screen.findByText("Before STEM OPT");
+    const card = stemCard();
+    expect(within(card).getByText("Active")).toBeTruthy();
+    expect(card.textContent).toContain("72 of 150 days");
+    expect(card.textContent).toContain("estimate, confirm with your DSO");
+    expect(within(card).getByRole("img", { name: "43 days before STEM OPT and 29 days during STEM OPT, of 150" })).toBeTruthy();
+    expect(within(card).getByText("43 before STEM OPT")).toBeTruthy();
+    expect(within(card).getByText("29 during STEM OPT")).toBeTruthy();
+
+    const before = within(card).getByRole("region", { name: "Before STEM OPT" });
+    expect(before.textContent).toContain("43 days");
+    expect(within(before).getByText("From your OPT period")).toBeTruthy();
+    expect(before.textContent).toContain("Feb 1, 2026 – Jan 31, 2027. Dogear uses your OPT period's days.");
+
+    expect(within(card).getByRole("heading", { name: "Days without a job on STEM OPT" })).toBeTruthy();
+    expect(within(card).getByText("Feb 1 – Mar 1, 2027")).toBeTruthy();
+    expect(within(card).getByText("29 days")).toBeTruthy();
+    expect(card.textContent).toContain("On STEM OPT, each employer must give at least 20 hours a week, and unpaid work may not count. Ask your DSO.");
+  });
+
+  it("typed number, no OPT: 'You entered this', counted from the STEM start", async () => {
+    server.periods = [stemPeriod(43)];
+    renderPage();
+    await screen.findByText("Before STEM OPT");
+    const before = within(stemCard()).getByRole("region", { name: "Before STEM OPT" });
+    expect(before.textContent).toContain("43 days");
+    expect(within(before).getByText("You entered this")).toBeTruthy();
+    expect(stemCard().textContent).toContain("72 of 150 days");
+  });
+
+  it("unknown (the second mockup): days used only, 'Not known yet', two ways to add, never a number left", async () => {
+    server.periods = [stemPeriod(null)];
+    renderPage();
+    await screen.findByText("Before STEM OPT");
+    const card = stemCard();
+    expect(card.textContent).toContain("29 days used");
+    expect(card.textContent).toContain("on STEM OPT, estimate, confirm with your DSO");
+    expect(card.textContent).not.toContain("of 150 days");
+    expect(card.textContent).not.toMatch(/\d+ left/);
+
+    const before = within(card).getByRole("region", { name: "Before STEM OPT" });
+    expect(within(before).getByText("Not known yet")).toBeTruthy();
+    expect(within(before).getByText("Needed for days left")).toBeTruthy();
+    expect(before.textContent).toContain("The 150 days include the days you used on OPT. Add either of these:");
+    expect(before.textContent).toContain("Not sure? Ask your DSO. They can see it in SEVIS.");
+
+    fireEvent.click(within(before).getByRole("button", { name: "Type the number of days" }));
+    const edit = screen.getByRole("dialog", { name: "Edit period" });
+    expect(document.activeElement).toBe(field(edit, PRIOR_LABEL));
+    fireEvent.click(within(edit).getByRole("button", { name: "Cancel" }));
+
+    fireEvent.click(within(before).getByRole("button", { name: "Add my OPT period" }));
+    const add = screen.getByRole("dialog", { name: "Add a period" });
+    expect((within(add).getByRole("radio", { name: "OPT" }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("when the OPT and the typed number differ, the OPT wins and a note says so", async () => {
+    server.periods = [workedOpt, stemPeriod(40)];
+    renderPage();
+    await screen.findByText("Before STEM OPT");
+    expect(within(stemCard()).getByText("Dogear uses your OPT period's 43 days. You entered 40.")).toBeTruthy();
+  });
+
+  it("a gap between OPT and STEM: the approved note, with the number of days", async () => {
+    // OPT ends Jan 31, 2027; STEM starts Mar 1, 2027: February's 28 days are a gap.
+    server.periods = [workedOpt, period("stem-1", "stem_opt", "2027-03-01", "2029-02-28")];
+    renderPage();
+    await screen.findByText("Before STEM OPT");
+    const card = screen.getByRole("article", { name: "STEM OPT, Mar 1, 2027 – Feb 28, 2029" });
+    expect(
+      within(card).getByText(
+        "These 28 days between your OPT and STEM OPT aren't counted. If your OPT was extended while your STEM application was pending, extend your OPT end date so those days count. Ask your DSO.",
+      ),
+    ).toBeTruthy();
+  });
+});

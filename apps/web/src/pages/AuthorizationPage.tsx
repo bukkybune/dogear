@@ -16,7 +16,7 @@ import {
   type JobDialogState,
   type PeriodDialogState,
 } from "./authorization/Dialogs";
-import { BasicPeriodCard, OptPeriodCard } from "./authorization/PeriodCards";
+import { BasicPeriodCard, OptPeriodCard, StemPeriodCard } from "./authorization/PeriodCards";
 import { SetupFlow } from "./authorization/SetupFlow";
 import { SetupSummary } from "./authorization/SetupSummary";
 import { SummaryCards } from "./authorization/SummaryCards";
@@ -260,12 +260,17 @@ export function AuthorizationPage() {
     );
   }
 
-  const current = currentPeriod(periods, today, ["opt"]);
+  // The period the summary follows: OPT or STEM OPT, whichever includes
+  // today (else the next one, else the latest ended).
+  const current = currentPeriod(periods, today, ["opt", "stem_opt"]);
   const timeline = buildTimeline(periods, today);
   const cardActions = {
     onEditPeriod: (period: AuthorizationPeriodWithJobs) => setPeriodDialog({ mode: "edit", period }),
     onAddJob: (period: AuthorizationPeriodWithJobs) => setJobDialog({ period }),
     onEditJob: (period: AuthorizationPeriodWithJobs, job: EmploymentRecord) => setJobDialog({ period, job }),
+    // "Before STEM OPT" when not known yet: type the number, or add the OPT.
+    onTypePriorDays: (period: AuthorizationPeriodWithJobs) => setPeriodDialog({ mode: "edit", period, focus: "priorDays" }),
+    onAddOpt: () => addPeriod("opt"),
   };
   // The current period's card first, then the rest, newest first.
   const ordered = [...periods].sort((a, b) => {
@@ -284,6 +289,14 @@ export function AuthorizationPage() {
         {ordered.map((period) =>
           period.type === "opt" ? (
             <OptPeriodCard key={period.id} period={{ ...period, type: "opt" }} today={today} {...cardActions} />
+          ) : period.type === "stem_opt" ? (
+            <StemPeriodCard
+              key={period.id}
+              period={{ ...period, type: "stem_opt" }}
+              periods={periods}
+              today={today}
+              {...cardActions}
+            />
           ) : (
             <BasicPeriodCard key={period.id} period={period} onEditPeriod={cardActions.onEditPeriod} />
           ),
@@ -297,9 +310,6 @@ export function AuthorizationPage() {
             <button type="button" className="link-button" onClick={() => setShowingRules(true)}>
               Open
             </button>
-          </li>
-          <li>
-            <span>Your school's international office (DSO) can confirm your dates and days.</span>
           </li>
         </ul>
       </section>

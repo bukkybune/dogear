@@ -4,9 +4,13 @@ import {
   AUTHORIZATION_DATE_MIN,
   AUTHORIZATION_RULES,
   AUTHORIZATION_TYPES,
+  countUnemployment,
   createJobSchema,
   createPeriodSchema,
   EMPLOYER_MAX,
+  findBaseOpt,
+  isCalendarDay,
+  PRIOR_UNEMPLOYMENT_DAYS_MAX,
   HOURS_PER_WEEK_MAX,
   HOURS_PER_WEEK_MIN,
   JOB_TITLE_MAX,
@@ -36,7 +40,7 @@ import {
   useUpdateJob,
   useUpdatePeriod,
 } from "../../lib/authorization";
-import { AVAILABLE_TYPES, deleteAllSummary, formatLegalDay, TYPE_LABELS } from "../../lib/authorization-view";
+import { AVAILABLE_TYPES, deleteAllSummary, formatLegalDay, PRIOR_DAYS_LABEL, TYPE_LABELS } from "../../lib/authorization-view";
 import { FormError } from "../FormError";
 
 type FieldErrors = Partial<Record<string, string>>;
@@ -62,7 +66,10 @@ const LIMIT_TEXT: Record<AuthorizationType, { value: string; help: string }> = {
 
 // --- Period -----------------------------------------------------------------
 
-export type PeriodDialogState = { mode: "add"; type: AuthorizationType } | { mode: "edit"; period: AuthorizationPeriodWithJobs };
+// focus: "priorDays" opens the form on the STEM "days before" field.
+export type PeriodDialogState =
+  | { mode: "add"; type: AuthorizationType }
+  | { mode: "edit"; period: AuthorizationPeriodWithJobs; focus?: "priorDays" };
 
 export function PeriodDialog({
   state,
@@ -101,6 +108,8 @@ function PeriodForm({
   // not something the user typed. Only then may a new start replace it.
   const [endSuggested, setEndSuggested] = useState(false);
   const [note, setNote] = useState(editing?.note ?? "");
+  // STEM only: the days used before it, typed ("" = not known).
+  const [priorDays, setPriorDays] = useState(editing?.priorUnemploymentDays?.toString() ?? "");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -113,7 +122,17 @@ function PeriodForm({
     event.preventDefault();
     setFieldErrors({});
     setFormError(null);
-    const input = { type, startDate, endDate: endDate || null, note: note.trim() || null };
+    // The typed days apply only to STEM OPT, and only when no OPT period is
+    // paired (that one's days are used instead, so the number stays as is).
+    const priorUnemploymentDays =
+      type !== "stem_opt" || pairedOpt ? undefined : priorDays.trim() === "" ? null : Number(priorDays);
+    const input = {
+      type,
+      startDate,
+      endDate: endDate || null,
+      note: note.trim() || null,
+      ...(priorUnemploymentDays !== undefined && { priorUnemploymentDays }),
+    };
     const check = (editing ? updatePeriodSchema : createPeriodSchema).safeParse(input);
     if (!check.success) {
       setFieldErrors(toFieldErrors(check.error.issues));
@@ -153,10 +172,14 @@ function PeriodForm({
   }
 
   const others = periods.filter((p) => p.id !== editing?.id);
+  // The OPT period this STEM period would carry over from, if any (D-S10).
+  const pairedOpt =
+    type === "stem_opt" && isCalendarDay(startDate) ? findBaseOpt({ type, startDate, endDate: endDate || null }, others) : null;
+  const pairedOptDays = pairedOpt ? countUnemployment({ ...pairedOpt, type: "opt" }, pairedOpt.jobs, today).used : null;
   const secondOpt = type === "opt" && others.some((p) => p.type === "opt");
   const typeHelp = typeLocked
     ? "The type cannot change while this period has jobs."
-    : "STEM OPT, CPT and Other are coming soon.";
+    : "CPT and Other are coming soon.";
   const limitHelp =
     LIMIT_TEXT[type].help + (type === "opt" && showStemTotal(others, endDate || null, today) ? STEM_TOTAL_HELP : "");
 
@@ -225,6 +248,24 @@ function PeriodForm({
       <Field label="Unemployment limit" help={limitHelp} wide>
         <input readOnly className="auth-readonly" value={LIMIT_TEXT[type].value} />
       </Field>
+
+      {type === "stem_opt" &&
+        (pairedOpt ? (
+          <p className="form-wide auth-small">Dogear uses your OPT period's days ({pairedOptDays}).</p>
+        ) : (
+          <Field label={PRIOR_DAYS_LABEL} hint="If known" help="Ask your DSO. They can see it in SEVIS." error={fieldErrors.priorUnemploymentDays} wide>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={PRIOR_UNEMPLOYMENT_DAYS_MAX}
+              step={1}
+              value={priorDays}
+              data-autofocus={state.mode === "edit" && state.focus === "priorDays" ? "" : undefined}
+              onChange={(e) => setPriorDays(e.target.value)}
+            />
+          </Field>
+        ))}
 
       <Field label="Note" hint="Optional" error={fieldErrors.note} wide>
         <textarea rows={3} maxLength={PERIOD_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
