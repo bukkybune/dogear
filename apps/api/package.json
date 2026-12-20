@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "check:refresh-reuse": "tsx --env-file=.env --env-file=.env.test scripts/check-refresh-token-reuse.ts"
+    "check:refresh-reuse": "tsx --env-file=.env --env-file=.env.test scripts/check-refresh-token-reuse.ts",
+    "check:rules": "tsx scripts/check-rules.ts"
   },
   "dependencies": {
     "@dogear/shared": "workspace:*",
