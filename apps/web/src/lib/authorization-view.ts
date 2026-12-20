@@ -227,3 +227,12 @@ export function placeAxisLabels(lefts: number[], widthPx: number, labelPx = AXIS
     return { left, anchor: fit[0], visible: true };
   });
 }
+
+// What "Delete all" will remove, in words: "2 periods, 3 jobs and your setup
+// answers", "1 period and 0 jobs", or "your setup answers".
+export function deleteAllSummary(periods: number, jobs: number, hasSetup: boolean): string {
+  const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+  const items = periods > 0 ? [count(periods, "period"), count(jobs, "job")] : [];
+  if (hasSetup) items.push("your setup answers");
+  return items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : (items[0] ?? "nothing");
+}

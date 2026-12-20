@@ -63,7 +63,7 @@ const TILES: { type: AuthorizationType; text: string }[] = [
 ];
 
 export function AuthorizationPage() {
-  const { data, isPending, isError, error, refetch } = useAuthorization();
+  const { data, isPending, isError, error, refetch, isFetching } = useAuthorization();
   const setEnabled = useSetAuthorizationEnabled();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -86,8 +86,10 @@ export function AuthorizationPage() {
     setSetupOpen(true);
   }
 
-  // First visit: nothing saved and nothing added. Opens once per visit.
-  const firstVisit = data?.enabled === true && data.periods.length === 0 && setupStage(data.setup, []).stage === "ask";
+  // First visit: nothing saved and nothing added. Opens once per visit, and
+  // only on data fetched for this visit (never on an old cached answer).
+  const firstVisit =
+    !isFetching && data?.enabled === true && data.periods.length === 0 && setupStage(data.setup, []).stage === "ask";
   useEffect(() => {
     if (firstVisit && !autoOpened.current) {
       autoOpened.current = true;

@@ -36,7 +36,7 @@ import {
   useUpdateJob,
   useUpdatePeriod,
 } from "../../lib/authorization";
-import { AVAILABLE_TYPES, formatLegalDay, TYPE_LABELS } from "../../lib/authorization-view";
+import { AVAILABLE_TYPES, deleteAllSummary, formatLegalDay, TYPE_LABELS } from "../../lib/authorization-view";
 import { FormError } from "../FormError";
 
 type FieldErrors = Partial<Record<string, string>>;
@@ -454,17 +454,17 @@ export function DeleteAllDialog({
   onClose,
   onDeleted,
   periods,
+  hasSetup,
 }: {
   open: boolean;
   onClose: () => void;
   onDeleted: () => void;
   periods: AuthorizationPeriodWithJobs[];
+  hasSetup: boolean;
 }) {
   const remove = useDeleteAllAuthorization();
   const [error, setError] = useState<string | null>(null);
   const jobs = periods.reduce((n, p) => n + p.jobs.length, 0);
-  const periodText = periods.length === 1 ? "1 period" : `${periods.length} periods`;
-  const jobText = jobs === 1 ? "1 job" : `${jobs} jobs`;
 
   async function handleDelete() {
     setError(null);
@@ -479,7 +479,7 @@ export function DeleteAllDialog({
   return (
     <Dialog open={open} onClose={onClose} title="Delete all work authorization data?">
       <p>
-        This removes {periodText} and {jobText} from Dogear. It cannot be undone.
+        This removes {deleteAllSummary(periods.length, jobs, hasSetup)} from Dogear. It cannot be undone.
       </p>
       <FormError message={error} />
       <div className="form-actions">

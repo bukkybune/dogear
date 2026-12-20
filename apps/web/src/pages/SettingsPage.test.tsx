@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import type { AuthorizationPeriodWithJobs, AuthorizationResponse, MeResponse } from "@dogear/shared";
+import type { AuthorizationPeriodWithJobs, AuthorizationResponse, AuthorizationSetup, MeResponse } from "@dogear/shared";
+import { queryKeys } from "../lib/query";
 
 vi.mock("../lib/api", async () => ({
   api: { getMe: vi.fn(), updateMe: vi.fn(), getAuthorization: vi.fn(), deleteAllAuthorization: vi.fn() },
@@ -58,8 +59,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-function renderSettings() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderSettings(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const router = createMemoryRouter([{ path: "/settings", element: <ToastProvider><SettingsPage /></ToastProvider> }], {
     initialEntries: ["/settings"],
   });
@@ -117,5 +117,56 @@ describe("Settings: delete all authorization data", () => {
     expect(await screen.findByText("All work authorization data was deleted.")).toBeTruthy();
     expect(mocked.deleteAllAuthorization).toHaveBeenCalledOnce();
     expect(await screen.findByText("You have no work authorization data saved.")).toBeTruthy();
+  });
+});
+
+describe("bug 3: the delete button counts every kind of authorization data, and is never stale", () => {
+  const studentAnswers: AuthorizationSetup = {
+    situation: "student",
+    programEndDate: "2027-05-15",
+    requestedStartDate: null,
+    skippedAt: null,
+    updatedAt: "2026-12-20T12:00:00.000Z",
+  };
+  const button = () => screen.getByRole("button", { name: "Delete all authorization data" }) as HTMLButtonElement;
+
+  it("(a) is enabled when only survey answers are saved, and says it removes them", async () => {
+    authorization = { enabled: true, setup: studentAnswers, periods: [] };
+    renderSettings();
+    await waitFor(() => expect(button().disabled).toBe(false));
+    expect(screen.queryByText("You have no work authorization data saved.")).toBeNull();
+    fireEvent.click(button());
+    const dialog = screen.getByRole("dialog", { name: "Delete all work authorization data?" });
+    expect(dialog.textContent).toContain("This removes your setup answers from Dogear. It cannot be undone.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete all" }));
+    await waitFor(() => expect(mocked.deleteAllAuthorization).toHaveBeenCalledOnce());
+  });
+
+  it("(b) shows data added elsewhere even when the cache is still 'fresh' (app settings: 30 s)", async () => {
+    // The app's real query settings, with an old "nothing saved" answer cached.
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    queryClient.setQueryData(queryKeys.authorization, { enabled: true, setup: null, periods: [] });
+    authorization = { enabled: true, setup: null, periods: [period("added-elsewhere", 0)] };
+    renderSettings(queryClient);
+    await waitFor(() => expect(button().disabled).toBe(false));
+  });
+
+  it("follows changes made elsewhere in the app without a reload", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    renderSettings(queryClient);
+    await waitFor(() => expect(screen.getByText("You have no work authorization data saved.")).toBeTruthy());
+    // A mutation on the Authorization page invalidates the shared query.
+    authorization = { enabled: true, setup: studentAnswers, periods: [] };
+    await queryClient.invalidateQueries({ queryKey: queryKeys.authorization });
+    await waitFor(() => expect(button().disabled).toBe(false));
+  });
+});
+
+describe("deleteAllSummary", () => {
+  it("names what will go", async () => {
+    const { deleteAllSummary } = await import("../lib/authorization-view");
+    expect(deleteAllSummary(1, 0, false)).toBe("1 period and 0 jobs");
+    expect(deleteAllSummary(2, 3, true)).toBe("2 periods, 3 jobs and your setup answers");
+    expect(deleteAllSummary(0, 0, true)).toBe("your setup answers");
   });
 });

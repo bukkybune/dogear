@@ -20,6 +20,10 @@ export function SettingsPage() {
 
   const enabled = me.data?.profile?.authorizationEnabled;
   const periods = authorization.data?.periods ?? [];
+  // Any authorization data at all: periods (and their jobs) or saved setup
+  // answers. Survey answers alone are data too and can be deleted.
+  const hasSetup = (authorization.data?.setup ?? null) !== null;
+  const hasData = periods.length > 0 || hasSetup;
 
   function toggle() {
     if (enabled === undefined) return;
@@ -65,14 +69,14 @@ export function SettingsPage() {
         <h2 id="settings-authorization-data">Work authorization data</h2>
         <div className="settings-row">
           <p className="auth-small">
-            {periods.length > 0
-              ? "Delete every period and job you saved for work authorization. This cannot be undone."
+            {hasData
+              ? "Delete everything you saved for work authorization: periods, jobs and setup answers. This cannot be undone."
               : "You have no work authorization data saved."}
           </p>
           <button
             type="button"
             className="button-danger"
-            disabled={periods.length === 0}
+            disabled={!hasData}
             onClick={() => setDeletingAll(true)}
           >
             Delete all authorization data
@@ -83,6 +87,7 @@ export function SettingsPage() {
       <DeleteAllDialog
         open={deletingAll}
         periods={periods}
+        hasSetup={hasSetup}
         onClose={() => setDeletingAll(false)}
         onDeleted={() => {
           setDeletingAll(false);

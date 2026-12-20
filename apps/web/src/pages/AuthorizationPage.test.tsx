@@ -84,8 +84,7 @@ afterEach(() => {
 
 // Like the app: one ToastProvider around every page (AppShell), so a toast
 // survives moving from Authorization to the Tracker.
-function renderPage() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderPage(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   const router = createMemoryRouter(
     [
       {
@@ -741,5 +740,17 @@ describe("bug 1: setup date checks (today Dec 20, 2026)", () => {
     server.setup = { ...SKIPPED, skippedAt: null, situation: "student", programEndDate: "2027-05-15" };
     renderPage();
     expect(await screen.findByText(/You could apply for OPT from Feb 14, 2027 \(an estimate\)\./)).toBeTruthy();
+  });
+});
+
+describe("bug 3: no decisions on a stale cache", () => {
+  it("does not open the setup survey because of old 'empty' data when the account has a period", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000 } } });
+    queryClient.setQueryData(["authorization"], { enabled: true, setup: null, periods: [] });
+    server = { enabled: true, setup: null, periods: [mockupOpt] };
+    renderPage(queryClient);
+    expect(await screen.findByText("Unemployment days")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(mocked.saveSetup).not.toHaveBeenCalled();
   });
 });

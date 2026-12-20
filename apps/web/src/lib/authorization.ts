@@ -8,8 +8,16 @@ import { queryKeys } from "./query";
 // memory only (TanStack Query's cache, cleared on sign-out), never in
 // localStorage.
 
+// Always refetched when a page that shows it mounts, even within the usual
+// 30 s freshness: data added in another tab or device must never leave a
+// page deciding on an old answer (a disabled delete button, or the setup
+// survey opening for someone who already has a period).
 export function useAuthorization() {
-  return useQuery({ queryKey: queryKeys.authorization, queryFn: () => api.getAuthorization() });
+  return useQuery({
+    queryKey: queryKeys.authorization,
+    queryFn: () => api.getAuthorization(),
+    refetchOnMount: "always",
+  });
 }
 
 function useAuthorizationMutation<TInput, TResult>(mutationFn: (input: TInput) => Promise<TResult>) {
