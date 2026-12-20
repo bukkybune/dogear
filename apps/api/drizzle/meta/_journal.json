@@ -43,6 +43,13 @@
       "when": 1797784775500,
       "tag": "0005_authorization_setup",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797789831743,
+      "tag": "0006_stem_prior_days",
+      "breakpoints": true
     }
   ]
 }

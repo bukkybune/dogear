@@ -412,3 +412,82 @@ describe("nothing from this module reaches the logs", () => {
     expect(text).not.toContain("2026-10-01");
   });
 });
+
+describe("STEM OPT: days used before (priorUnemploymentDays)", () => {
+  const STEM_TYPED = { ...STEM, priorUnemploymentDays: 43 };
+
+  it("is saved on a STEM period, returned, and cleared with null", async () => {
+    const created = await addPeriod(STEM_TYPED);
+    expect(created.priorUnemploymentDays).toBe(43);
+    expect((await page()).periods[0]!.priorUnemploymentDays).toBe(43);
+    const cleared = await call({ method: "PATCH", url: `/authorization/periods/${created.id}`, body: { priorUnemploymentDays: null } });
+    expect(cleared.json().priorUnemploymentDays).toBeNull();
+    const plain = await addPeriod({ type: "opt", startDate: "2020-01-01", endDate: "2020-12-31" });
+    expect(plain.priorUnemploymentDays).toBeNull();
+  });
+
+  it("is refused on other types, even in a PATCH that does not name the type", async () => {
+    const res = await call({ method: "POST", url: "/authorization/periods", body: { ...OPT, priorUnemploymentDays: 10 } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.fields[0].path).toBe("priorUnemploymentDays");
+
+    const opt = await addPeriod(OPT);
+    const patch = await call({ method: "PATCH", url: `/authorization/periods/${opt.id}`, body: { priorUnemploymentDays: 10 } });
+    expect(patch.statusCode).toBe(400);
+    expect(patch.json().error.fields).toEqual([{ path: "priorUnemploymentDays", message: "Only for STEM OPT periods." }]);
+    expect((await page()).periods[0]!.priorUnemploymentDays).toBeNull();
+  });
+
+  it("is refused outside 0 to 90 with the DSO message", async () => {
+    for (const days of [-1, 91, 12.5]) {
+      const res = await call({ method: "POST", url: "/authorization/periods", body: { ...STEM, priorUnemploymentDays: days } });
+      expect(res.statusCode, String(days)).toBe(400);
+    }
+    const over = await call({ method: "POST", url: "/authorization/periods", body: { ...STEM, priorUnemploymentDays: 91 } });
+    expect(over.json().error.fields[0].message).toBe("OPT allows at most 90 days. If you had more, talk to your DSO.");
+  });
+
+  it("changing a STEM period to another type clears it (D-S5)", async () => {
+    const created = await addPeriod(STEM_TYPED);
+    const res = await call({ method: "PATCH", url: `/authorization/periods/${created.id}`, body: { type: "other" } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ type: "other", priorUnemploymentDays: null });
+  });
+
+  it("can be set on a period that becomes STEM in the same edit", async () => {
+    const other = await addPeriod({ type: "other", startDate: "2027-10-01", endDate: "2029-09-30" });
+    const res = await call({ method: "PATCH", url: `/authorization/periods/${other.id}`, body: { type: "stem_opt", priorUnemploymentDays: 20 } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ type: "stem_opt", priorUnemploymentDays: 20 });
+  });
+
+  it("another user can neither read nor change it", async () => {
+    const created = await addPeriod(STEM_TYPED);
+    expect((await page(tokenB)).periods).toEqual([]);
+    const res = await call({ method: "PATCH", url: `/authorization/periods/${created.id}`, body: { priorUnemploymentDays: 1 }, token: tokenB });
+    expect(res.statusCode).toBe(404);
+    expect((await page()).periods[0]!.priorUnemploymentDays).toBe(43);
+  });
+
+  it("never appears in the logs", async () => {
+    const lines: string[] = [];
+    const stream = new Writable({ write(chunk, _e, done) { lines.push(chunk.toString()); done(); } });
+    const logged = buildApp({ logger: { ...loggerOptions, stream } });
+    await logged.inject({
+      method: "POST",
+      url: "/authorization/periods",
+      headers: { ...bearer(tokenA), "content-type": "application/json" },
+      payload: JSON.stringify({ ...STEM, priorUnemploymentDays: 77 }),
+    });
+    await logged.inject({
+      method: "POST",
+      url: "/authorization/periods",
+      headers: { ...bearer(tokenA), "content-type": "application/json" },
+      payload: JSON.stringify({ ...OPT, priorUnemploymentDays: 77 }), // 400
+    });
+    await logged.close();
+    const text = lines.join("");
+    expect(text).not.toContain("priorUnemploymentDays");
+    expect(text).not.toContain("prior_unemployment_days");
+  });
+});

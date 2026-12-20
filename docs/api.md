@@ -164,11 +164,12 @@ Every column is written each time, so switching situation clears the dates the n
 | `startDate` | required |
 | `endDate` | optional or null (not known yet) |
 | `note` | optional or null; up to 2000 characters; blank counts as none |
+| `priorUnemploymentDays` | optional or null; integer 0–90; **STEM OPT periods only** (400 otherwise; database CHECKs too). The unemployment days used before this STEM period, as the user typed them. Used only when no OPT period is paired with it; unknown (null) is never treated as 0 |
 
 `201` with the period and `jobs: []`. `409 too_many_periods` past 20 per user, `409 period_overlap`.
 
 #### `PATCH /authorization/periods/:id`
-Same fields, all optional; `null` clears `endDate` and `note`. `type` can change only while the period has no jobs (`400` on `type`). An empty body is `400`. `200` with the period (without jobs).
+Same fields, all optional; `null` clears `endDate`, `note` and `priorUnemploymentDays`. `type` can change only while the period has no jobs (`400` on `type`). `priorUnemploymentDays` is checked against the type the period will have (`400` on that field if not STEM OPT); changing a STEM OPT period to another type clears it. An empty body is `400`. `200` with the period (without jobs).
 
 #### `DELETE /authorization/periods/:id`
 `204`; its jobs go too (`ON DELETE CASCADE`). `404` the second time.
@@ -203,7 +204,7 @@ ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduled
 ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
 Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, createdAt, updatedAt }
-AuthorizationPeriod = { id, type, startDate, endDate, note, createdAt, updatedAt }   // no userId, no limit
+AuthorizationPeriod = { id, type, startDate, endDate, note, priorUnemploymentDays, createdAt, updatedAt }   // no userId, no limit
 AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: EmploymentRecord[] }
 EmploymentRecord = { id, employer, jobTitle, startDate, endDate, hoursPerWeek, paid, relatedToField, createdAt, updatedAt }
 AuthorizationSetup = { situation, programEndDate, requestedStartDate, skippedAt, updatedAt }   // situation null when skipped

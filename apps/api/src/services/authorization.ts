@@ -35,6 +35,7 @@ const periodColumns = {
   startDate: authorizationPeriods.startDate,
   endDate: authorizationPeriods.endDate,
   note: authorizationPeriods.note,
+  priorUnemploymentDays: authorizationPeriods.priorUnemploymentDays,
   createdAt: authorizationPeriods.createdAt,
   updatedAt: authorizationPeriods.updatedAt,
 };
@@ -178,6 +179,7 @@ const toPeriod = (row: typeof authorizationPeriods.$inferSelect) => ({
   startDate: row.startDate,
   endDate: row.endDate,
   note: row.note,
+  priorUnemploymentDays: row.priorUnemploymentDays,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
 });
@@ -199,7 +201,14 @@ export async function createPeriod(db: Db, userId: string, input: CreatePeriod) 
 
     const [row] = await tx
       .insert(authorizationPeriods)
-      .values({ userId, type: input.type, startDate: input.startDate, endDate, note: input.note ?? null })
+      .values({
+        userId,
+        type: input.type,
+        startDate: input.startDate,
+        endDate,
+        note: input.note ?? null,
+        priorUnemploymentDays: input.priorUnemploymentDays ?? null,
+      })
       .returning();
     if (!row) throw new Error("Insert returned no row");
     return { ...toPeriod(row), jobs: [] };
@@ -238,6 +247,15 @@ export async function updatePeriod(db: Db, userId: string, periodId: string, inp
       }
     }
 
+    // Days used before STEM belong to STEM periods only, judged on the type
+    // the period will have. A period that stops being STEM loses them.
+    if (next.type !== "stem_opt" && input.priorUnemploymentDays != null) {
+      throw new ApiError(400, "invalid_input", "Some fields are missing or invalid.", [
+        { path: "priorUnemploymentDays", message: "Only for STEM OPT periods." },
+      ]);
+    }
+    const clearPriorDays = current.type === "stem_opt" && next.type !== "stem_opt";
+
     await assertNoOverlap(tx, userId, next, periodId);
 
     const [row] = await tx
@@ -247,6 +265,8 @@ export async function updatePeriod(db: Db, userId: string, periodId: string, inp
         ...(input.startDate !== undefined && { startDate: input.startDate }),
         ...(input.endDate !== undefined && { endDate: input.endDate }),
         ...(input.note !== undefined && { note: input.note }),
+        ...(input.priorUnemploymentDays !== undefined && { priorUnemploymentDays: input.priorUnemploymentDays }),
+        ...(clearPriorDays && { priorUnemploymentDays: null }),
       })
       .where(and(eq(authorizationPeriods.id, periodId), eq(authorizationPeriods.userId, userId)))
       .returning();

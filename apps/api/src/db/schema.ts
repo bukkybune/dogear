@@ -28,6 +28,7 @@ import {
   INTERVIEW_TYPES,
   JOB_TITLE_MAX,
   PERIOD_NOTE_MAX,
+  PRIOR_UNEMPLOYMENT_DAYS_MAX,
 } from "@dogear/shared";
 
 // Enum values come from packages/shared, so the database, zod validation,
@@ -171,11 +172,19 @@ export const authorizationPeriods = pgTable(
     // Null while the end date is not known yet.
     endDate: date("end_date", { mode: "string" }),
     note: text("note"),
+    // STEM OPT only: the unemployment days used before it, as typed by the
+    // user (null = not typed). Used only when no OPT period is paired.
+    priorUnemploymentDays: integer("prior_unemployment_days"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index("authorization_periods_user_start_idx").on(t.userId, t.startDate),
+    check("authorization_periods_prior_days_only_stem", sql`${t.priorUnemploymentDays} is null or ${t.type} = 'stem_opt'`),
+    check(
+      "authorization_periods_prior_days_range",
+      sql`${t.priorUnemploymentDays} is null or ${t.priorUnemploymentDays} between 0 and ${n(PRIOR_UNEMPLOYMENT_DAYS_MAX)}`,
+    ),
     // The API validates these too; the constraints make them hold for any writer.
     check("authorization_periods_dates_ordered", sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
     check("authorization_periods_note_length", sql`${t.note} is null or char_length(${t.note}) <= ${n(PERIOD_NOTE_MAX)}`),

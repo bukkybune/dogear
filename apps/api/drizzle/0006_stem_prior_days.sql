@@ -1,0 +1,3 @@
+ALTER TABLE "authorization_periods" ADD COLUMN "prior_unemployment_days" integer;--> statement-breakpoint
+ALTER TABLE "authorization_periods" ADD CONSTRAINT "authorization_periods_prior_days_only_stem" CHECK ("authorization_periods"."prior_unemployment_days" is null or "authorization_periods"."type" = 'stem_opt');--> statement-breakpoint
+ALTER TABLE "authorization_periods" ADD CONSTRAINT "authorization_periods_prior_days_range" CHECK ("authorization_periods"."prior_unemployment_days" is null or "authorization_periods"."prior_unemployment_days" between 0 and 90);

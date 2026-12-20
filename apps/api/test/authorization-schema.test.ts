@@ -166,6 +166,25 @@ describe("authorization_setup constraints", () => {
   });
 });
 
+describe("prior_unemployment_days constraints (migration 0006)", () => {
+  it("only on STEM periods, from 0 to 90", async () => {
+    await rolledBack(async (tx) => {
+      expect(await attempt(tx, (sp) => insertPeriod(sp, { type: "stem_opt", prior_unemployment_days: 43 }))).toBe("ok");
+      expect(await attempt(tx, (sp) => insertPeriod(sp, { type: "stem_opt", prior_unemployment_days: 0 }))).toBe("ok");
+      expect(await attempt(tx, (sp) => insertPeriod(sp, { type: "stem_opt", prior_unemployment_days: 90 }))).toBe("ok");
+      expect(await attempt(tx, (sp) => insertPeriod(sp, { type: "stem_opt", prior_unemployment_days: 91 }))).toBe(
+        "23514 authorization_periods_prior_days_range",
+      );
+      expect(await attempt(tx, (sp) => insertPeriod(sp, { type: "stem_opt", prior_unemployment_days: -1 }))).toBe(
+        "23514 authorization_periods_prior_days_range",
+      );
+      expect(await attempt(tx, (sp) => insertPeriod(sp, { type: "opt", prior_unemployment_days: 10 }))).toBe(
+        "23514 authorization_periods_prior_days_only_stem",
+      );
+    });
+  });
+});
+
 describe("rolled back for real", () => {
   it("left no authorization rows for test user 2 behind", async () => {
     const rows = await sql<{ count: number }[]>`select count(*)::int as count from authorization_periods where user_id = ${userA}`;
