@@ -16,6 +16,7 @@ import {
   showStemTotal,
   SOURCES,
   suggestedEndDate,
+  WATCH,
   updateJobSchema,
   updatePeriodSchema,
   type AuthorizationPeriodWithJobs,
@@ -510,6 +511,13 @@ const RULE_TEXT: { key: keyof typeof RULE_BASIS; text: string }[] = [
   { key: "todayCounts", text: "Dogear counts today too." },
   { key: "daysAbroadCount", text: "Days outside the U.S. count unless you are employed (including authorized leave or travel for the job)." },
   { key: "optMinHours", text: "A job stops the count when it is at least 20 hours a week and related to your field of study." },
+  { key: "optTwelveMonthsPerLevel", text: "OPT is up to 12 months per degree level. Moving to a higher degree level allows another 12." },
+  {
+    key: "optShorterThan12Months",
+    text: "OPT can be shorter than 12 months, for example when you used pre-completion OPT at the same level. Check your EAD card.",
+  },
+  { key: "noWorkBeforeEad", text: "You cannot start working before the start date on your EAD card." },
+  { key: "preCompletionNoCounter", text: "Pre-completion OPT and CPT have no unemployment counter." },
   { key: "optCombineJobs", text: "On OPT, related jobs can add up to 20 hours." },
   { key: "stemMinHoursPerEmployer", text: "On STEM OPT, each employer must give at least 20 hours a week." },
   { key: "optUnpaidCounts", text: "On OPT, unpaid or volunteer work in your field can count." },
@@ -547,6 +555,45 @@ export function RulesDialog({ open, onClose }: { open: boolean; onClose: () => v
         })}
       </ul>
       <p className="auth-small">Rules last checked on {formatLegalDay(RULES_CHECKED_ON)}.</p>
+
+      <h3 className="auth-watch-title">Pending changes we are watching</h3>
+      <p className="auth-small">Not used in any count. Each says who reports it.</p>
+      <ul className="auth-rules auth-watch">
+        {WATCH.map((item) => (
+          <li key={item.key}>
+            <p>
+              <strong>{item.title}</strong>
+            </p>
+            <p>{item.status}</p>
+            <p className="auth-small auth-note">{item.reportedBy}</p>
+            <p className="auth-small">{item.wouldChange}</p>
+            <p className="auth-small">
+              {item.officialSources.map((key, i) => (
+                <span key={key}>
+                  {i > 0 && ", "}
+                  <a href={SOURCES[key].url} target="_blank" rel="noopener noreferrer">
+                    {SOURCES[key].title}
+                  </a>
+                </span>
+              ))}
+            </p>
+            {item.otherSources.length > 0 && (
+              <p className="auth-small">
+                Law firm and university reports:{" "}
+                {item.otherSources.map((source, i) => (
+                  <span key={source.url}>
+                    {i > 0 && ", "}
+                    <a href={source.url} target="_blank" rel="noopener noreferrer">
+                      {source.title}
+                    </a>
+                  </span>
+                ))}
+              </p>
+            )}
+            <p className="auth-small">Checked {formatLegalDay(item.checkedOn)}.</p>
+          </li>
+        ))}
+      </ul>
     </Dialog>
   );
 }

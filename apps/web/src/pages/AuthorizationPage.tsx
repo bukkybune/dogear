@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
+import { rulesAge, type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
 import { PageHeader } from "../layout/PageHeader";
 import { useAuthorization } from "../lib/authorization";
 import { useSetAuthorizationEnabled } from "../lib/me";
-import { AVAILABLE_TYPES, buildTimeline, currentPeriod, TYPE_LABELS } from "../lib/authorization-view";
+import { AVAILABLE_TYPES, buildTimeline, currentPeriod, formatLegalDay, TYPE_LABELS } from "../lib/authorization-view";
 import { localDay } from "../lib/dates";
 import { useToast } from "../lib/toast";
 import { useNow } from "../lib/use-now";
@@ -21,6 +21,34 @@ import { SummaryCards } from "./authorization/SummaryCards";
 import { TimelineCard } from "./authorization/TimelineCard";
 
 export const ESTIMATE_NOTE = "Estimate only. Always confirm dates and limits with your school's international office (DSO).";
+
+// The estimate note, with when the rules were last checked. Three months
+// after that (an app choice, rules.ts) it says so plainly, in words and with
+// a stronger color.
+function NoteBar({ today }: { today: string }) {
+  const age = rulesAge(today);
+  const checked = formatLegalDay(age.checkedOn);
+  if (age.stale) {
+    return (
+      <div className="auth-note-bar auth-note-bar--stale" role="note">
+        <p>
+          <span className="auth-note-icon" aria-hidden="true">!</span>
+          <strong>
+            These rules were last checked on {checked}, more than 3 months ago, and may have changed. Confirm everything
+            with your DSO before relying on these numbers.
+          </strong>
+        </p>
+        <p>{ESTIMATE_NOTE}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="auth-note-bar" role="note">
+      <p>{ESTIMATE_NOTE}</p>
+      <p className="auth-note-checked">Rules last checked {checked}.</p>
+    </div>
+  );
+}
 
 const TILES: { type: AuthorizationType; text: string }[] = [
   { type: "opt", text: "Post-completion OPT. Tracks your 90 days of unemployment from your EAD start date." },
@@ -122,7 +150,7 @@ export function AuthorizationPage() {
     );
   }
 
-  const note = <p className="auth-note-bar">{ESTIMATE_NOTE}</p>;
+  const note = <NoteBar today={today} />;
 
   if (periods.length === 0) {
     return (

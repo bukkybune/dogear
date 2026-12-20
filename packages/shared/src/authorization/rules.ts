@@ -12,46 +12,101 @@ export const RULES_CHECKED_ON = "2026-12-19";
 
 export type Confirmation = "confirmed" | "partly_confirmed" | "not_confirmed" | "app_choice";
 
-export type Source = { title: string; url: string; updated?: string };
+// A source the app links to. `expect` lists phrases the app's rules rely on;
+// `pnpm check:rules` fetches the page (or `checkUrl`, a readable copy of the
+// same text when the main URL blocks automated readers) and flags any phrase
+// that disappeared. `updated` is the page's own "Last updated" date when read.
+export type Source = { title: string; url: string; updated?: string; checkUrl?: string; expect?: readonly string[] };
 
 export const SOURCES = {
   regulation: {
-    title: "8 CFR 214.2(f)(10), Practical training",
+    title: "8 CFR 214.2(f), F-1 students (practical training)",
     url: "https://www.ecfr.gov/current/title-8/chapter-I/subchapter-B/part-214/subpart-A/section-214.2",
+    // ecfr.gov blocks automated readers; the same text, CFR 2025 edition.
+    checkUrl: "https://www.govinfo.gov/content/pkg/CFR-2025-title8-vol1/xml/CFR-2025-title8-vol1-sec214-2.xml",
+    expect: [
+      "aggregate of more than 90 days of unemployment",
+      "aggregate of more than 150 days of unemployment",
+      "12 months of practical training",
+      "up to 90 days prior to his or her program end date",
+      "more than 60 days after the student's program end date",
+      "additional 60-day period",
+      "two lifetime STEM OPT extensions",
+      "less than 20 hours per week",
+    ],
   },
   unemploymentCounter: {
     title: "SEVIS Help Hub: Unemployment Counter",
     url: "https://studyinthestates.dhs.gov/sevis-help-hub/student-records/fm-student-employment/unemployment-counter",
     updated: "2026-07-27",
+    expect: ["Count each day without employer information", "which includes any days accrued while on post-completion OPT"],
   },
   opt: {
     title: "SEVIS Help Hub: F-1 Optional Practical Training (OPT)",
     url: "https://studyinthestates.dhs.gov/sevis-help-hub/student-records/fm-student-employment/f-1-optional-practical-training-opt",
     updated: "2025-05-19",
+    expect: [
+      "can be unemployed for a total of 90 days",
+      "Start Date must be on or after the Program End Date",
+      "must not begin working before the start date on the EAD",
+    ],
   },
   stemOpt: {
     title: "SEVIS Help Hub: F-1 STEM Optional Practical Training (OPT) Extension",
     url: "https://studyinthestates.dhs.gov/sevis-help-hub/student-records/fm-student-employment/f-1-stem-optional-practical-training-opt",
     updated: "2026-07-27",
+    expect: ["can be unemployed for a total of 150 days", "E-Verify"],
   },
   stemReporting: {
     title: "STEM OPT Hub: Reporting requirements for students",
     url: "https://studyinthestates.dhs.gov/stem-opt-hub/students-stem-opt-reporting-requirements",
     updated: "2026-07-06",
+    expect: ["additional 60 days of unemployment"],
+  },
+  viewEmploymentInfo: {
+    title: "SEVIS Help Hub: View Employment Information",
+    url: "https://studyinthestates.dhs.gov/sevis-help-hub/student-records/fm-student-employment/view-employment-information",
+    updated: "2025-04-28",
+    expect: ["Not Calculated"],
   },
   cpt: {
     title: "SEVIS Help Hub: F-1 Curricular Practical Training (CPT)",
     url: "https://studyinthestates.dhs.gov/sevis-help-hub/student-records/fm-student-employment/f-1-curricular-practical-training-cpt",
     updated: "2026-08-24",
+    expect: ["One year of full-time CPT eliminates"],
   },
   uscisPolicyManual: {
     title: "USCIS Policy Manual, Volume 2, Part F, Chapter 5: Practical Training",
     url: "https://www.uscis.gov/policy-manual/volume-2-part-f-chapter-5",
+    expect: [
+      "volunteer or unpaid intern",
+      "no less than 20 hours per week by each qualifying STEM OPT employer",
+      "deducted from the post-completion OPT authorized period",
+      "up to 90 days before the expiration",
+    ],
   },
   sevpGuidance2010: {
     title: "SEVP Policy Guidance 1004-03 (2010), Update to OPT",
     url: "https://www.ice.gov/doclib/sevis/pdf/opt_policy_guidance_042010.pdf",
     updated: "2010-04-23",
+    expect: ["Each day (including weekends)"],
+  },
+  dsRuleQuickFacts: {
+    title: "DHS: Final rule establishing a fixed time period of admission (quick facts)",
+    url: "https://studyinthestates.dhs.gov/final-rule-establishing-a-fixed-time-period-of-admission-and-an-extension-of-stay-procedure-quick",
+    updated: "2026-09-10",
+    expect: ["a decrease from the previous 60-day period"],
+  },
+  cptBroadcast260802: {
+    title: "SEVP Broadcast Message 2608-02: Guidance on Curricular Practical Training",
+    url: "https://www.ice.gov/doclib/sevis/pdf/bcm_260802.pdf",
+    updated: "2026-11-20",
+    expect: ["enjoined and stayed"],
+  },
+  optFeeProposal: {
+    title: "Study in the States: DHS publishes proposed rule establishing fees for OPT",
+    url: "https://studyinthestates.dhs.gov/2026/10/dhs-publishes-proposed-rule-establishing-fees-for-optional-practical-training",
+    expect: ["Notice of Proposed Rulemaking"],
   },
 } as const satisfies Record<string, Source>;
 
@@ -191,6 +246,50 @@ export const RULE_BASIS = {
     sources: [],
     note: "The 150-day total is mentioned only when a STEM OPT period exists or the OPT ends within 120 days.",
   },
+  optFilingWindow: {
+    status: "confirmed",
+    sources: ["regulation"],
+    quote: "up to 90 days prior to his or her program end date and no later than 60 days after his or her program end date",
+    note: "Also within 30 days of the DSO's recommendation. This is the regulation text in force before the D/S rule; it governs now only if that rule's vacatur stands (see WATCH).",
+  },
+  optStartWindow: {
+    status: "confirmed",
+    sources: ["regulation", "opt"],
+    quote: "may not request a start date that is more than 60 days after the student's program end date",
+  },
+  noWorkBeforeEad: {
+    status: "confirmed",
+    sources: ["regulation", "opt"],
+    quote: "The student must not begin working before the start date on the EAD.",
+  },
+  gracePeriod: {
+    status: "confirmed",
+    sources: ["regulation"],
+    quote: "an additional 60-day period to prepare for departure from the United States or to transfer",
+    note: "60 days under the regulation in force before the D/S rule, which would have made it 30 (see WATCH). The app shows the earlier, 30-day date as the target and the 60-day date as the alternative.",
+  },
+  dayZeroIsProgramEnd: {
+    status: "app_choice",
+    sources: [],
+    note: "For '60 days after the program end date', the end date is day 0, so the last day is end + 60.",
+  },
+  stemFilingWindow: {
+    status: "partly_confirmed",
+    sources: ["regulation", "uscisPolicyManual", "stemOpt"],
+    quote: "up to 90 days prior to the expiration date of the student's current OPT employment authorization",
+    note: "Within 60 days of the DSO's recommendation (regulation). That USCIS must receive it no later than the OPT end date is SEVP guidance, not regulation text.",
+  },
+  optShorterThan12Months: {
+    status: "partly_confirmed",
+    sources: ["uscisPolicyManual", "regulation"],
+    quote: "the amount of time approved for pre-completion OPT is deducted from the post-completion OPT authorized period",
+    note: "Confirmed: pre-completion OPT at the same level is deducted (part-time counts as half, per USCIS's example), and a year of full-time CPT ends eligibility. The 14-month completion window is in the regulation, but no source read says it shortens the period. A late start shortening it: not confirmed.",
+  },
+  preCompletionNoCounter: {
+    status: "confirmed",
+    sources: ["viewEmploymentInfo", "regulation"],
+    quote: "CPT and Pre-completion OPT will display \"Not Calculated.\"",
+  },
   noCptCounter: {
     status: "confirmed",
     sources: ["cpt", "uscisPolicyManual"],
@@ -217,3 +316,77 @@ export const WARNING_THRESHOLDS = {
   // ...or while not employed with this many days left or fewer.
   atRiskWhileUnemployedDaysLeft: 30,
 } as const;
+
+// Windows around the program end date and the OPT end date. Used by the
+// setup survey to show estimates only; the sources are in RULE_BASIS.
+export const OPT_WINDOWS = {
+  filingDaysBeforeProgramEnd: 90,
+  filingDaysAfterProgramEnd: 60,
+  filingDaysAfterDsoRecommendation: 30,
+  latestStartDaysAfterProgramEnd: 60,
+  gracePeriodDays: 60,
+  // The grace period under the D/S rule (vacated, could return on appeal).
+  // The app shows the date it gives as the conservative target.
+  conservativeGracePeriodDays: 30,
+  stemFilingDaysBeforeOptEnd: 90,
+  stemFilingDaysAfterDsoRecommendation: 60,
+} as const;
+
+// --- Pending changes we are watching ------------------------------------------
+// Not rules: the app never counts with these. Each says who reports it, so a
+// report is never mistaken for an official confirmation.
+
+export type WatchItem = {
+  key: string;
+  title: string;
+  status: string;
+  reportedBy: string;
+  wouldChange: string;
+  checkedOn: string;
+  officialSources: readonly SourceKey[];
+  // Not official: law firms and universities.
+  otherSources: readonly { title: string; url: string }[];
+};
+
+export const WATCH: readonly WatchItem[] = [
+  {
+    key: "durationOfStatusRule",
+    title: "Duration of status rule (published July 17, 2026)",
+    status: "Vacated by a federal court on Nov 16, 2026. An appeal is possible.",
+    reportedBy: "Reported by law firms and universities, not yet confirmed on a government page.",
+    wouldChange: "It would have shortened the grace period after a program or OPT from 60 days to 30.",
+    checkedOn: "2026-12-20",
+    officialSources: ["dsRuleQuickFacts"],
+    otherSources: [
+      { title: "Stanford Bechtel International Center", url: "https://immigration.stanford.edu/news/duration-status-final-rule-vacated-federal-court" },
+      { title: "Clark Hill", url: "https://www.clarkhill.com/news-events/news/court-vacates-f1-j1-duration-of-status-rule/" },
+      { title: "National Law Review", url: "https://natlawreview.com/article/federal-court-vacates-dhs-rule-would-have-ended-duration-status-f-1-students" },
+    ],
+  },
+  {
+    key: "cptGuidance",
+    title: "SEVP guidance on CPT (August 2026)",
+    status: "Enjoined and stayed by a court: it should not be relied on or followed at this time.",
+    reportedBy: "Reported by ICE (SEVP) on the broadcast message itself.",
+    wouldChange: "CPT only where the training is required for every student in the program.",
+    checkedOn: "2026-12-20",
+    officialSources: ["cptBroadcast260802"],
+    otherSources: [],
+  },
+  {
+    key: "optFees",
+    title: "Proposed OPT fees (October 8, 2026)",
+    status: "A proposal only. Not in effect.",
+    reportedBy: "Reported by DHS (Study in the States).",
+    wouldChange: "New fees for OPT and its second year.",
+    checkedOn: "2026-12-20",
+    officialSources: ["optFeeProposal"],
+    otherSources: [],
+  },
+];
+
+// --- How old the rules are ------------------------------------------------------
+
+// App choice: after this many calendar months the page warns more strongly
+// that the rules may have changed.
+export const RULES_STALE_AFTER_MONTHS = 3;

@@ -341,3 +341,44 @@ describe("Add a period form", () => {
     expect(screen.getByRole("dialog", { name: "Add a period" })).toBeTruthy(); // stays open
   });
 });
+
+describe("rules age and the watch list", () => {
+  it("says when the rules were last checked", async () => {
+    renderPage();
+    const note = (await screen.findByText(ESTIMATE_NOTE)).closest("[role=note]")!;
+    expect(note.textContent).toContain("Rules last checked Dec 19, 2026.");
+    expect(note.className).not.toContain("stale");
+  });
+
+  it("warns more strongly from 3 months after the check (Mar 19, 2027)", async () => {
+    vi.setSystemTime(new Date(2027, 2, 18, 10, 0)); // Mar 18: still fresh
+    renderPage();
+    expect((await screen.findByText(ESTIMATE_NOTE)).closest("[role=note]")!.className).not.toContain("stale");
+    cleanup();
+
+    vi.setSystemTime(new Date(2027, 2, 19, 10, 0));
+    renderPage();
+    const note = (await screen.findByText(ESTIMATE_NOTE)).closest("[role=note]")!;
+    expect(note.className).toContain("auth-note-bar--stale");
+    expect(note.textContent).toContain(
+      "These rules were last checked on Dec 19, 2026, more than 3 months ago, and may have changed. Confirm everything with your DSO before relying on these numbers.",
+    );
+  });
+
+  it("the rules dialog lists pending changes with who reports each", async () => {
+    server = { enabled: true, periods: [mockupOpt] };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    const dialog = screen.getByRole("dialog", { name: "What counts toward unemployment days" });
+    expect(within(dialog).getByText("Pending changes we are watching")).toBeTruthy();
+    expect(within(dialog).getByText("Reported by law firms and universities, not yet confirmed on a government page.")).toBeTruthy();
+    expect(within(dialog).getByText("Reported by ICE (SEVP) on the broadcast message itself.")).toBeTruthy();
+    expect(within(dialog).getByText("Pre-completion OPT and CPT have no unemployment counter.")).toBeTruthy();
+    expect(dialog.textContent).not.toMatch(/\$|70,000/); // no fee amounts
+    expect(dialog.textContent).not.toMatch(/30 days after (the |your )?program end/i);
+    for (const link of within(dialog).getAllByRole("link")) {
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(link.getAttribute("href")).toMatch(/^https:\/\//);
+    }
+  });
+});

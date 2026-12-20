@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   AUTHORIZATION_RULES,
+  OPT_WINDOWS,
+  RULES_STALE_AFTER_MONTHS,
+  WATCH,
   PERIOD_LENGTH_MONTHS,
   RULE_BASIS,
   RULES_CHECKED_ON,
@@ -61,5 +64,39 @@ describe("authorization rules (checked 2026-12-19)", () => {
       for (const key of basis.sources) expect(Object.keys(SOURCES), name).toContain(key);
       if (basis.sources.length === 0) expect(["not_confirmed", "app_choice"], name).toContain(basis.status);
     }
+  });
+});
+
+describe("windows, staleness and the watch list", () => {
+  it("pin the windows and the staleness threshold", () => {
+    expect(OPT_WINDOWS).toEqual({
+      filingDaysBeforeProgramEnd: 90,
+      filingDaysAfterProgramEnd: 60,
+      filingDaysAfterDsoRecommendation: 30,
+      latestStartDaysAfterProgramEnd: 60,
+      gracePeriodDays: 60,
+      conservativeGracePeriodDays: 30,
+      stemFilingDaysBeforeOptEnd: 90,
+      stemFilingDaysAfterDsoRecommendation: 60,
+    });
+    expect(RULES_STALE_AFTER_MONTHS).toBe(3);
+    expect(RULE_BASIS.dayZeroIsProgramEnd.status).toBe("app_choice");
+    expect(RULE_BASIS.stemFilingWindow.status).toBe("partly_confirmed");
+    expect(RULE_BASIS.preCompletionNoCounter.status).toBe("confirmed");
+  });
+
+  it("every watch item says who reports it; the vacatur is marked unconfirmed", () => {
+    for (const item of WATCH) {
+      expect(item.reportedBy, item.key).toMatch(/^Reported by /);
+      for (const key of item.officialSources) expect(Object.keys(SOURCES)).toContain(key);
+    }
+    const ds = WATCH.find((w) => w.key === "durationOfStatusRule")!;
+    expect(ds.reportedBy).toBe("Reported by law firms and universities, not yet confirmed on a government page.");
+  });
+
+  it("never states a 30-day OPT filing deadline after the program end (not confirmed)", () => {
+    const allText = JSON.stringify({ AUTHORIZATION_RULES, RULE_BASIS, WATCH, SOURCES });
+    expect(allText).not.toMatch(/30[- ]days? (after|following|from) (the |your |his or her )?program end/i);
+    expect(allText).not.toMatch(/(file|filing|apply)[^.]{0,60}within 30 days (after|of) (the |your )?program/i);
   });
 });

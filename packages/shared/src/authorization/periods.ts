@@ -1,7 +1,7 @@
 // Small helpers about periods themselves (not the day count).
 import type { AuthorizationType } from "./constants";
-import { addDays, addMonths, dayNumber, isCalendarDay, type CalendarDay } from "./days";
-import { PERIOD_LENGTH_MONTHS, STEM_HINT_DAYS_BEFORE_OPT_END } from "./rules";
+import { addDays, addMonths, addMonthsClamped, dayNumber, isCalendarDay, type CalendarDay } from "./days";
+import { PERIOD_LENGTH_MONTHS, RULES_CHECKED_ON, RULES_STALE_AFTER_MONTHS, STEM_HINT_DAYS_BEFORE_OPT_END } from "./rules";
 
 // A suggested end date for the form: start + 12 months - 1 day for OPT,
 // 24 months for STEM OPT. Null for types without a usual length, or a start
@@ -25,4 +25,11 @@ export function showStemTotal(
   if (optEndDate === null || !isCalendarDay(optEndDate)) return false;
   const daysLeft = dayNumber(optEndDate) - dayNumber(today);
   return daysLeft >= 0 && daysLeft <= STEM_HINT_DAYS_BEFORE_OPT_END;
+}
+
+// How old the rules are: "stale" from RULES_STALE_AFTER_MONTHS calendar
+// months after they were last checked (an app choice, rules.ts).
+export function rulesAge(today: CalendarDay, checkedOn: CalendarDay = RULES_CHECKED_ON) {
+  const staleFrom = addMonthsClamped(checkedOn, RULES_STALE_AFTER_MONTHS);
+  return { checkedOn, staleFrom, stale: today >= staleFrom };
 }

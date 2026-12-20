@@ -43,6 +43,15 @@ export function addMonths(day: CalendarDay, n: number): CalendarDay {
   return new Date(Date.UTC(y, m - 1 + n, d)).toISOString().slice(0, 10);
 }
 
+// The same calendar day n months later, or the month's last day when that
+// day does not exist (Nov 30 + 3 months = Feb 28). Never later than the
+// target month, so a deadline computed with it is never late.
+export function addMonthsClamped(day: CalendarDay, n: number): CalendarDay {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const lastDay = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + n, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
+
 // Days from start to end, both included; 0 when end is before start.
 export function daysInclusive(start: CalendarDay, end: CalendarDay): number {
   return Math.max(0, dayNumber(end) - dayNumber(start) + 1);

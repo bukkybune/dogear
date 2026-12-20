@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addMonths } from "./days";
-import { showStemTotal, suggestedEndDate } from "./periods";
+import { addMonths, addMonthsClamped } from "./days";
+import { rulesAge, showStemTotal, suggestedEndDate } from "./periods";
 
 describe("addMonths", () => {
   it("keeps the day, and rolls over a day the month lacks", () => {
@@ -49,5 +49,19 @@ describe("showStemTotal (an app choice: STEM exists, or OPT ends within 120 days
 
   it("always shows it once a STEM OPT period exists", () => {
     expect(showStemTotal([...opt, { type: "stem_opt" as const }], "2027-09-30", "2026-12-20")).toBe(true);
+  });
+});
+
+describe("rulesAge (stale 3 calendar months after the last check)", () => {
+  it("is fresh through the day before, stale from that day on", () => {
+    expect(rulesAge("2027-03-19", "2026-12-20")).toEqual({ checkedOn: "2026-12-20", staleFrom: "2027-03-20", stale: false });
+    expect(rulesAge("2027-03-20", "2026-12-20").stale).toBe(true);
+    expect(rulesAge("2026-12-20", "2026-12-20").stale).toBe(false);
+  });
+
+  it("clamps month ends, so the warning is never late", () => {
+    expect(rulesAge("2027-02-28", "2026-11-30")).toMatchObject({ staleFrom: "2027-02-28", stale: true });
+    expect(rulesAge("2028-02-29", "2027-11-30")).toMatchObject({ staleFrom: "2028-02-29", stale: true });
+    expect(addMonthsClamped("2026-08-31", 3)).toBe("2026-11-30");
   });
 });
