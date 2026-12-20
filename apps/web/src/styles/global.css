@@ -2212,21 +2212,6 @@ td > .tag:first-child {
 }
 
 /* --- Setup flow (docs/mockups/Authorization · setup flow) ---------------- */
-.setup-step {
-  max-width: 560px;
-  padding: 28px;
-  margin-bottom: 20px;
-}
-
-.setup-step h2 {
-  margin: 4px 0 6px;
-  font-size: 1.5rem;
-}
-
-.setup-step-label {
-  margin: 0;
-}
-
 .setup-intro {
   margin: 0 0 14px;
 }
@@ -2352,6 +2337,12 @@ td > .tag:first-child {
   margin: 0;
 }
 
-.setup-step .auth-check {
+.setup-unknown {
   font-weight: 700;
+}
+
+.dialog-eyebrow {
+  margin: 0 0 4px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
 }

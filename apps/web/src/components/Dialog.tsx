@@ -1,22 +1,43 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from "react";
 
 // A modal built on the native <dialog> element: the browser traps focus,
 // closes on Escape, hides the page from screen readers, and returns focus
 // to whatever opened it. No library needed, and it works under our CSP.
 // variant "drawer" is the same element styled as a panel on the right.
+//
+// Every way of closing (Escape, the × button, a backdrop click when
+// `dismissOnBackdrop` is set, or the parent setting open to false) ends in
+// the element's close event, which returns focus and calls onClose once.
+const FIRST_CONTROL = [
+  "input:not([disabled]):not([type=hidden])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "button:not([disabled]):not(.dialog-close)",
+  "a[href]",
+]
+  .map((selector) => `:scope > :not(.dialog-header) ${selector}, :scope > ${selector}`)
+  .join(", ");
+
 export function Dialog({
   open,
   onClose,
   title,
   subtitle,
+  eyebrow,
   variant = "modal",
+  dismissOnBackdrop = false,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   subtitle?: string;
+  // A small line above the title (e.g. "Step 1 of 2").
+  eyebrow?: string;
   variant?: "modal" | "drawer";
+  // Close when the dimmed area outside the dialog is clicked. Off by default:
+  // a stray click must not throw away a half-filled form.
+  dismissOnBackdrop?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -32,13 +53,22 @@ export function Dialog({
     if (open && !dialog.open) {
       openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       dialog.showModal();
+      // Start on the first control of the content (not the × button), the
+      // same in every browser.
+      dialog.querySelector<HTMLElement>(FIRST_CONTROL)?.focus();
     }
-    if (!open && dialog.open) {
-      dialog.close();
-      if (openerRef.current?.isConnected) openerRef.current.focus();
-      openerRef.current = null;
-    }
+    if (!open && dialog.open) dialog.close(); // the close event does the rest
   }, [open]);
+
+  function handleBackdropClick(event: MouseEvent<HTMLDialogElement>) {
+    if (!dismissOnBackdrop || event.target !== event.currentTarget) return;
+    // A click on the dialog element itself is either its padding or the
+    // backdrop; only a point outside its box is the backdrop.
+    const box = event.currentTarget.getBoundingClientRect();
+    const inside =
+      event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    if (!inside) event.currentTarget.close();
+  }
 
   return (
     // onClose fires for Escape and for dialog.close(); keep React state in sync.
@@ -50,16 +80,21 @@ export function Dialog({
       ref={ref}
       className={variant === "drawer" ? "dialog drawer" : "dialog"}
       aria-labelledby={titleId}
+      onClick={handleBackdropClick}
       onClose={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target !== event.currentTarget) return;
+        if (openerRef.current?.isConnected) openerRef.current.focus();
+        openerRef.current = null;
+        onClose();
       }}
     >
       <div className="dialog-header">
         <div>
+          {eyebrow && <p className="dialog-eyebrow">{eyebrow}</p>}
           <h2 id={titleId}>{title}</h2>
           {subtitle && <p className="dialog-subtitle">{subtitle}</p>}
         </div>
-        <button type="button" className="dialog-close" onClick={onClose} aria-label="Close">
+        <button type="button" className="dialog-close" onClick={() => ref.current?.close()} aria-label="Close">
           ×
         </button>
       </div>

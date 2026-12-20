@@ -423,9 +423,87 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
   const dateField = (label: string) =>
     screen.getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input")!;
 
+  const setupDialog = () => screen.getByRole("dialog") as HTMLDialogElement;
+  // How a browser delivers Escape to a modal <dialog>: a cancel event, then
+  // the dialog closes. (happy-dom does not turn the key into these itself;
+  // the real key is checked in Chrome.)
+  const pressEscape = (dialog: HTMLDialogElement) => {
+    dialog.dispatchEvent(new Event("cancel"));
+    dialog.close();
+  };
+
+  it("opens by itself on the first visit, as a modal over the dimmed empty state", async () => {
+    renderPage();
+    const dialog = (await screen.findByRole("dialog", { name: "Where are you right now?" })) as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(dialog.className).toBe("dialog"); // the same dialog and styling as Add job
+    expect(within(dialog).getByText("Step 1 of 2")).toBeTruthy();
+    // Behind it: the normal empty state and the estimate note.
+    expect(screen.getByText("Nothing here yet.")).toBeTruthy();
+    expect(screen.getByText(ESTIMATE_NOTE)).toBeTruthy();
+    expect(mocked.saveSetup).not.toHaveBeenCalled();
+  });
+
+  it("Escape counts as a skip: saved, closed, and it does not come back by itself", async () => {
+    renderPage();
+    const dialog = (await screen.findByRole("dialog", { name: "Where are you right now?" })) as HTMLDialogElement;
+    pressEscape(dialog);
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ skipped: true }));
+    expect(mocked.saveSetup).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Nothing here yet.")).toBeTruthy();
+
+    // A later visit with the skip saved: no dialog.
+    cleanup();
+    renderPage();
+    expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("a click on the backdrop counts as a skip; the × button too", async () => {
+    renderPage();
+    const dialog = (await screen.findByRole("dialog", { name: "Where are you right now?" })) as HTMLDialogElement;
+    // A click on the dialog element outside its box is the backdrop.
+    vi.spyOn(dialog, "getBoundingClientRect").mockReturnValue(new DOMRect(400, 100, 560, 500));
+    fireEvent.click(dialog, { clientX: 450, clientY: 150 }); // its own padding: stays open
+    expect(dialog.open).toBe(true);
+    fireEvent.click(dialog, { clientX: 20, clientY: 20 }); // outside: the backdrop
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ skipped: true }));
+    expect(dialog.open).toBe(false);
+
+    cleanup();
+    server.setup = null;
+    mocked.saveSetup.mockClear();
+    renderPage();
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ skipped: true }));
+  });
+
+  it("focus moves into the dialog and returns to where it was when it closes", async () => {
+    server.setup = SKIPPED;
+    renderPage();
+    const opener = await screen.findByRole("button", { name: "Answer a few questions instead" });
+    opener.focus();
+    fireEvent.click(opener);
+    const dialog = setupDialog();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    pressEscape(dialog);
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it("closing 'Change answers' without saving keeps the saved answers", async () => {
+    server.setup = { ...SKIPPED, skippedAt: null, situation: "student", programEndDate: "2027-05-15" };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Change answers" }));
+    pressEscape(setupDialog());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocked.saveSetup).not.toHaveBeenCalled();
+    expect(screen.getByText(/You could apply for OPT from/)).toBeTruthy();
+  });
+
   it("step 1: the question, six answers in order, STEM coming soon, Next only after a choice", async () => {
     renderPage();
-    const first = (await screen.findByText("Step 1 of 2")).closest("section")!;
+    const first = await screen.findByRole("dialog", { name: "Where are you right now?" });
     expect(within(first).getByRole("heading", { name: "Where are you right now?" })).toBeTruthy();
     expect(first.textContent).toContain("Pick the closest one. You can skip this and add things yourself later.");
     const radios = within(first).getAllByRole("radio") as HTMLInputElement[];
@@ -439,8 +517,6 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     ]);
     expect(radios[4]!.disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByText("Nothing here yet.")).toBeNull();
-    expect(screen.getByText(ESTIMATE_NOTE)).toBeTruthy();
   });
 
   it("Skip for now saves the skip and shows the empty state, which can reopen the questions", async () => {
@@ -448,8 +524,9 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     fireEvent.click(await screen.findByRole("button", { name: "Skip for now" }));
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
     expect(mocked.saveSetup).toHaveBeenCalledWith({ skipped: true });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Answer a few questions instead" }));
-    expect(await screen.findByText("Step 1 of 2")).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Where are you right now?" })).toBeTruthy();
   });
 
   it("graduated, not applied: the approved card 2 wording and the mockup's dates", async () => {
@@ -586,7 +663,7 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
       await choose(label);
       expect(screen.getByText(/^Step 2 of 2/)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Back" }));
-      expect(await screen.findByText("Step 1 of 2")).toBeTruthy();
+      expect(await screen.findByRole("dialog", { name: "Where are you right now?" })).toBeTruthy();
       expect((screen.getByLabelText(label) as HTMLInputElement).checked).toBe(true);
     }
   });

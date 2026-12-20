@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode, type SubmitEvent } from "react";
+import { useState, type ReactNode, type SubmitEvent } from "react";
 import {
   AUTHORIZATION_DATE_MAX,
   AUTHORIZATION_DATE_MIN,
@@ -12,6 +12,7 @@ import {
   type CalendarDay,
   type SetupInput,
 } from "@dogear/shared";
+import { Dialog } from "../../components/Dialog";
 import { Field, toFieldErrors } from "../../components/Field";
 import { ApiRequestError } from "../../lib/api";
 import { useCreatePeriod, useSaveSetup } from "../../lib/authorization";
@@ -83,16 +84,6 @@ export function ApplyWindowCard({ programEnd, today }: { programEnd: CalendarDay
   );
 }
 
-function Step({ label, title, children }: { label: string; title: string; children: ReactNode }) {
-  const titleId = useId();
-  return (
-    <section className="panel setup-step" aria-labelledby={titleId}>
-      <p className="auth-small setup-step-label">{label}</p>
-      <h2 id={titleId}>{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 function Actions({ onBack, saving, saveLabel = "Save" }: { onBack: () => void; saving: boolean; saveLabel?: string }) {
   return (
@@ -137,7 +128,7 @@ function UnknownableDate({
           onChange={(e) => onChange(e.target.value)}
         />
       </Field>
-      <label className="form-wide auth-check">
+      <label className="form-wide auth-check setup-unknown">
         <input type="checkbox" checked={unknown} onChange={(e) => onUnknown(e.target.checked)} />
         I don't know it yet
       </label>
@@ -147,15 +138,23 @@ function UnknownableDate({
 
 const I20_HELP = "Use the end date on your I-20. It can differ from your graduation ceremony.";
 
+// The flow lives in one dialog (like Add job): both steps and Back happen
+// inside it. Escape, the backdrop, × and "Skip for now" all call onDismiss;
+// the page decides what a dismissal means. Mount it with a new key each
+// time it opens, so it starts fresh.
 export function SetupFlow({
+  open,
   initial,
   today,
   onDone,
+  onDismiss,
   onShowRules,
 }: {
+  open: boolean;
   initial: AuthorizationSetup | null;
   today: CalendarDay;
   onDone: () => void;
+  onDismiss: () => void;
   onShowRules: () => void;
 }) {
   const [step, setStep] = useState<1 | 2>(1);
@@ -200,15 +199,6 @@ export function SetupFlow({
     }
   }
 
-  async function skip() {
-    setFormError(null);
-    try {
-      await saveSetup.mutateAsync({ skipped: true });
-      onDone();
-    } catch (error) {
-      fail(error, "Could not save that.");
-    }
-  }
 
   // A date field that is not ticked "I don't know" must have a date.
   const dateOrNull = (
@@ -261,9 +251,17 @@ export function SetupFlow({
     }
   }
 
+  const dialog = (eyebrow: string, title: string, body: ReactNode) => (
+    <Dialog open={open} onClose={onDismiss} title={title} eyebrow={eyebrow} dismissOnBackdrop>
+      {body}
+    </Dialog>
+  );
+
   if (step === 1) {
-    return (
-      <Step label="Step 1 of 2" title="Where are you right now?">
+    return dialog(
+      "Step 1 of 2",
+      "Where are you right now?",
+      <>
         <p className="auth-small setup-intro">Pick the closest one. You can skip this and add things yourself later.</p>
         <form
           onSubmit={(event) => {
@@ -297,7 +295,7 @@ export function SetupFlow({
           </fieldset>
           <FormError message={formError} />
           <div className="form-actions">
-            <button type="button" className="button-secondary" onClick={skip} disabled={saving}>
+            <button type="button" className="button-secondary" onClick={onDismiss} disabled={saving}>
               Skip for now
             </button>
             <button type="submit" className="button-primary" disabled={!situation || situation === "on_stem"}>
@@ -305,7 +303,7 @@ export function SetupFlow({
             </button>
           </div>
         </form>
-      </Step>
+      </>,
     );
   }
 
@@ -318,8 +316,10 @@ export function SetupFlow({
 
   if (situation === "student" || situation === "graduated_not_applied") {
     const showWindow = situation === "graduated_not_applied" && !programEndUnknown && /^\d{4}-\d{2}-\d{2}$/.test(programEnd);
-    return (
-      <Step label={label} title="Your program end date">
+    return dialog(
+      label,
+      "Your program end date",
+      <>
         <form className="form-grid" onSubmit={handleStepTwo} noValidate>
           <UnknownableDate
             label="Program end date"
@@ -346,13 +346,15 @@ export function SetupFlow({
           {errorBlock}
           <Actions onBack={back} saving={saving} />
         </form>
-      </Step>
+      </>,
     );
   }
 
   if (situation === "applied_waiting") {
-    return (
-      <Step label={label} title="Your dates so far">
+    return dialog(
+      label,
+      "Your dates so far",
+      <>
         <form className="form-grid" onSubmit={handleStepTwo} noValidate>
           <Field label="Program end date" error={fieldErrors.programEndDate} wide>
             <input
@@ -388,13 +390,15 @@ export function SetupFlow({
           {errorBlock}
           <Actions onBack={back} saving={saving} />
         </form>
-      </Step>
+      </>,
     );
   }
 
   if (situation === "have_ead") {
-    return (
-      <Step label={label} title="Dates on your card">
+    return dialog(
+      label,
+      "Dates on your card",
+      <>
         <form className="form-grid" onSubmit={handleStepTwo} noValidate>
           <Field label="Start date" error={fieldErrors.startDate}>
             <input
@@ -439,13 +443,15 @@ export function SetupFlow({
           {errorBlock}
           <Actions onBack={back} saving={saving} saveLabel="Save and see my timeline" />
         </form>
-      </Step>
+      </>,
     );
   }
 
   // Not sure: no dates.
-  return (
-    <Step label={label} title="That's fine">
+  return dialog(
+    label,
+    "That's fine",
+    <>
       <form className="form-grid" onSubmit={handleStepTwo} noValidate>
         <p className="form-wide">
           Your school's international office (your DSO) can tell you where you stand and which dates apply to you. Dogear
@@ -459,6 +465,6 @@ export function SetupFlow({
         {errorBlock}
         <Actions onBack={back} saving={saving} />
       </form>
-    </Step>
+    </>,
   );
 }

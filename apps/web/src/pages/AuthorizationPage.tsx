@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { rulesAge, setupStage, type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
 import { PageHeader } from "../layout/PageHeader";
-import { useAuthorization } from "../lib/authorization";
+import { useAuthorization, useSaveSetup } from "../lib/authorization";
 import { useSetAuthorizationEnabled } from "../lib/me";
 import { AVAILABLE_TYPES, buildTimeline, currentPeriod, formatLegalDay, TYPE_LABELS } from "../lib/authorization-view";
 import { localDay } from "../lib/dates";
@@ -75,8 +75,40 @@ export function AuthorizationPage() {
   const [jobDialog, setJobDialog] = useState<JobDialogState | null>(null);
   const [showingRules, setShowingRules] = useState(false);
   const [toggleError, setToggleError] = useState<string | null>(null);
-  // "Change answers" or "Set up": show the setup flow again.
-  const [editingSetup, setEditingSetup] = useState(false);
+  // The setup dialog. A new key on each opening starts it fresh.
+  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupKey, setSetupKey] = useState(0);
+  const autoOpened = useRef(false);
+  const saveSetup = useSaveSetup();
+
+  function openSetup() {
+    setSetupKey((k) => k + 1);
+    setSetupOpen(true);
+  }
+
+  // First visit: nothing saved and nothing added. Opens once per visit.
+  const firstVisit = data?.enabled === true && data.periods.length === 0 && setupStage(data.setup, []).stage === "ask";
+  useEffect(() => {
+    if (firstVisit && !autoOpened.current) {
+      autoOpened.current = true;
+      openSetup();
+    }
+  }, [firstVisit]);
+
+  // Escape, the backdrop, × or "Skip for now". Before anything is answered
+  // that is a skip, saved so the dialog does not come back by itself. When
+  // reopened to change saved answers, it only closes: the answers stay.
+  function dismissSetup() {
+    if (!setupOpen) return; // already closed (after Save, the close event comes too)
+    setSetupOpen(false);
+    const answered = data?.setup?.situation != null;
+    if (!answered) {
+      saveSetup.mutate(
+        { skipped: true },
+        { onError: (e) => showToast({ message: `Could not save that. ${e.message}`, tone: "error" }) },
+      );
+    }
+  }
 
   const addPeriod = (type: AuthorizationType = "opt") => setPeriodDialog({ mode: "add", type });
 
@@ -136,6 +168,17 @@ export function AuthorizationPage() {
       <PeriodDialog state={periodDialog} periods={periods} today={today} onClose={() => setPeriodDialog(null)} />
       <JobDialog state={jobDialog} onClose={() => setJobDialog(null)} />
       <RulesDialog open={showingRules} onClose={() => setShowingRules(false)} />
+      {/* Rendered on every page state, so saving "I have my EAD card" (which
+          adds a period and leaves the empty state) can still close it. */}
+      <SetupFlow
+        key={setupKey}
+        open={setupOpen}
+        initial={data.setup}
+        today={today}
+        onDone={() => setSetupOpen(false)}
+        onDismiss={dismissSetup}
+        onShowRules={() => setShowingRules(true)}
+      />
     </>
   );
 
@@ -156,25 +199,6 @@ export function AuthorizationPage() {
 
   const note = <NoteBar today={today} />;
 
-  const stage = setupStage(data.setup, periods);
-
-  // First visit (nothing answered, nothing added), or "Change answers".
-  if (periods.length === 0 && (stage.stage === "ask" || editingSetup)) {
-    return (
-      <>
-        {header(false)}
-        {note}
-        <SetupFlow
-          initial={data.setup}
-          today={today}
-          onDone={() => setEditingSetup(false)}
-          onShowRules={() => setShowingRules(true)}
-        />
-        {dialogs}
-      </>
-    );
-  }
-
   if (periods.length === 0) {
     const answered = data.setup !== null && data.setup.situation !== null;
     return (
@@ -185,7 +209,7 @@ export function AuthorizationPage() {
           <SetupSummary
             setup={data.setup!}
             today={today}
-            onChange={() => setEditingSetup(true)}
+            onChange={openSetup}
             onAddPeriod={() => addPeriod()}
             onShowRules={() => setShowingRules(true)}
           />
@@ -206,7 +230,7 @@ export function AuthorizationPage() {
           </div>
           <p className="auth-small auth-empty-help">
             You can bring this page back any time from Settings.{" "}
-            <button type="button" className="link-button" onClick={() => setEditingSetup(true)}>
+            <button type="button" className="link-button" onClick={openSetup}>
               Answer a few questions instead
             </button>
           </p>
