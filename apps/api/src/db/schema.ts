@@ -41,11 +41,14 @@ export const authorizationType = pgEnum("authorization_type", AUTHORIZATION_TYPE
 // Every timestamp is timestamptz: stored in UTC, converted on display.
 const createdAt = () =>
   timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+// Set on every update by the database clock, like created_at. Not the app
+// server's clock (new Date()): if that runs behind the database's, an edit
+// can be stamped earlier than the row's creation.
 const updatedAt = () =>
   timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow()
-    .$onUpdate(() => new Date());
+    .$onUpdate(() => sql`now()`);
 const n = (value: number) => sql.raw(String(value));
 
 // RLS is enabled with no policies on every table. The API connects as the
@@ -81,10 +84,7 @@ export const applications = pgTable(
     nextFollowUpOn: date("next_follow_up_on", { mode: "string" }),
     notes: text("notes"),
     createdAt: createdAt(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    updatedAt: updatedAt(),
   },
   (t) => [
     index("applications_user_status_idx").on(t.userId, t.currentStatus),
@@ -139,10 +139,7 @@ export const interviews = pgTable(
     linkOrLocation: text("link_or_location"),
     notes: text("notes"),
     createdAt: createdAt(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow()
-      .$onUpdate(() => new Date()),
+    updatedAt: updatedAt(),
   },
   (t) => [
     // "This job's interviews in order" and "the next upcoming one".
