@@ -1,0 +1,242 @@
+import { useState } from "react";
+import { type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
+import { PageHeader } from "../layout/PageHeader";
+import { useAuthorization, useSetAuthorizationEnabled } from "../lib/authorization";
+import { AVAILABLE_TYPES, buildTimeline, currentPeriod, TYPE_LABELS } from "../lib/authorization-view";
+import { localDay } from "../lib/dates";
+import { useToast } from "../lib/toast";
+import { useNow } from "../lib/use-now";
+import { FormError } from "./FormError";
+import {
+  DeleteAllDialog,
+  JobDialog,
+  PeriodDialog,
+  RulesDialog,
+  type JobDialogState,
+  type PeriodDialogState,
+} from "./authorization/Dialogs";
+import { BasicPeriodCard, OptPeriodCard } from "./authorization/PeriodCards";
+import { SummaryCards } from "./authorization/SummaryCards";
+import { TimelineCard } from "./authorization/TimelineCard";
+
+export const ESTIMATE_NOTE = "Estimate only. Always confirm dates and limits with your school's international office (DSO).";
+
+const TILES: { type: AuthorizationType; text: string }[] = [
+  { type: "opt", text: "Post-completion OPT. Tracks your 90 days of unemployment from your EAD start date." },
+  { type: "stem_opt", text: "The 24-month extension. Carries over unused OPT days and adds 60, 150 in total." },
+  { type: "cpt", text: "Curricular practical training. Dates, employer and hours, with no unemployment counter." },
+  {
+    type: "other",
+    text: "A pending application, or anything else you want on your timeline. For cap-gap, extend your OPT end date instead, so those days are counted.",
+  },
+];
+
+export function AuthorizationPage() {
+  const { data, isPending, isError, error, refetch } = useAuthorization();
+  const setEnabled = useSetAuthorizationEnabled();
+  const { showToast } = useToast();
+  // "Today" is the user's own calendar day; refreshed every minute, so the
+  // count moves on at midnight on a page left open.
+  const today = localDay(useNow());
+
+  const [periodDialog, setPeriodDialog] = useState<PeriodDialogState | null>(null);
+  const [jobDialog, setJobDialog] = useState<JobDialogState | null>(null);
+  const [deletingAll, setDeletingAll] = useState(false);
+  const [showingRules, setShowingRules] = useState(false);
+  const [toggleError, setToggleError] = useState<string | null>(null);
+
+  const addPeriod = (type: AuthorizationType = "opt") => setPeriodDialog({ mode: "add", type });
+
+  function setModuleEnabled(enabled: boolean, onDone?: () => void) {
+    setToggleError(null);
+    setEnabled.mutate(enabled, {
+      onSuccess: onDone,
+      onError: (e) => setToggleError(`Could not save that. ${e.message}`),
+    });
+  }
+
+  function hide() {
+    setModuleEnabled(false, () =>
+      showToast({
+        message: "Authorization hidden. It stays in the sidebar.",
+        actions: [{ label: "Undo", onClick: () => setModuleEnabled(true) }],
+      }),
+    );
+  }
+
+  const header = (actions = true) => (
+    <PageHeader
+      title="Authorization"
+      actions={
+        actions && (
+          <button type="button" className="button-primary" onClick={() => addPeriod()}>
+            + Add period
+          </button>
+        )
+      }
+    />
+  );
+
+  if (isPending) {
+    return (
+      <>
+        {header(false)}
+        <p className="page-loading">Loading…</p>
+      </>
+    );
+  }
+
+  if (isError) {
+    return (
+      <>
+        {header(false)}
+        <FormError message={`Could not load your authorization data. ${error.message}`} />
+        <button type="button" className="button-secondary" onClick={() => refetch()}>
+          Try again
+        </button>
+      </>
+    );
+  }
+
+  const periods = data.periods;
+  const dialogs = (
+    <>
+      <PeriodDialog state={periodDialog} onClose={() => setPeriodDialog(null)} />
+      <JobDialog state={jobDialog} onClose={() => setJobDialog(null)} />
+      <RulesDialog open={showingRules} onClose={() => setShowingRules(false)} />
+      <DeleteAllDialog
+        open={deletingAll}
+        periods={periods}
+        onClose={() => setDeletingAll(false)}
+        onDeleted={() => {
+          setDeletingAll(false);
+          showToast({ message: "All work authorization data was deleted." });
+        }}
+      />
+    </>
+  );
+
+  if (!data.enabled) {
+    return (
+      <>
+        {header(false)}
+        <section className="panel empty-state auth-hidden">
+          <h2>Authorization is hidden.</h2>
+          <p>
+            {periods.length > 0
+              ? "Your periods and jobs are kept. Show the page again to see your days."
+              : "Show it again any time to track a work authorization period."}
+          </p>
+          <button type="button" className="button-primary" onClick={() => setModuleEnabled(true)} disabled={setEnabled.isPending}>
+            Show it again
+          </button>
+          {periods.length > 0 && (
+            <button type="button" className="link-button" onClick={() => setDeletingAll(true)}>
+              Delete all work authorization data
+            </button>
+          )}
+          <FormError message={toggleError} />
+        </section>
+        {dialogs}
+      </>
+    );
+  }
+
+  const note = <p className="auth-note-bar">{ESTIMATE_NOTE}</p>;
+
+  if (periods.length === 0) {
+    return (
+      <>
+        {header()}
+        {note}
+        <section className="panel auth-empty" aria-labelledby="auth-empty-title">
+          <h2 id="auth-empty-title">Nothing here yet.</h2>
+          <p>
+            If you are on OPT, STEM OPT or CPT, add your period and Dogear keeps a running estimate of your unemployment
+            days, so you always know where you stand.
+          </p>
+          <div className="auth-empty-actions">
+            <button type="button" className="button-primary" onClick={() => addPeriod()}>
+              + Add a period
+            </button>
+            <button type="button" className="button-secondary" onClick={hide} disabled={setEnabled.isPending}>
+              This does not apply to me
+            </button>
+          </div>
+          <p className="auth-small auth-empty-help">If you hide it, it stays in the sidebar, so you can bring it back any time.</p>
+          <FormError message={toggleError} />
+        </section>
+        <h2 className="auth-section-title">What you can track</h2>
+        <ul className="auth-tiles">
+          {TILES.map((tile) => (
+            <li key={tile.type} className="panel auth-tile">
+              <span className={`auth-type auth-type--${tile.type}`}>{TYPE_LABELS[tile.type]}</span>
+              <p className="auth-tile-text">{tile.text}</p>
+              {AVAILABLE_TYPES.includes(tile.type) ? (
+                <button type="button" className="link-button" onClick={() => addPeriod(tile.type)}>
+                  Add {TYPE_LABELS[tile.type]}
+                </button>
+              ) : (
+                <span className="auth-small">Coming soon</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        {dialogs}
+      </>
+    );
+  }
+
+  const current = currentPeriod(periods, today, ["opt"]);
+  const timeline = buildTimeline(periods, today);
+  const cardActions = {
+    onEditPeriod: (period: AuthorizationPeriodWithJobs) => setPeriodDialog({ mode: "edit", period }),
+    onAddJob: (period: AuthorizationPeriodWithJobs) => setJobDialog({ period }),
+    onEditJob: (period: AuthorizationPeriodWithJobs, job: EmploymentRecord) => setJobDialog({ period, job }),
+  };
+  // The current period's card first, then the rest, newest first.
+  const ordered = [...periods].sort((a, b) => {
+    if (a === current) return -1;
+    if (b === current) return 1;
+    return a.startDate < b.startDate ? 1 : -1;
+  });
+
+  return (
+    <>
+      {header()}
+      {note}
+      {current && current.type === "opt" && <SummaryCards period={{ ...current, type: "opt" }} today={today} />}
+      {timeline && <TimelineCard model={timeline} />}
+      <div className="auth-periods">
+        {ordered.map((period) =>
+          period.type === "opt" ? (
+            <OptPeriodCard key={period.id} period={{ ...period, type: "opt" }} today={today} {...cardActions} />
+          ) : (
+            <BasicPeriodCard key={period.id} period={period} onEditPeriod={cardActions.onEditPeriod} />
+          ),
+        )}
+      </div>
+      <section className="panel auth-info" aria-labelledby="auth-info-title">
+        <h2 id="auth-info-title">Info and resources</h2>
+        <ul className="auth-rows auth-info-rows">
+          <li>
+            <span>What counts toward unemployment days, with links to official sources</span>
+            <button type="button" className="link-button" onClick={() => setShowingRules(true)}>
+              Open
+            </button>
+          </li>
+          <li>
+            <span>Your school's international office (DSO) can confirm your dates and days.</span>
+          </li>
+          <li>
+            <span>Remove every period and job from Dogear.</span>
+            <button type="button" className="link-button" onClick={() => setDeletingAll(true)}>
+              Delete all data
+            </button>
+          </li>
+        </ul>
+      </section>
+      {dialogs}
+    </>
+  );
+}

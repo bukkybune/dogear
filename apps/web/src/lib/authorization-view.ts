@@ -1,0 +1,190 @@
+// What the Authorization page shows, worked out from the data and today's
+// date. Pure functions (no React), so each wording and number is tested.
+import {
+  AUTHORIZATION_RULES,
+  addDays,
+  countUnemployment,
+  dayNumber,
+  hasCounter,
+  type AuthorizationPeriodWithJobs,
+  type AuthorizationType,
+  type CalendarDay,
+  type CountedType,
+  type CounterStatus,
+  type JobPlacement,
+  type JobVerdict,
+  type PeriodCount,
+  type WarningLevel,
+} from "@dogear/shared";
+
+export const TYPE_LABELS: Record<AuthorizationType, string> = {
+  opt: "OPT",
+  stem_opt: "STEM OPT",
+  cpt: "CPT",
+  other: "Other",
+};
+
+// --- Dates ------------------------------------------------------------------
+// Authorization dates are legal dates: the year is always shown.
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const parts = (day: CalendarDay) => day.split("-").map(Number) as [number, number, number];
+
+export function formatLegalDay(day: CalendarDay): string {
+  const [y, m, d] = parts(day);
+  return `${MONTHS[m - 1]} ${d}, ${y}`;
+}
+
+// "Oct 1 – Nov 16, 2026"; "Oct 1, 2026 – Sep 30, 2027"; an open end reads
+// as `openEnd` ("present" for a job, "end date not set" for a period).
+export function formatRange(start: CalendarDay, end: CalendarDay | null, openEnd = "end date not set"): string {
+  if (end === null) return `${formatLegalDay(start)} – ${openEnd}`;
+  if (start === end) return formatLegalDay(start);
+  const [sy, sm, sd] = parts(start);
+  const [ey] = parts(end);
+  if (sy === ey) return `${MONTHS[sm - 1]} ${sd} – ${formatLegalDay(end)}`;
+  return `${formatLegalDay(start)} – ${formatLegalDay(end)}`;
+}
+
+export const pluralDays = (n: number) => (n === 1 ? "1 day" : `${n} days`);
+
+// --- Which period the summary follows -------------------------------------------
+
+// The period whose dates include today; else the next one to start; else the
+// one that ended most recently. Among the given types only.
+export function currentPeriod<P extends AuthorizationPeriodWithJobs>(periods: P[], today: CalendarDay, types: AuthorizationType[]): P | null {
+  const candidates = periods.filter((p) => types.includes(p.type));
+  const active = candidates.find((p) => p.startDate <= today && (p.endDate === null || p.endDate >= today));
+  if (active) return active;
+  const upcoming = candidates.filter((p) => p.startDate > today).sort((a, b) => (a.startDate < b.startDate ? -1 : 1));
+  if (upcoming[0]) return upcoming[0];
+  const ended = candidates.sort((a, b) => ((a.endDate ?? "") > (b.endDate ?? "") ? -1 : 1));
+  return ended[0] ?? null;
+}
+
+// --- Labels ---------------------------------------------------------------------
+
+export const STATUS_TEXT: Record<CounterStatus, string> = {
+  running: "Active",
+  not_started: "Not started",
+  ended: "Ended",
+};
+
+export const LEVEL_TEXT: Record<WarningLevel, string> = {
+  calm: "Not at risk",
+  getting_close: "Getting close",
+  at_risk: "Limit at risk",
+  over: "Over the limit",
+};
+
+export type Tone = "sage" | "neutral" | "straw" | "clay" | "error";
+
+export const LEVEL_TONE: Record<WarningLevel, Tone | null> = {
+  calm: null,
+  getting_close: "straw",
+  at_risk: "clay",
+  over: "error",
+};
+
+export function verdictLabel(verdict: JobVerdict): { text: string; tone: Tone } {
+  switch (verdict) {
+    case "counts":
+      return { text: "Counts as employed", tone: "sage" };
+    case "combines":
+      return { text: "Counts with other jobs to reach 20 hours", tone: "neutral" };
+    case "under_hours":
+      return { text: "Under 20 hours: does not stop the count", tone: "neutral" };
+    case "not_related":
+      return { text: "Not related to your field: does not stop the count", tone: "neutral" };
+    case "unpaid_on_stem":
+      return { text: "Unpaid: may not count on STEM OPT", tone: "neutral" };
+  }
+}
+
+export const PLACEMENT_NOTE: Record<JobPlacement, string | null> = {
+  inside: null,
+  starts_before: "Started before this period: counted from the period's start.",
+  ends_after: null,
+  outside: "Outside this period's dates: not counted here.",
+};
+
+// "Right now" in Where things stand.
+export function rightNowText(count: PeriodCount): string {
+  if (count.status === "not_started") return "Not started yet";
+  if (count.status === "ended") return "This period has ended";
+  if (count.employedToday && count.employedSince) return `Employed since ${formatLegalDay(count.employedSince)}`;
+  return "Not employed: the count is running";
+}
+
+// --- Timeline -------------------------------------------------------------------
+
+export type SegmentKind = "employed" | "unemployed" | "not_started" | "period";
+export type Segment = { kind: SegmentKind; start: CalendarDay; end: CalendarDay; left: number; width: number };
+export type Track = { type: AuthorizationType; label: string; segments: Segment[] };
+export type Tick = { day: CalendarDay; label: string; left: number };
+export type TimelineModel = { tracks: Track[]; ticks: Tick[]; today: number };
+
+const TRACK_ORDER: AuthorizationType[] = ["cpt", "opt", "stem_opt", "other"];
+
+// Positions are percentages of the width, from the earliest start to the
+// latest end (or today), with a little room on both sides.
+export function buildTimeline(periods: AuthorizationPeriodWithJobs[], today: CalendarDay): TimelineModel | null {
+  if (periods.length === 0) return null;
+  const firstDay = Math.min(dayNumber(today), ...periods.map((p) => dayNumber(p.startDate)));
+  const lastDay = Math.max(dayNumber(today), ...periods.map((p) => dayNumber(p.endDate ?? today)));
+  const pad = Math.max(15, Math.round((lastDay - firstDay) * 0.03));
+  const axisStart = firstDay - pad;
+  const span = lastDay + 1 + pad - axisStart; // days on the axis
+  const x = (day: CalendarDay) => ((dayNumber(day) - axisStart) / span) * 100;
+  const segment = (kind: SegmentKind, start: CalendarDay, end: CalendarDay): Segment => ({
+    kind,
+    start,
+    end,
+    left: x(start),
+    width: ((dayNumber(end) - dayNumber(start) + 1) / span) * 100,
+  });
+
+  const tracks: Track[] = [];
+  for (const type of TRACK_ORDER) {
+    const ofType = periods.filter((p) => p.type === type);
+    if (ofType.length === 0) continue;
+    const segments: Segment[] = [];
+    for (const period of ofType) {
+      const end = period.endDate ?? today;
+      if (!hasCounter(period.type)) {
+        segments.push(segment("period", period.startDate, end));
+        continue;
+      }
+      const count = countUnemployment({ ...period, type: period.type as CountedType }, period.jobs, today);
+      for (const r of count.employedRanges) segments.push(segment("employed", r.start, r.end));
+      for (const r of count.unemployedRanges) segments.push(segment("unemployed", r.start, r.end));
+      // What has not happened yet: the whole period, or the part after today.
+      const futureFrom = count.status === "not_started" ? period.startDate : addDays(today, 1);
+      if (period.endDate !== null && futureFrom <= period.endDate) segments.push(segment("not_started", futureFrom, period.endDate));
+    }
+    segments.sort((a, b) => a.left - b.left);
+    tracks.push({ type, label: TYPE_LABELS[type], segments });
+  }
+
+  // A tick on Jan 1 and Jul 1 of each year on the axis.
+  const ticks: Tick[] = [];
+  const startYear = Number(new Date(axisStart * 86_400_000).toISOString().slice(0, 4));
+  const endYear = Number(new Date((axisStart + span) * 86_400_000).toISOString().slice(0, 4));
+  for (let year = startYear; year <= endYear; year++) {
+    for (const month of ["01", "07"]) {
+      const day = `${year}-${month}-01`;
+      const left = x(day);
+      if (left >= 0 && left <= 100) ticks.push({ day, label: `${month === "01" ? "Jan" : "Jul"} ${year}`, left });
+    }
+  }
+
+  return { tracks, ticks, today: x(today) + 0.5 / span * 100 };
+}
+
+// The STEM line under the OPT counter (stage 1 wording; STEM itself comes in stage 2).
+export const stemLimitText = (leftWithStem: number) =>
+  `With STEM OPT the limit becomes ${AUTHORIZATION_RULES.stemOpt.aggregateLimitDays} in total, which would leave ${leftWithStem}.`;
+
+// Types the forms offer. Stage 1 builds OPT; STEM OPT (stage 2) and CPT and
+// Other (stage 3) are added here as they are built.
+export const AVAILABLE_TYPES: AuthorizationType[] = ["opt"];

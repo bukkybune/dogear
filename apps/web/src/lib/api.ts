@@ -1,5 +1,14 @@
 import type {
   Application,
+  AuthorizationPeriod,
+  AuthorizationPeriodWithJobs,
+  AuthorizationResponse,
+  CreateJobInput,
+  CreatePeriodInput,
+  EmploymentRecord,
+  UpdateJobInput,
+  UpdateMeInput,
+  UpdatePeriodInput,
   ApplicationList,
   ApplicationWithTimeline,
   CreateApplicationInput,
@@ -75,6 +84,33 @@ export const api = {
 
   deleteInterview: (applicationId: string, interviewId: string) =>
     client.request<void>(`/applications/${applicationId}/interviews/${interviewId}`, { method: "DELETE" }),
+
+  // Work authorization (owner-only immigration data).
+  getAuthorization: () => client.request<AuthorizationResponse>("/authorization"),
+
+  deleteAllAuthorization: () => client.request<void>("/authorization", { method: "DELETE" }),
+
+  createPeriod: (input: CreatePeriodInput) =>
+    client.request<AuthorizationPeriodWithJobs>("/authorization/periods", { method: "POST", body: input }),
+
+  updatePeriod: (id: string, input: UpdatePeriodInput) =>
+    client.request<AuthorizationPeriod>(`/authorization/periods/${id}`, { method: "PATCH", body: input }),
+
+  deletePeriod: (id: string) => client.request<void>(`/authorization/periods/${id}`, { method: "DELETE" }),
+
+  createJob: (periodId: string, input: CreateJobInput) =>
+    client.request<EmploymentRecord>(`/authorization/periods/${periodId}/jobs`, { method: "POST", body: input }),
+
+  updateJob: (periodId: string, jobId: string, input: UpdateJobInput) =>
+    client.request<EmploymentRecord>(`/authorization/periods/${periodId}/jobs/${jobId}`, {
+      method: "PATCH",
+      body: input,
+    }),
+
+  deleteJob: (periodId: string, jobId: string) =>
+    client.request<void>(`/authorization/periods/${periodId}/jobs/${jobId}`, { method: "DELETE" }),
+
+  updateMe: (input: UpdateMeInput) => client.request<unknown>("/me", { method: "PATCH", body: input }),
 };
 
 export { ApiRequestError } from "./api-client";

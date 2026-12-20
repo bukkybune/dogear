@@ -1,0 +1,500 @@
+import { useState, type SubmitEvent } from "react";
+import {
+  AUTHORIZATION_DATE_MAX,
+  AUTHORIZATION_DATE_MIN,
+  AUTHORIZATION_RULES,
+  AUTHORIZATION_TYPES,
+  createJobSchema,
+  createPeriodSchema,
+  EMPLOYER_MAX,
+  HOURS_PER_WEEK_MAX,
+  HOURS_PER_WEEK_MIN,
+  JOB_TITLE_MAX,
+  PERIOD_NOTE_MAX,
+  RULE_BASIS,
+  RULES_CHECKED_ON,
+  SOURCES,
+  updateJobSchema,
+  updatePeriodSchema,
+  type AuthorizationPeriodWithJobs,
+  type AuthorizationType,
+  type EmploymentRecord,
+  type SourceKey,
+} from "@dogear/shared";
+import { Dialog } from "../../components/Dialog";
+import { Field, toFieldErrors } from "../../components/Field";
+import { ApiRequestError } from "../../lib/api";
+import {
+  useCreateJob,
+  useCreatePeriod,
+  useDeleteAllAuthorization,
+  useDeleteJob,
+  useDeletePeriod,
+  useUpdateJob,
+  useUpdatePeriod,
+} from "../../lib/authorization";
+import { AVAILABLE_TYPES, formatLegalDay, TYPE_LABELS } from "../../lib/authorization-view";
+import { FormError } from "../FormError";
+
+type FieldErrors = Partial<Record<string, string>>;
+
+// A failed save: field errors go next to their inputs; anything else (an
+// overlap, a cap, a network error) shows as the form's message.
+function describeError(error: unknown, fallback: string): { fields: FieldErrors; message: string | null } {
+  if (error instanceof ApiRequestError && error.fields.length > 0) return { fields: toFieldErrors(error.fields), message: null };
+  return { fields: {}, message: error instanceof Error ? error.message : fallback };
+}
+
+const LIMIT_TEXT: Record<AuthorizationType, { value: string; help: string }> = {
+  opt: {
+    value: `${AUTHORIZATION_RULES.opt.unemploymentLimitDays} days`,
+    help: `Set from the type. It becomes ${AUTHORIZATION_RULES.stemOpt.aggregateLimitDays} in total once you add STEM OPT.`,
+  },
+  stem_opt: {
+    value: `${AUTHORIZATION_RULES.stemOpt.aggregateLimitDays} days in total`,
+    help: "Set from the type. Includes the days used on your OPT.",
+  },
+  cpt: { value: "No unemployment counter", help: "Set from the type." },
+  other: { value: "No unemployment counter", help: "Set from the type." },
+};
+
+// --- Period -----------------------------------------------------------------
+
+export type PeriodDialogState = { mode: "add"; type: AuthorizationType } | { mode: "edit"; period: AuthorizationPeriodWithJobs };
+
+export function PeriodDialog({ state, onClose }: { state: PeriodDialogState | null; onClose: () => void }) {
+  return (
+    <Dialog open={state !== null} onClose={onClose} title={state?.mode === "edit" ? "Edit period" : "Add a period"}>
+      {state && <PeriodForm state={state} onDone={onClose} />}
+    </Dialog>
+  );
+}
+
+function PeriodForm({ state, onDone }: { state: PeriodDialogState; onDone: () => void }) {
+  const editing = state.mode === "edit" ? state.period : null;
+  const [type, setType] = useState<AuthorizationType>(editing?.type ?? (state.mode === "add" ? state.type : "opt"));
+  const [startDate, setStartDate] = useState(editing?.startDate ?? "");
+  const [endDate, setEndDate] = useState(editing?.endDate ?? "");
+  const [note, setNote] = useState(editing?.note ?? "");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const create = useCreatePeriod();
+  const update = useUpdatePeriod();
+  const remove = useDeletePeriod();
+  const typeLocked = editing !== null && editing.jobs.length > 0;
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFieldErrors({});
+    setFormError(null);
+    const input = { type, startDate, endDate: endDate || null, note: note.trim() || null };
+    const check = (editing ? updatePeriodSchema : createPeriodSchema).safeParse(input);
+    if (!check.success) {
+      setFieldErrors(toFieldErrors(check.error.issues));
+      return;
+    }
+    try {
+      if (editing) await update.mutateAsync({ id: editing.id, input });
+      else await create.mutateAsync(input);
+      onDone();
+    } catch (error) {
+      const { fields, message } = describeError(error, "Could not save the period.");
+      setFieldErrors(fields);
+      setFormError(message);
+    }
+  }
+
+  async function handleDelete() {
+    if (!editing) return;
+    try {
+      await remove.mutateAsync(editing.id);
+      onDone();
+    } catch (error) {
+      setFormError(describeError(error, "Could not delete the period.").message);
+    }
+  }
+
+  const saving = create.isPending || update.isPending;
+  const counted = type === "opt" || type === "stem_opt";
+
+  return (
+    <form className="form-grid" onSubmit={handleSubmit} noValidate>
+      <fieldset className="form-wide auth-segmented">
+        <legend className="field-label">Type</legend>
+        <div className="auth-segmented-options">
+          {AUTHORIZATION_TYPES.map((t) => {
+            const available = AVAILABLE_TYPES.includes(t) || t === editing?.type;
+            return (
+              <label key={t} className={type === t ? "auth-segment auth-segment--on" : "auth-segment"}>
+                <input
+                  type="radio"
+                  name="period-type"
+                  value={t}
+                  checked={type === t}
+                  disabled={!available || (typeLocked && t !== type)}
+                  onChange={() => setType(t)}
+                />
+                {TYPE_LABELS[t]}
+                {!available && <span className="visually-hidden"> (coming soon)</span>}
+              </label>
+            );
+          })}
+        </div>
+        <span className="field-help">
+          {typeLocked
+            ? "The type cannot change while this period has jobs."
+            : "STEM OPT, CPT and Other are coming soon."}
+        </span>
+        {fieldErrors.type && <span className="field-error">{fieldErrors.type}</span>}
+      </fieldset>
+
+      <Field label="Start date" help={counted ? "Use the start date on your EAD card." : undefined} error={fieldErrors.startDate}>
+        <input
+          type="date"
+          required
+          min={AUTHORIZATION_DATE_MIN}
+          max={AUTHORIZATION_DATE_MAX}
+          value={startDate}
+          onChange={(e) => setStartDate(e.target.value)}
+        />
+      </Field>
+      <Field label="End date" hint="If known" error={fieldErrors.endDate}>
+        <input
+          type="date"
+          min={startDate || AUTHORIZATION_DATE_MIN}
+          max={AUTHORIZATION_DATE_MAX}
+          value={endDate}
+          onChange={(e) => setEndDate(e.target.value)}
+        />
+      </Field>
+
+      <Field label="Unemployment limit" help={LIMIT_TEXT[type].help} wide>
+        <input readOnly className="auth-readonly" value={LIMIT_TEXT[type].value} />
+      </Field>
+
+      <Field label="Note" hint="Optional" error={fieldErrors.note} wide>
+        <textarea rows={3} maxLength={PERIOD_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+
+      <div className="form-wide">
+        <FormError message={formError} />
+      </div>
+
+      <div className="form-actions form-wide">
+        {editing && !confirmingDelete && (
+          <button type="button" className="button-danger auth-delete" onClick={() => setConfirmingDelete(true)}>
+            Delete period
+          </button>
+        )}
+        <button type="button" className="button-secondary" onClick={onDone}>
+          Cancel
+        </button>
+        <button type="submit" className="button-primary" disabled={saving}>
+          {saving ? "Saving…" : "Save period"}
+        </button>
+      </div>
+
+      {editing && confirmingDelete && (
+        <div className="confirm-inline form-wide" role="group" aria-label="Confirm deletion">
+          <span>
+            Delete this period
+            {editing.jobs.length > 0 && ` and its ${editing.jobs.length === 1 ? "job" : `${editing.jobs.length} jobs`}`}? This cannot be
+            undone.
+          </span>
+          <button type="button" className="button-danger button-small" onClick={handleDelete} disabled={remove.isPending}>
+            Delete
+          </button>
+          <button type="button" className="button-secondary button-small" onClick={() => setConfirmingDelete(false)}>
+            Keep it
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+// --- Job --------------------------------------------------------------------
+
+export type JobDialogState = { period: AuthorizationPeriodWithJobs; job?: EmploymentRecord };
+
+export const JOB_HELP =
+  "Employment of at least 20 hours a week in your field stops the day count. On STEM OPT, that is 20 hours with each employer, and unpaid work may not count. Ask your DSO.";
+
+export function JobDialog({ state, onClose }: { state: JobDialogState | null; onClose: () => void }) {
+  return (
+    <Dialog open={state !== null} onClose={onClose} title={state?.job ? "Edit job" : "Add a job"}>
+      {state && <JobForm state={state} onDone={onClose} />}
+    </Dialog>
+  );
+}
+
+function JobForm({ state, onDone }: { state: JobDialogState; onDone: () => void }) {
+  const { period, job } = state;
+  const [employer, setEmployer] = useState(job?.employer ?? "");
+  const [jobTitle, setJobTitle] = useState(job?.jobTitle ?? "");
+  const [startDate, setStartDate] = useState(job?.startDate ?? "");
+  const [endDate, setEndDate] = useState(job?.endDate ?? "");
+  // Neither box starts ticked for a new job: both change the count, so each
+  // must be a deliberate choice.
+  const [stillThere, setStillThere] = useState(job ? job.endDate === null : false);
+  const [hours, setHours] = useState(job ? String(job.hoursPerWeek) : "");
+  const [paid, setPaid] = useState<"paid" | "unpaid">(job && !job.paid ? "unpaid" : "paid");
+  const [related, setRelated] = useState(job?.relatedToField ?? false);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const create = useCreateJob();
+  const update = useUpdateJob();
+  const remove = useDeleteJob();
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFieldErrors({});
+    setFormError(null);
+    // An empty end date only means "still working there" when the box says so.
+    if (!stillThere && !endDate) {
+      setFieldErrors({ endDate: "Enter an end date, or tick I still work here." });
+      return;
+    }
+    const input = {
+      employer,
+      jobTitle: jobTitle.trim() || null,
+      startDate,
+      endDate: stillThere ? null : endDate,
+      hoursPerWeek: hours === "" ? Number.NaN : Number(hours),
+      paid: paid === "paid",
+      relatedToField: related,
+    };
+    const check = (job ? updateJobSchema : createJobSchema).safeParse(input);
+    if (!check.success) {
+      setFieldErrors(toFieldErrors(check.error.issues));
+      return;
+    }
+    try {
+      if (job) await update.mutateAsync({ periodId: period.id, jobId: job.id, input });
+      else await create.mutateAsync({ periodId: period.id, input });
+      onDone();
+    } catch (error) {
+      const { fields, message } = describeError(error, "Could not save the job.");
+      setFieldErrors(fields);
+      setFormError(message);
+    }
+  }
+
+  async function handleDelete() {
+    if (!job) return;
+    try {
+      await remove.mutateAsync({ periodId: period.id, jobId: job.id });
+      onDone();
+    } catch (error) {
+      setFormError(describeError(error, "Could not delete the job.").message);
+    }
+  }
+
+  const saving = create.isPending || update.isPending;
+
+  return (
+    <form className="form-grid" onSubmit={handleSubmit} noValidate>
+      <Field label="Employer" error={fieldErrors.employer}>
+        <input required maxLength={EMPLOYER_MAX} placeholder="Company" value={employer} onChange={(e) => setEmployer(e.target.value)} />
+      </Field>
+      <Field label="Job title" hint="Optional" error={fieldErrors.jobTitle}>
+        <input maxLength={JOB_TITLE_MAX} placeholder="Role" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
+      </Field>
+      <Field label="Start date" error={fieldErrors.startDate}>
+        <input
+          type="date"
+          required
+          min={AUTHORIZATION_DATE_MIN}
+          max={AUTHORIZATION_DATE_MAX}
+          value={startDate}
+          onChange={(e) => setStartDate(e.target.value)}
+        />
+      </Field>
+      <Field label="End date" error={fieldErrors.endDate}>
+        <input
+          type="date"
+          disabled={stillThere}
+          min={startDate || AUTHORIZATION_DATE_MIN}
+          max={AUTHORIZATION_DATE_MAX}
+          value={stillThere ? "" : endDate}
+          onChange={(e) => setEndDate(e.target.value)}
+        />
+      </Field>
+      <label className="form-wide auth-check">
+        <input
+          type="checkbox"
+          checked={stillThere}
+          onChange={(e) => {
+            setStillThere(e.target.checked);
+            if (e.target.checked) {
+              setEndDate("");
+              // The end date is no longer needed, so its error no longer applies.
+              setFieldErrors(({ endDate: _resolved, ...rest }) => rest);
+            }
+          }}
+        />
+        I still work here
+      </label>
+      <Field label="Hours a week" error={fieldErrors.hoursPerWeek}>
+        <input
+          type="number"
+          inputMode="numeric"
+          required
+          min={HOURS_PER_WEEK_MIN}
+          max={HOURS_PER_WEEK_MAX}
+          step={1}
+          value={hours}
+          onChange={(e) => setHours(e.target.value)}
+        />
+      </Field>
+      <Field label="Pay" error={fieldErrors.paid}>
+        <select value={paid} onChange={(e) => setPaid(e.target.value as "paid" | "unpaid")}>
+          <option value="paid">Paid</option>
+          <option value="unpaid">Unpaid</option>
+        </select>
+      </Field>
+      <label className="form-wide auth-check">
+        <input type="checkbox" checked={related} onChange={(e) => setRelated(e.target.checked)} />
+        Related to my field of study
+      </label>
+      <p className="form-wide field-help">{JOB_HELP}</p>
+
+      <div className="form-wide">
+        <FormError message={formError} />
+      </div>
+
+      <div className="form-actions form-wide">
+        {job && !confirmingDelete && (
+          <button type="button" className="button-danger auth-delete" onClick={() => setConfirmingDelete(true)}>
+            Delete job
+          </button>
+        )}
+        <button type="button" className="button-secondary" onClick={onDone}>
+          Cancel
+        </button>
+        <button type="submit" className="button-primary" disabled={saving}>
+          {saving ? "Saving…" : "Save job"}
+        </button>
+      </div>
+
+      {job && confirmingDelete && (
+        <div className="confirm-inline form-wide" role="group" aria-label="Confirm deletion">
+          <span>Delete this job? This cannot be undone.</span>
+          <button type="button" className="button-danger button-small" onClick={handleDelete} disabled={remove.isPending}>
+            Delete
+          </button>
+          <button type="button" className="button-secondary button-small" onClick={() => setConfirmingDelete(false)}>
+            Keep it
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+// --- Delete all -------------------------------------------------------------
+
+export function DeleteAllDialog({
+  open,
+  onClose,
+  onDeleted,
+  periods,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onDeleted: () => void;
+  periods: AuthorizationPeriodWithJobs[];
+}) {
+  const remove = useDeleteAllAuthorization();
+  const [error, setError] = useState<string | null>(null);
+  const jobs = periods.reduce((n, p) => n + p.jobs.length, 0);
+  const periodText = periods.length === 1 ? "1 period" : `${periods.length} periods`;
+  const jobText = jobs === 1 ? "1 job" : `${jobs} jobs`;
+
+  async function handleDelete() {
+    setError(null);
+    try {
+      await remove.mutateAsync(undefined);
+      onDeleted();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not delete the data.");
+    }
+  }
+
+  return (
+    <Dialog open={open} onClose={onClose} title="Delete all work authorization data?">
+      <p>
+        This removes {periodText} and {jobText} from Dogear. It cannot be undone.
+      </p>
+      <FormError message={error} />
+      <div className="form-actions">
+        <button type="button" className="button-secondary" onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="button-danger" onClick={handleDelete} disabled={remove.isPending}>
+          {remove.isPending ? "Deleting…" : "Delete all"}
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+// --- What counts (rules with their sources) ---------------------------------
+
+const STATUS_NOTE = {
+  confirmed: null,
+  partly_confirmed: "Partly confirmed by official sources.",
+  not_confirmed: "Not confirmed by an official source. Ask your DSO.",
+  app_choice: "Dogear's own choice, to stay on the safe side.",
+} as const;
+
+const RULE_TEXT: { key: keyof typeof RULE_BASIS; text: string }[] = [
+  { key: "optLimit", text: `OPT allows up to ${AUTHORIZATION_RULES.opt.unemploymentLimitDays} days of unemployment.` },
+  { key: "stemLimit", text: `With STEM OPT, the total is ${AUTHORIZATION_RULES.stemOpt.aggregateLimitDays} days, including the days used on OPT.` },
+  { key: "startDateIsDayOne", text: "Counting starts on the start date on your EAD card." },
+  { key: "weekendsCount", text: "Every calendar day counts, weekends included." },
+  { key: "todayCounts", text: "Dogear counts today too." },
+  { key: "daysAbroadCount", text: "Days outside the U.S. count unless you are employed (including authorized leave or travel for the job)." },
+  { key: "optMinHours", text: "A job stops the count when it is at least 20 hours a week and related to your field of study." },
+  { key: "optCombineJobs", text: "On OPT, related jobs can add up to 20 hours." },
+  { key: "stemMinHoursPerEmployer", text: "On STEM OPT, each employer must give at least 20 hours a week." },
+  { key: "optUnpaidCounts", text: "On OPT, unpaid or volunteer work in your field can count." },
+  { key: "stemUnpaidDoesNotCount", text: "On STEM OPT, Dogear does not count unpaid work." },
+  { key: "capGapInsideLimit", text: "Cap-gap days count like any other day: extend your OPT end date to include them." },
+  { key: "employerDataDecides", text: "SEVIS counts from the employer information reported for you, so report every job." },
+];
+
+export function RulesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Dialog open={open} onClose={onClose} title="What counts toward unemployment days" subtitle="An estimate. Confirm with your DSO.">
+      <ul className="auth-rules">
+        {RULE_TEXT.map(({ key, text }) => {
+          const basis = RULE_BASIS[key];
+          const note = STATUS_NOTE[basis.status];
+          return (
+            <li key={key}>
+              <p>{text}</p>
+              {note && <p className="auth-small auth-note">{note}</p>}
+              {basis.sources.length > 0 && (
+                <p className="auth-small">
+                  Source:{" "}
+                  {basis.sources.map((s: SourceKey, i: number) => (
+                    <span key={s}>
+                      {i > 0 && ", "}
+                      <a href={SOURCES[s].url} target="_blank" rel="noopener noreferrer">
+                        {SOURCES[s].title}
+                      </a>
+                    </span>
+                  ))}
+                </p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="auth-small">Rules last checked on {formatLegalDay(RULES_CHECKED_ON)}.</p>
+    </Dialog>
+  );
+}

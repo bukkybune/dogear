@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import type { AuthorizationPeriodWithJobs, EmploymentRecord } from "@dogear/shared";
+import { countUnemployment } from "@dogear/shared";
+import {
+  buildTimeline,
+  currentPeriod,
+  formatLegalDay,
+  formatRange,
+  rightNowText,
+  verdictLabel,
+} from "./authorization-view";
+
+const period = (id: string, startDate: string, endDate: string | null, jobs: EmploymentRecord[] = []): AuthorizationPeriodWithJobs => ({
+  id,
+  type: "opt",
+  startDate,
+  endDate,
+  note: null,
+  createdAt: "2026-12-01T00:00:00.000Z",
+  updatedAt: "2026-12-01T00:00:00.000Z",
+  jobs,
+});
+const job = (startDate: string, endDate: string | null): EmploymentRecord => ({
+  id: `job-${startDate}`,
+  employer: "Globex",
+  jobTitle: null,
+  startDate,
+  endDate,
+  hoursPerWeek: 40,
+  paid: true,
+  relatedToField: true,
+  createdAt: "2026-12-01T00:00:00.000Z",
+  updatedAt: "2026-12-01T00:00:00.000Z",
+});
+
+describe("dates always show the year", () => {
+  it("formats a day and ranges", () => {
+    expect(formatLegalDay("2026-11-17")).toBe("Nov 17, 2026");
+    expect(formatRange("2026-10-01", "2026-11-16")).toBe("Oct 1 – Nov 16, 2026");
+    expect(formatRange("2026-10-01", "2027-09-30")).toBe("Oct 1, 2026 – Sep 30, 2027");
+    expect(formatRange("2026-10-01", "2026-10-01")).toBe("Oct 1, 2026");
+    expect(formatRange("2026-10-01", null)).toBe("Oct 1, 2026 – end date not set");
+    expect(formatRange("2026-11-17", null, "present")).toBe("Nov 17, 2026 – present");
+  });
+});
+
+describe("currentPeriod (which OPT the summary follows)", () => {
+  const bachelors = period("b", "2023-06-01", "2024-05-31");
+  const masters = period("m", "2026-10-01", "2027-09-30");
+
+  it("the one whose dates include today", () => {
+    expect(currentPeriod([bachelors, masters], "2026-12-20", ["opt"])?.id).toBe("m");
+    expect(currentPeriod([bachelors, masters], "2024-01-10", ["opt"])?.id).toBe("b");
+  });
+
+  it("else the next to start, else the most recently ended", () => {
+    expect(currentPeriod([bachelors, masters], "2025-03-01", ["opt"])?.id).toBe("m");
+    expect(currentPeriod([bachelors, masters], "2028-01-01", ["opt"])?.id).toBe("m");
+    expect(currentPeriod([bachelors], "2028-01-01", ["opt"])?.id).toBe("b");
+  });
+
+  it("an open end date runs through today; other types are ignored", () => {
+    expect(currentPeriod([period("open", "2026-10-01", null)], "2030-01-01", ["opt"])?.id).toBe("open");
+    expect(currentPeriod([{ ...masters, type: "cpt" }], "2026-12-20", ["opt"])).toBeNull();
+  });
+});
+
+describe("rightNowText and verdictLabel", () => {
+  it("say where things stand in words", () => {
+    const mockup = period("m", "2026-10-01", "2027-09-30", [job("2026-11-17", null)]);
+    const count = (today: string) => countUnemployment({ ...mockup, type: "opt" }, mockup.jobs, today);
+    expect(rightNowText(count("2026-12-20"))).toBe("Employed since Nov 17, 2026");
+    expect(rightNowText(count("2026-11-01"))).toBe("Not employed: the count is running");
+    expect(rightNowText(count("2026-09-01"))).toBe("Not started yet");
+    expect(rightNowText(count("2028-01-01"))).toBe("This period has ended");
+    expect(verdictLabel("counts")).toEqual({ text: "Counts as employed", tone: "sage" });
+    expect(verdictLabel("unpaid_on_stem").text).toBe("Unpaid: may not count on STEM OPT");
+  });
+});
+
+describe("buildTimeline", () => {
+  it("lays out the mockup's OPT: unemployed, employed, then not started, with Today between", () => {
+    const mockup = period("m", "2026-10-01", "2027-09-30", [job("2026-11-17", null)]);
+    const model = buildTimeline([mockup], "2026-12-20")!;
+    expect(model.tracks.map((t) => t.label)).toEqual(["OPT"]);
+    const segments = model.tracks[0]!.segments;
+    expect(segments.map((s) => [s.kind, s.start, s.end])).toEqual([
+      ["unemployed", "2026-10-01", "2026-11-16"],
+      ["employed", "2026-11-17", "2026-12-20"],
+      ["not_started", "2026-12-21", "2027-09-30"],
+    ]);
+    // Back to back, left to right, inside the chart.
+    for (let i = 1; i < segments.length; i++) {
+      expect(segments[i]!.left).toBeCloseTo(segments[i - 1]!.left + segments[i - 1]!.width, 6);
+    }
+    expect(segments[0]!.left).toBeGreaterThan(0);
+    expect(segments.at(-1)!.left + segments.at(-1)!.width).toBeLessThan(100);
+    expect(model.today).toBeGreaterThan(segments[1]!.left);
+    expect(model.today).toBeLessThan(segments[2]!.left);
+    expect(model.ticks.map((t) => t.label)).toEqual(["Jan 2027", "Jul 2027"]);
+  });
+
+  it("a period that has not started is all 'not started'; none gives no timeline", () => {
+    const future = buildTimeline([period("f", "2027-03-01", "2028-02-29")], "2026-12-20")!;
+    expect(future.tracks[0]!.segments.map((s) => s.kind)).toEqual(["not_started"]);
+    expect(buildTimeline([], "2026-12-20")).toBeNull();
+  });
+});

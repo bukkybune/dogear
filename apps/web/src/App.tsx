@@ -3,6 +3,7 @@ import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import { AuthProvider } from "./auth/AuthProvider";
 import { RedirectIfSignedIn, RequireAuth } from "./auth/guards";
 import { AppShell } from "./layout/AppShell";
+import { AuthorizationPage } from "./pages/AuthorizationPage";
 import { queryClient } from "./lib/query";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { LoginPage } from "./pages/LoginPage";
@@ -37,6 +38,7 @@ const router = createBrowserRouter([
             // The drawer opens over the table: Back closes it.
             children: [{ path: ":id", element: <ApplicationDrawer /> }],
           },
+          { path: "/authorization", element: <AuthorizationPage /> },
         ],
       },
     ],

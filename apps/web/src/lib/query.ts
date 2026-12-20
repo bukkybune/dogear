@@ -22,4 +22,5 @@ export const queryClient = new QueryClient({
 export const queryKeys = {
   applications: ["applications"] as const,
   application: (id: string) => ["applications", id] as const,
+  authorization: ["authorization"] as const,
 };

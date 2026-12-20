@@ -6,8 +6,13 @@ import { supabase } from "../lib/supabase";
 import { ToastProvider } from "../lib/toast";
 
 // Pages appear here as their slice is built (decision: no links to empty
-// pages). The mockups also show Home, Calendar, Authorization, and Settings.
-const NAV_ITEMS = [{ to: "/tracker", label: "Tracker" }];
+// pages). The mockups also show Home, Calendar, and Settings. Authorization
+// stays even when hidden: its page is where "Show it again" lives until
+// Settings exists.
+const NAV_ITEMS = [
+  { to: "/tracker", label: "Tracker" },
+  { to: "/authorization", label: "Authorization" },
+];
 
 // The signed-in layout from the mockups: sidebar on the left, page on the right.
 export function AppShell() {
