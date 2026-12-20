@@ -2,6 +2,7 @@ import {
   AUTHORIZATION_RULES,
   leftWithStem,
   optSummary,
+  showStemTotal,
   warningLevel,
   type AuthorizationPeriodWithJobs,
   type CalendarDay,
@@ -18,7 +19,15 @@ import { Meter, ToneTag } from "./parts";
 type OptPeriod = AuthorizationPeriodWithJobs & { type: "opt" };
 
 // "Unemployment days" and "Where things stand", for the current OPT period.
-export function SummaryCards({ period, today }: { period: OptPeriod; today: CalendarDay }) {
+export function SummaryCards({
+  period,
+  periods,
+  today,
+}: {
+  period: OptPeriod;
+  periods: AuthorizationPeriodWithJobs[];
+  today: CalendarDay;
+}) {
   const summary = optSummary(period, today);
   const { count } = summary;
   const level = warningLevel(summary, count.employedToday, count.status);
@@ -39,7 +48,9 @@ export function SummaryCards({ period, today }: { period: OptPeriod; today: Cale
           {count.status === "not_started"
             ? `Counting starts on ${formatLegalDay(period.startDate)}, weekends included.`
             : `Counting every day from ${formatLegalDay(period.startDate)}, weekends included.`}{" "}
-          {stemLimitText(leftWithStem(summary.used))}
+          {/* Only when it matters (an app choice, rules.ts): a STEM period
+              exists, or this OPT ends within 120 days. */}
+          {showStemTotal(periods, period.endDate, today) && stemLimitText(leftWithStem(summary.used))}
         </p>
       </section>
 

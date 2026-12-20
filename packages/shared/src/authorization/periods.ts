@@ -1,0 +1,28 @@
+// Small helpers about periods themselves (not the day count).
+import type { AuthorizationType } from "./constants";
+import { addDays, addMonths, dayNumber, isCalendarDay, type CalendarDay } from "./days";
+import { PERIOD_LENGTH_MONTHS, STEM_HINT_DAYS_BEFORE_OPT_END } from "./rules";
+
+// A suggested end date for the form: start + 12 months - 1 day for OPT,
+// 24 months for STEM OPT. Null for types without a usual length, or a start
+// that is not a real day yet (while typing). Only a suggestion: the EAD card
+// decides, and the form saves whatever is in the field.
+export function suggestedEndDate(type: AuthorizationType, start: string): CalendarDay | null {
+  if (!isCalendarDay(start)) return null;
+  if (type !== "opt" && type !== "stem_opt") return null;
+  return addDays(addMonths(start, PERIOD_LENGTH_MONTHS[type]), -1);
+}
+
+// Whether to mention STEM OPT's 150-day total (an app choice, rules.ts): when
+// a STEM OPT period exists, or when the OPT ends within 120 days from today
+// (today included, past end dates not).
+export function showStemTotal(
+  periods: { type: AuthorizationType }[],
+  optEndDate: CalendarDay | null,
+  today: CalendarDay,
+): boolean {
+  if (periods.some((p) => p.type === "stem_opt")) return true;
+  if (optEndDate === null || !isCalendarDay(optEndDate)) return false;
+  const daysLeft = dayNumber(optEndDate) - dayNumber(today);
+  return daysLeft >= 0 && daysLeft <= STEM_HINT_DAYS_BEFORE_OPT_END;
+}

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { AUTHORIZATION_RULES, RULE_BASIS, RULES_CHECKED_ON, SOURCES, WARNING_THRESHOLDS } from "./rules";
+import {
+  AUTHORIZATION_RULES,
+  PERIOD_LENGTH_MONTHS,
+  RULE_BASIS,
+  RULES_CHECKED_ON,
+  SOURCES,
+  STEM_HINT_DAYS_BEFORE_OPT_END,
+  WARNING_THRESHOLDS,
+} from "./rules";
 
 // Pinned on purpose: changing a rule must be a deliberate edit of this test
 // too, with the sources re-read and RULES_CHECKED_ON moved.
@@ -22,6 +30,10 @@ describe("authorization rules (checked 2026-12-19)", () => {
         capGapInsideLimit: true,
       },
     });
+    expect(PERIOD_LENGTH_MONTHS).toEqual({ opt: 12, stem_opt: 24 });
+    expect(STEM_HINT_DAYS_BEFORE_OPT_END).toBe(120);
+    expect(RULE_BASIS.prefillEndDate.status).toBe("app_choice");
+    expect(RULE_BASIS.stemHintTiming.status).toBe("app_choice");
     expect(WARNING_THRESHOLDS).toEqual({ gettingCloseDaysLeft: 30, atRiskDaysLeft: 10, atRiskWhileUnemployedDaysLeft: 30 });
   });
 
@@ -47,7 +59,7 @@ describe("authorization rules (checked 2026-12-19)", () => {
   it("every rule cites sources that exist, except the one with none", () => {
     for (const [name, basis] of Object.entries(RULE_BASIS)) {
       for (const key of basis.sources) expect(Object.keys(SOURCES), name).toContain(key);
-      if (basis.sources.length === 0) expect(basis.status, name).toBe("not_confirmed");
+      if (basis.sources.length === 0) expect(["not_confirmed", "app_choice"], name).toContain(basis.status);
     }
   });
 });

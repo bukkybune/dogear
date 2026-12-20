@@ -169,12 +169,43 @@ export const RULE_BASIS = {
     sources: ["unemploymentCounter", "opt"],
     quote: "A student whose record lacks employer information is considered unemployed.",
   },
+  optTwelveMonthsPerLevel: {
+    status: "confirmed",
+    sources: ["regulation", "uscisPolicyManual"],
+    quote: "A student may be authorized 12 months of practical training",
+    note: "Another 12 months after changing to a higher educational level. No sentence read says a second OPT at the same level is impossible.",
+  },
+  stemTwentyFourMonths: {
+    status: "confirmed",
+    sources: ["regulation", "uscisPolicyManual", "stemOpt"],
+    quote: "In no event may a student be authorized for more than two lifetime STEM OPT extensions.",
+    note: "24 months each, the second only for a degree at a higher level.",
+  },
+  prefillEndDate: {
+    status: "app_choice",
+    sources: [],
+    note: "The form suggests start + 12 months - 1 day (STEM: 24 months). The EAD card decides; it can be shorter.",
+  },
+  stemHintTiming: {
+    status: "app_choice",
+    sources: [],
+    note: "The 150-day total is mentioned only when a STEM OPT period exists or the OPT ends within 120 days.",
+  },
   noCptCounter: {
     status: "confirmed",
     sources: ["cpt", "uscisPolicyManual"],
     note: "No source sets an unemployment limit for CPT.",
   },
 } as const satisfies Record<string, Basis>;
+
+// How long a period usually runs, used only to PREFILL an empty end date in
+// the form (start + months - 1 day). The EAD card decides; the user can
+// change it, and only what is in the field is saved.
+export const PERIOD_LENGTH_MONTHS = { opt: 12, stem_opt: 24 } as const;
+
+// App choice: mention STEM OPT's 150-day total only when it is relevant, that
+// is when a STEM OPT period exists or the OPT ends within this many days.
+export const STEM_HINT_DAYS_BEFORE_OPT_END = 120;
 
 // When the page warns. These thresholds are the app's own choice, not
 // regulation, and the UI always says so in words, never by color alone.

@@ -101,7 +101,7 @@ export function AuthorizationPage() {
   const periods = data.periods;
   const dialogs = (
     <>
-      <PeriodDialog state={periodDialog} onClose={() => setPeriodDialog(null)} />
+      <PeriodDialog state={periodDialog} periods={periods} today={today} onClose={() => setPeriodDialog(null)} />
       <JobDialog state={jobDialog} onClose={() => setJobDialog(null)} />
       <RulesDialog open={showingRules} onClose={() => setShowingRules(false)} />
     </>
@@ -185,7 +185,7 @@ export function AuthorizationPage() {
     <>
       {header()}
       {note}
-      {current && current.type === "opt" && <SummaryCards period={{ ...current, type: "opt" }} today={today} />}
+      {current && current.type === "opt" && <SummaryCards period={{ ...current, type: "opt" }} periods={periods} today={today} />}
       {timeline && <TimelineCard model={timeline} />}
       <div className="auth-periods">
         {ordered.map((period) =>

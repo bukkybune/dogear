@@ -35,6 +35,14 @@ export function addDays(day: CalendarDay, n: number): CalendarDay {
   return fromDayNumber(dayNumber(day) + n);
 }
 
+// The same calendar day n months later. A day that does not exist in the
+// target month rolls over (Feb 29, 2028 + 12 months = Mar 1, 2029), which
+// makes "n months, minus one day" end on the last day before it.
+export function addMonths(day: CalendarDay, n: number): CalendarDay {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1 + n, d)).toISOString().slice(0, 10);
+}
+
 // Days from start to end, both included; 0 when end is before start.
 export function daysInclusive(start: CalendarDay, end: CalendarDay): number {
   return Math.max(0, dayNumber(end) - dayNumber(start) + 1);

@@ -150,7 +150,8 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
     expect(days.textContent).toContain("47 of 90 used");
     expect(days.textContent).toContain("43 left");
     expect(days.textContent).toContain("Counting every day from Oct 1, 2026, weekends included.");
-    expect(days.textContent).toContain("With STEM OPT the limit becomes 150 in total, which would leave 103.");
+    // The OPT ends 284 days from today: too early to mention STEM (an app choice).
+    expect(days.textContent).not.toContain("STEM");
 
     const standing = screen.getByText("Where things stand").closest("section")!;
     expect(within(standing).getByText("Employed since Nov 17, 2026")).toBeTruthy();
@@ -164,6 +165,14 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
     expect(within(card).getByText("Counts as employed")).toBeTruthy();
     expect(card.textContent).toContain("Nov 17, 2026 – present · 40 hours a week · Paid · Related to my field of study");
     expect(screen.getByText(ESTIMATE_NOTE)).toBeTruthy();
+  });
+
+  it("mentions STEM's 150 total once the OPT ends within 120 days", async () => {
+    // Ends Apr 19, 2027: 120 days after Dec 20, 2026.
+    server = { enabled: true, periods: [{ ...mockupOpt, endDate: "2027-04-19" }] };
+    renderPage();
+    const days = (await screen.findByText("Unemployment days")).closest("section")!;
+    expect(days.textContent).toContain("With STEM OPT the limit becomes 150 in total, which would leave 103.");
   });
 
   it("warns in words when the limit is at risk", async () => {
@@ -227,6 +236,82 @@ describe("Add a job form", () => {
         relatedToField: true,
       }),
     );
+  });
+});
+
+describe("Add a period form: end date suggestion and hints", () => {
+  async function openPeriodForm(periods: AuthorizationPeriodWithJobs[] = []) {
+    server = { enabled: true, periods };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: periods.length ? "+ Add period" : "+ Add a period" }));
+    return screen.getByRole("dialog", { name: "Add a period" });
+  }
+  const HINT = "Check your EAD card. It can be shorter.";
+
+  it("fills an empty end date with start + 12 months - 1 day, says to check the card, and saves what is in the field", async () => {
+    const dialog = await openPeriodForm();
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-10-01" } });
+    expect((field(dialog, "End date") as HTMLInputElement).value).toBe("2027-09-30");
+    expect(within(dialog).getByText(HINT)).toBeTruthy();
+
+    // A different start replaces our own suggestion.
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2028-02-29" } });
+    expect((field(dialog, "End date") as HTMLInputElement).value).toBe("2029-02-28");
+
+    mocked.createPeriod.mockResolvedValue({ ...mockupOpt, jobs: [] });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save period" }));
+    await waitFor(() =>
+      expect(mocked.createPeriod).toHaveBeenCalledWith({ type: "opt", startDate: "2028-02-29", endDate: "2029-02-28", note: null }),
+    );
+  });
+
+  it("never replaces an end date the user typed, and drops the hint", async () => {
+    const dialog = await openPeriodForm();
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-10-01" } });
+    fireEvent.change(field(dialog, "End date"), { target: { value: "2027-06-30" } });
+    expect(within(dialog).queryByText(HINT)).toBeNull();
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-11-01" } });
+    expect((field(dialog, "End date") as HTMLInputElement).value).toBe("2027-06-30");
+
+    mocked.createPeriod.mockResolvedValue({ ...mockupOpt, jobs: [] });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save period" }));
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ endDate: "2027-06-30" })));
+  });
+
+  it("can be cleared: an empty end date is saved as none", async () => {
+    const dialog = await openPeriodForm();
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-10-01" } });
+    fireEvent.change(field(dialog, "End date"), { target: { value: "" } });
+    mocked.createPeriod.mockResolvedValue({ ...mockupOpt, jobs: [] });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save period" }));
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ endDate: null })));
+  });
+
+  it("does not touch an existing period's end date when editing", async () => {
+    server = { enabled: true, periods: [{ ...mockupOpt, endDate: "2027-05-31" }] };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: /^Edit Oct 1, 2026/ }));
+    const dialog = screen.getByRole("dialog", { name: "Edit period" });
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-09-01" } });
+    expect((field(dialog, "End date") as HTMLInputElement).value).toBe("2027-05-31");
+  });
+
+  it("a second OPT gets the one-per-degree-level hint (and is allowed)", async () => {
+    const first = await openPeriodForm();
+    expect(within(first).queryByText("OPT is normally one period per degree level.")).toBeNull();
+    cleanup();
+    const second = await openPeriodForm([mockupOpt]);
+    expect(within(second).getByText("OPT is normally one period per degree level.")).toBeTruthy();
+    expect((within(second).getByRole("button", { name: "Save period" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("mentions the STEM total in the limit help only near the OPT end", async () => {
+    const dialog = await openPeriodForm();
+    const help = () => field(dialog, "Unemployment limit").closest("label")!.querySelector(".field-help")!.textContent;
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-10-01" } }); // ends Sep 30, 2027
+    expect(help()).toBe("Set from the type.");
+    fireEvent.change(field(dialog, "End date"), { target: { value: "2027-04-19" } }); // 120 days away
+    expect(help()).toBe("Set from the type. It becomes 150 in total once you add STEM OPT.");
   });
 });
 

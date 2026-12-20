@@ -13,7 +13,9 @@ import {
   PERIOD_NOTE_MAX,
   RULE_BASIS,
   RULES_CHECKED_ON,
+  showStemTotal,
   SOURCES,
+  suggestedEndDate,
   updateJobSchema,
   updatePeriodSchema,
   type AuthorizationPeriodWithJobs,
@@ -45,11 +47,10 @@ function describeError(error: unknown, fallback: string): { fields: FieldErrors;
   return { fields: {}, message: error instanceof Error ? error.message : fallback };
 }
 
+const STEM_TOTAL_HELP = ` It becomes ${AUTHORIZATION_RULES.stemOpt.aggregateLimitDays} in total once you add STEM OPT.`;
+
 const LIMIT_TEXT: Record<AuthorizationType, { value: string; help: string }> = {
-  opt: {
-    value: `${AUTHORIZATION_RULES.opt.unemploymentLimitDays} days`,
-    help: `Set from the type. It becomes ${AUTHORIZATION_RULES.stemOpt.aggregateLimitDays} in total once you add STEM OPT.`,
-  },
+  opt: { value: `${AUTHORIZATION_RULES.opt.unemploymentLimitDays} days`, help: "Set from the type." },
   stem_opt: {
     value: `${AUTHORIZATION_RULES.stemOpt.aggregateLimitDays} days in total`,
     help: "Set from the type. Includes the days used on your OPT.",
@@ -62,19 +63,42 @@ const LIMIT_TEXT: Record<AuthorizationType, { value: string; help: string }> = {
 
 export type PeriodDialogState = { mode: "add"; type: AuthorizationType } | { mode: "edit"; period: AuthorizationPeriodWithJobs };
 
-export function PeriodDialog({ state, onClose }: { state: PeriodDialogState | null; onClose: () => void }) {
+export function PeriodDialog({
+  state,
+  onClose,
+  periods,
+  today,
+}: {
+  state: PeriodDialogState | null;
+  onClose: () => void;
+  periods: AuthorizationPeriodWithJobs[];
+  today: string;
+}) {
   return (
     <Dialog open={state !== null} onClose={onClose} title={state?.mode === "edit" ? "Edit period" : "Add a period"}>
-      {state && <PeriodForm state={state} onDone={onClose} />}
+      {state && <PeriodForm state={state} periods={periods} today={today} onDone={onClose} />}
     </Dialog>
   );
 }
 
-function PeriodForm({ state, onDone }: { state: PeriodDialogState; onDone: () => void }) {
+function PeriodForm({
+  state,
+  periods,
+  today,
+  onDone,
+}: {
+  state: PeriodDialogState;
+  periods: AuthorizationPeriodWithJobs[];
+  today: string;
+  onDone: () => void;
+}) {
   const editing = state.mode === "edit" ? state.period : null;
   const [type, setType] = useState<AuthorizationType>(editing?.type ?? (state.mode === "add" ? state.type : "opt"));
   const [startDate, setStartDate] = useState(editing?.startDate ?? "");
   const [endDate, setEndDate] = useState(editing?.endDate ?? "");
+  // True while the end date is our suggestion (start + 12 months - 1 day),
+  // not something the user typed. Only then may a new start replace it.
+  const [endSuggested, setEndSuggested] = useState(false);
   const [note, setNote] = useState(editing?.note ?? "");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -118,6 +142,23 @@ function PeriodForm({ state, onDone }: { state: PeriodDialogState; onDone: () =>
   const saving = create.isPending || update.isPending;
   const counted = type === "opt" || type === "stem_opt";
 
+  // Prefill an empty end date (or replace our own earlier suggestion) when
+  // the start date or type changes. Anything the user typed stays.
+  function suggestEnd(nextType: AuthorizationType, nextStart: string) {
+    if (endDate !== "" && !endSuggested) return;
+    const suggestion = suggestedEndDate(nextType, nextStart);
+    setEndDate(suggestion ?? "");
+    setEndSuggested(suggestion !== null);
+  }
+
+  const others = periods.filter((p) => p.id !== editing?.id);
+  const secondOpt = type === "opt" && others.some((p) => p.type === "opt");
+  const typeHelp = typeLocked
+    ? "The type cannot change while this period has jobs."
+    : "STEM OPT, CPT and Other are coming soon.";
+  const limitHelp =
+    LIMIT_TEXT[type].help + (type === "opt" && showStemTotal(others, endDate || null, today) ? STEM_TOTAL_HELP : "");
+
   return (
     <form className="form-grid" onSubmit={handleSubmit} noValidate>
       <fieldset className="form-wide auth-segmented">
@@ -133,7 +174,10 @@ function PeriodForm({ state, onDone }: { state: PeriodDialogState; onDone: () =>
                   value={t}
                   checked={type === t}
                   disabled={!available || (typeLocked && t !== type)}
-                  onChange={() => setType(t)}
+                  onChange={() => {
+                    setType(t);
+                    suggestEnd(t, startDate);
+                  }}
                 />
                 {TYPE_LABELS[t]}
                 {!available && <span className="visually-hidden"> (coming soon)</span>}
@@ -141,11 +185,8 @@ function PeriodForm({ state, onDone }: { state: PeriodDialogState; onDone: () =>
             );
           })}
         </div>
-        <span className="field-help">
-          {typeLocked
-            ? "The type cannot change while this period has jobs."
-            : "STEM OPT, CPT and Other are coming soon."}
-        </span>
+        <span className="field-help">{typeHelp}</span>
+        {secondOpt && <span className="field-help">OPT is normally one period per degree level.</span>}
         {fieldErrors.type && <span className="field-error">{fieldErrors.type}</span>}
       </fieldset>
 
@@ -156,20 +197,31 @@ function PeriodForm({ state, onDone }: { state: PeriodDialogState; onDone: () =>
           min={AUTHORIZATION_DATE_MIN}
           max={AUTHORIZATION_DATE_MAX}
           value={startDate}
-          onChange={(e) => setStartDate(e.target.value)}
+          onChange={(e) => {
+            setStartDate(e.target.value);
+            suggestEnd(type, e.target.value);
+          }}
         />
       </Field>
-      <Field label="End date" hint="If known" error={fieldErrors.endDate}>
+      <Field
+        label="End date"
+        hint="If known"
+        help={endSuggested && endDate ? "Check your EAD card. It can be shorter." : undefined}
+        error={fieldErrors.endDate}
+      >
         <input
           type="date"
           min={startDate || AUTHORIZATION_DATE_MIN}
           max={AUTHORIZATION_DATE_MAX}
           value={endDate}
-          onChange={(e) => setEndDate(e.target.value)}
+          onChange={(e) => {
+            setEndDate(e.target.value);
+            setEndSuggested(false);
+          }}
         />
       </Field>
 
-      <Field label="Unemployment limit" help={LIMIT_TEXT[type].help} wide>
+      <Field label="Unemployment limit" help={limitHelp} wide>
         <input readOnly className="auth-readonly" value={LIMIT_TEXT[type].value} />
       </Field>
 
