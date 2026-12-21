@@ -83,6 +83,7 @@ export const SOURCES = {
       "no less than 20 hours per week by each qualifying STEM OPT employer",
       "deducted from the post-completion OPT authorized period",
       "up to 90 days before the expiration",
+      "24 consecutive months",
     ],
   },
   sevpGuidance2010: {
@@ -235,6 +236,18 @@ export const RULE_BASIS = {
     sources: ["regulation", "uscisPolicyManual", "stemOpt"],
     quote: "In no event may a student be authorized for more than two lifetime STEM OPT extensions.",
     note: "24 months each, the second only for a degree at a higher level.",
+  },
+  optAtMostTwelveMonths: {
+    status: "confirmed",
+    sources: ["regulation", "uscisPolicyManual"],
+    quote: "A student may be authorized 12 months of practical training",
+    note: "The form warns (never blocks) when an OPT period is longer than 12 months: \"OPT usually lasts 12 months or less. Check your EAD card.\"",
+  },
+  stemAtMostTwentyFourMonths: {
+    status: "confirmed",
+    sources: ["uscisPolicyManual", "regulation"],
+    quote: "DHS grants the STEM OPT 24-month extension for a fixed and uninterrupted period of 24 consecutive months.",
+    note: "The form warns (never blocks) when a STEM OPT period is longer than 24 months: \"STEM OPT usually lasts 24 months or less. Check your EAD card.\"",
   },
   prefillEndDate: {
     status: "app_choice",

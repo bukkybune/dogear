@@ -43,3 +43,15 @@ export function stemWindow(optEnd: CalendarDay | null, today: CalendarDay): { op
   const opens = addDays(optEnd, -OPT_WINDOWS.stemFilingDaysBeforeOptEnd);
   return today >= opens && today <= optEnd ? { opens } : null;
 }
+
+// Soft length warnings for the period form (never blocking): an OPT period
+// longer than 12 months, a STEM OPT period longer than 24 months. "Exactly"
+// is start + 12 (or 24) months - 1 day, the same as the suggested end date.
+export type PeriodLengthWarning = "opt_over_12_months" | "stem_over_24_months";
+
+export function periodLengthWarning(type: AuthorizationType, start: string, end: string | null): PeriodLengthWarning | null {
+  if (end === null || !isCalendarDay(end)) return null;
+  const longest = suggestedEndDate(type, start);
+  if (longest === null || end <= longest) return null;
+  return type === "opt" ? "opt_over_12_months" : "stem_over_24_months";
+}

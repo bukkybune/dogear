@@ -3,6 +3,7 @@ import {
   AUTHORIZATION_DATE_MAX,
   AUTHORIZATION_DATE_MIN,
   AUTHORIZATION_RULES,
+  addDays,
   AUTHORIZATION_TYPES,
   countUnemployment,
   createJobSchema,
@@ -10,6 +11,7 @@ import {
   EMPLOYER_MAX,
   findBaseOpt,
   isCalendarDay,
+  periodLengthWarning,
   PRIOR_UNEMPLOYMENT_DAYS_MAX,
   HOURS_PER_WEEK_MAX,
   HOURS_PER_WEEK_MIN,
@@ -25,6 +27,7 @@ import {
   updatePeriodSchema,
   type AuthorizationPeriodWithJobs,
   type AuthorizationType,
+  type CalendarDay,
   type EmploymentRecord,
   type SourceKey,
 } from "@dogear/shared";
@@ -67,9 +70,19 @@ const LIMIT_TEXT: Record<AuthorizationType, { value: string; help: string }> = {
 // --- Period -----------------------------------------------------------------
 
 // focus: "priorDays" opens the form on the STEM "days before" field.
+// endBefore: adding the OPT a STEM period extends, from that STEM card: the
+// end date starts as the day before this STEM start (and nothing else is
+// guessed).
 export type PeriodDialogState =
-  | { mode: "add"; type: AuthorizationType }
+  | { mode: "add"; type: AuthorizationType; endBefore?: CalendarDay }
   | { mode: "edit"; period: AuthorizationPeriodWithJobs; focus?: "priorDays" };
+
+const LENGTH_WARNING = {
+  opt_over_12_months: "OPT usually lasts 12 months or less. Check your EAD card.",
+  stem_over_24_months: "STEM OPT usually lasts 24 months or less. Check your EAD card.",
+} as const;
+
+const END_FROM_STEM_HINT = "Your OPT usually ends the day before STEM OPT starts. Check your EAD card.";
 
 export function PeriodDialog({
   state,
@@ -103,7 +116,8 @@ function PeriodForm({
   const editing = state.mode === "edit" ? state.period : null;
   const [type, setType] = useState<AuthorizationType>(editing?.type ?? (state.mode === "add" ? state.type : "opt"));
   const [startDate, setStartDate] = useState(editing?.startDate ?? "");
-  const [endDate, setEndDate] = useState(editing?.endDate ?? "");
+  const endFromStem = state.mode === "add" && state.endBefore ? addDays(state.endBefore, -1) : null;
+  const [endDate, setEndDate] = useState(editing?.endDate ?? endFromStem ?? "");
   // True while the end date is our suggestion (start + 12 months - 1 day),
   // not something the user typed. Only then may a new start replace it.
   const [endSuggested, setEndSuggested] = useState(false);
@@ -116,7 +130,6 @@ function PeriodForm({
   const create = useCreatePeriod();
   const update = useUpdatePeriod();
   const remove = useDeletePeriod();
-  const typeLocked = editing !== null && editing.jobs.length > 0;
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -126,8 +139,10 @@ function PeriodForm({
     // paired (that one's days are used instead, so the number stays as is).
     const priorUnemploymentDays =
       type !== "stem_opt" || pairedOpt ? undefined : priorDays.trim() === "" ? null : Number(priorDays);
+    // An edit never sends the type: to change it, the period is deleted and
+    // a new one added (the type is shown as plain text when editing).
     const input = {
-      type,
+      ...(!editing && { type }),
       startDate,
       endDate: endDate || null,
       note: note.trim() || null,
@@ -140,7 +155,7 @@ function PeriodForm({
     }
     try {
       if (editing) await update.mutateAsync({ id: editing.id, input });
-      else await create.mutateAsync(input);
+      else await create.mutateAsync({ ...input, type });
       onDone();
     } catch (error) {
       const { fields, message } = describeError(error, "Could not save the period.");
@@ -177,42 +192,48 @@ function PeriodForm({
     type === "stem_opt" && isCalendarDay(startDate) ? findBaseOpt({ type, startDate, endDate: endDate || null }, others) : null;
   const pairedOptDays = pairedOpt ? countUnemployment({ ...pairedOpt, type: "opt" }, pairedOpt.jobs, today).used : null;
   const secondOpt = type === "opt" && others.some((p) => p.type === "opt");
-  const typeHelp = typeLocked
-    ? "The type cannot change while this period has jobs."
-    : "CPT and Other are coming soon.";
+  const typeHelp = "CPT and Other are coming soon.";
   const limitHelp =
     LIMIT_TEXT[type].help + (type === "opt" && showStemTotal(others, endDate || null, today) ? STEM_TOTAL_HELP : "");
 
   return (
     <form className="form-grid" onSubmit={handleSubmit} noValidate>
-      <fieldset className="form-wide auth-segmented">
-        <legend className="field-label">Type</legend>
-        <div className="auth-segmented-options">
-          {AUTHORIZATION_TYPES.map((t) => {
-            const available = AVAILABLE_TYPES.includes(t) || t === editing?.type;
-            return (
-              <label key={t} className={type === t ? "auth-segment auth-segment--on" : "auth-segment"}>
-                <input
-                  type="radio"
-                  name="period-type"
-                  value={t}
-                  checked={type === t}
-                  disabled={!available || (typeLocked && t !== type)}
-                  onChange={() => {
-                    setType(t);
-                    suggestEnd(t, startDate);
-                  }}
-                />
-                {TYPE_LABELS[t]}
-                {!available && <span className="visually-hidden"> (coming soon)</span>}
-              </label>
-            );
-          })}
+      {editing ? (
+        <div className="form-wide auth-type-readonly-field">
+          <span className="field-label">Type</span>
+          <p className="auth-type-readonly">{TYPE_LABELS[editing.type]}</p>
+          <span className="field-help">To change the type, delete this period and add a new one.</span>
         </div>
-        <span className="field-help">{typeHelp}</span>
-        {secondOpt && <span className="field-help">OPT is normally one period per degree level.</span>}
-        {fieldErrors.type && <span className="field-error">{fieldErrors.type}</span>}
-      </fieldset>
+      ) : (
+        <fieldset className="form-wide auth-segmented">
+          <legend className="field-label">Type</legend>
+          <div className="auth-segmented-options">
+            {AUTHORIZATION_TYPES.map((t) => {
+              const available = AVAILABLE_TYPES.includes(t);
+              return (
+                <label key={t} className={type === t ? "auth-segment auth-segment--on" : "auth-segment"}>
+                  <input
+                    type="radio"
+                    name="period-type"
+                    value={t}
+                    checked={type === t}
+                    disabled={!available}
+                    onChange={() => {
+                      setType(t);
+                      suggestEnd(t, startDate);
+                    }}
+                  />
+                  {TYPE_LABELS[t]}
+                  {!available && <span className="visually-hidden"> (coming soon)</span>}
+                </label>
+              );
+            })}
+          </div>
+          <span className="field-help">{typeHelp}</span>
+          {secondOpt && <span className="field-help">OPT is normally one period per degree level.</span>}
+          {fieldErrors.type && <span className="field-error">{fieldErrors.type}</span>}
+        </fieldset>
+      )}
 
       <Field label="Start date" help={counted ? "Use the start date on your EAD card." : undefined} error={fieldErrors.startDate}>
         <input
@@ -230,7 +251,17 @@ function PeriodForm({
       <Field
         label="End date"
         hint="If known"
-        help={endSuggested && endDate ? "Check your EAD card. It can be shorter." : undefined}
+        warning={(() => {
+          const warning = periodLengthWarning(type, startDate, endDate || null);
+          return warning ? LENGTH_WARNING[warning] : undefined;
+        })()}
+        help={
+          endFromStem && endDate === endFromStem
+            ? END_FROM_STEM_HINT
+            : endSuggested && endDate
+              ? "Check your EAD card. It can be shorter."
+              : undefined
+        }
         error={fieldErrors.endDate}
       >
         <input

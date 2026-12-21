@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addMonths, addMonthsClamped } from "./days";
-import { rulesAge, showStemTotal, stemWindow, suggestedEndDate } from "./periods";
+import { periodLengthWarning, rulesAge, showStemTotal, stemWindow, suggestedEndDate } from "./periods";
 
 describe("addMonths", () => {
   it("keeps the day, and rolls over a day the month lacks", () => {
@@ -74,5 +74,29 @@ describe("rulesAge (stale 3 calendar months after the last check)", () => {
     expect(rulesAge("2027-02-28", "2026-11-30")).toMatchObject({ staleFrom: "2027-02-28", stale: true });
     expect(rulesAge("2028-02-29", "2027-11-30")).toMatchObject({ staleFrom: "2028-02-29", stale: true });
     expect(addMonthsClamped("2026-08-31", 3)).toBe("2026-11-30");
+  });
+});
+
+describe("periodLengthWarning (soft: never blocks saving)", () => {
+  it("OPT: none at exactly 12 months (Feb 1, 2026 to Jan 31, 2027), a warning one day past", () => {
+    expect(periodLengthWarning("opt", "2026-02-01", "2027-01-31")).toBeNull();
+    expect(periodLengthWarning("opt", "2026-02-01", "2027-02-01")).toBe("opt_over_12_months");
+    expect(periodLengthWarning("opt", "2026-02-01", "2026-12-31")).toBeNull(); // shorter is fine
+  });
+
+  it("STEM OPT: none at exactly 24 months (Feb 1, 2027 to Jan 31, 2029), a warning one day past", () => {
+    expect(periodLengthWarning("stem_opt", "2027-02-01", "2029-01-31")).toBeNull();
+    expect(periodLengthWarning("stem_opt", "2027-02-01", "2029-02-01")).toBe("stem_over_24_months");
+  });
+
+  it("leap days: OPT from Feb 29, 2028 may end Feb 28, 2029", () => {
+    expect(periodLengthWarning("opt", "2028-02-29", "2029-02-28")).toBeNull();
+    expect(periodLengthWarning("opt", "2028-02-29", "2029-03-01")).toBe("opt_over_12_months");
+  });
+
+  it("nothing for CPT, Other, an open end, or a date still being typed", () => {
+    expect(periodLengthWarning("cpt", "2026-01-01", "2030-01-01")).toBeNull();
+    expect(periodLengthWarning("opt", "2026-02-01", null)).toBeNull();
+    expect(periodLengthWarning("opt", "2026-02-0", "2028-01-01")).toBeNull();
   });
 });

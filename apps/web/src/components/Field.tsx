@@ -4,10 +4,12 @@ import { STATUS_LABELS } from "../lib/labels";
 
 // A labelled input. `hint` sits next to the label (e.g. "Optional"); `help`
 // sits under the input, for longer guidance that would wrap the label.
+// `warning` is a soft warning: shown instead of `help`, never blocks saving.
 export function Field({
   label,
   hint,
   help,
+  warning,
   error,
   wide,
   children,
@@ -15,6 +17,7 @@ export function Field({
   label: string;
   hint?: string;
   help?: string;
+  warning?: string;
   error?: string;
   wide?: boolean;
   children: ReactNode;
@@ -28,6 +31,8 @@ export function Field({
       {children}
       {error ? (
         <span className="field-error">{error}</span>
+      ) : warning ? (
+        <span className="field-warning">{warning}</span>
       ) : (
         help && <span className="field-help">{help}</span>
       )}

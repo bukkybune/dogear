@@ -16,7 +16,7 @@ import {
   type JobDialogState,
   type PeriodDialogState,
 } from "./authorization/Dialogs";
-import { BasicPeriodCard, OptPeriodCard, StemPeriodCard } from "./authorization/PeriodCards";
+import { BasicPeriodCard, beforeBlockId, OptPeriodCard, StemPeriodCard } from "./authorization/PeriodCards";
 import { SetupFlow } from "./authorization/SetupFlow";
 import { SetupSummary } from "./authorization/SetupSummary";
 import { StemSummaryCards, SummaryCards } from "./authorization/SummaryCards";
@@ -113,6 +113,16 @@ export function AuthorizationPage() {
   }
 
   const addPeriod = (type: AuthorizationType = "opt") => setPeriodDialog({ mode: "add", type });
+
+  // "Add your OPT days" in the summary: bring the STEM card's "Before STEM
+  // OPT" block (which holds both ways to add them) into view, and focus it.
+  function showBeforeBlock(stemId: string) {
+    const block = document.getElementById(beforeBlockId(stemId));
+    if (!block) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    block.scrollIntoView?.({ block: "center", behavior: reduceMotion ? "auto" : "smooth" });
+    block.focus({ preventScroll: true });
+  }
 
   // "This does not apply to me": hide the module and leave the page (its
   // sidebar link goes too). Undo shows it again; Settings can too, any time.
@@ -270,7 +280,7 @@ export function AuthorizationPage() {
     onEditJob: (period: AuthorizationPeriodWithJobs, job: EmploymentRecord) => setJobDialog({ period, job }),
     // "Before STEM OPT" when not known yet: type the number, or add the OPT.
     onTypePriorDays: (period: AuthorizationPeriodWithJobs) => setPeriodDialog({ mode: "edit", period, focus: "priorDays" }),
-    onAddOpt: () => addPeriod("opt"),
+    onAddOpt: (stem: AuthorizationPeriodWithJobs) => setPeriodDialog({ mode: "add", type: "opt", endBefore: stem.startDate }),
   };
   // The current period's card first, then the rest, newest first.
   const ordered = [...periods].sort((a, b) => {
@@ -289,7 +299,7 @@ export function AuthorizationPage() {
           period={{ ...current, type: "stem_opt" }}
           periods={periods}
           today={today}
-          onAddOptDays={() => cardActions.onTypePriorDays(current)}
+          onAddOptDays={() => showBeforeBlock(current.id)}
         />
       )}
       {timeline && <TimelineCard model={timeline} />}

@@ -30,7 +30,8 @@ type Actions = {
 // For "Before STEM OPT" when the days are not known yet.
 export type StemActions = {
   onTypePriorDays: (period: AuthorizationPeriodWithJobs) => void;
-  onAddOpt: () => void;
+  // Adds the OPT period this STEM period extends (the Add dialog, OPT chosen).
+  onAddOpt: (stem: AuthorizationPeriodWithJobs) => void;
 };
 
 function CardHead({ period, status, onEdit }: { period: AuthorizationPeriodWithJobs; status?: string; onEdit: () => void }) {
@@ -142,6 +143,8 @@ export function OptPeriodCard({
   );
 }
 
+export const beforeBlockId = (periodId: string) => `before-block-${periodId}`;
+
 export const STEM_JOB_RULE =
   "On STEM OPT, each employer must give at least 20 hours a week, and unpaid work may not count. Ask your DSO.";
 
@@ -189,7 +192,9 @@ export function StemPeriodCard({
       )}
       {period.note && <p className="auth-small auth-note">{period.note}</p>}
 
-      <section className="auth-before" aria-labelledby={`before-${period.id}`}>
+      {/* Focusable, so "Add your OPT days" in the summary can bring it into
+          view and move focus here, where both choices are. */}
+      <section id={beforeBlockId(period.id)} tabIndex={-1} className="auth-before" aria-labelledby={`before-${period.id}`}>
         <h3 id={`before-${period.id}`}>Before STEM OPT</h3>
         {before.source === "unknown" ? (
           <>
@@ -199,7 +204,7 @@ export function StemPeriodCard({
             </div>
             <p className="auth-small">The {limit} days include the days you used on OPT. Add either of these:</p>
             <p className="auth-before-actions">
-              <button type="button" className="link-button" onClick={onAddOpt}>
+              <button type="button" className="link-button" onClick={() => onAddOpt(period)}>
                 Add my OPT period
               </button>
               <button type="button" className="link-button" onClick={() => onTypePriorDays(period)}>

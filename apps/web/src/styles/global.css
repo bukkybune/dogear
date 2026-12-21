@@ -2435,3 +2435,26 @@ td > .tag:first-child {
 .auth-days-action {
   margin-top: 12px;
 }
+
+/* Soft warning under a field (never blocks saving): words, plus a color. */
+.field-warning {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--straw-text);
+}
+
+.auth-type-readonly-field {
+  display: grid;
+  gap: 4px;
+}
+
+.auth-type-readonly {
+  margin: 0;
+  font-weight: 700;
+}
+
+/* "Before STEM OPT" after "Add your OPT days" moved focus here. */
+.auth-before:focus {
+  outline: 2px solid var(--clay);
+  outline-offset: 3px;
+}

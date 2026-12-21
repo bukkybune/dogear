@@ -302,9 +302,10 @@ describe("step 2: summary cards for STEM OPT", () => {
     expect(row("Unemployment limit")).toBe("Unknown until you add your OPT days");
     expect(standing().textContent).not.toContain("Not at risk");
 
+    // It leads to "Before STEM OPT", which holds both ways to add them.
     fireEvent.click(within(days()).getByRole("button", { name: "Add your OPT days" }));
-    const edit = screen.getByRole("dialog", { name: "Edit period" });
-    expect(document.activeElement).toBe(field(edit, PRIOR_LABEL));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(within(stemCard()).getByRole("region", { name: "Before STEM OPT" }));
   });
 
   it("unknown, but 141 STEM days by Jun 21, 2027: certainly at risk", async () => {
@@ -349,5 +350,90 @@ describe("step 2: the STEM window nudge in 'Where things stand'", () => {
   it("not after the OPT has ended", async () => {
     const standing = await standingOn(new Date(2027, 3, 1, 10, 0), [steadyOpt]);
     expect(within(standing).queryByText("STEM OPT window")).toBeNull();
+  });
+});
+
+describe("bug fixes from Chrome testing", () => {
+  const OPT_FROM_STEM_HINT = "Your OPT usually ends the day before STEM OPT starts. Check your EAD card.";
+
+  it("1. 'Add your OPT days' scrolls to 'Before STEM OPT' (both choices are there) and opens no dialog", async () => {
+    server.periods = [stemPeriod(null)];
+    renderPage();
+    const summary = await screen.findByRole("region", { name: "Unemployment days" });
+    fireEvent.click(within(summary).getByRole("button", { name: "Add your OPT days" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const before = within(stemCard()).getByRole("region", { name: "Before STEM OPT" });
+    expect(document.activeElement).toBe(before);
+  });
+
+  it("1 + 3. 'Add my OPT period' opens the Add dialog with OPT chosen, the end the day before STEM, no start", async () => {
+    server.periods = [stemPeriod(null)];
+    renderPage();
+    await screen.findByText("Before STEM OPT");
+    fireEvent.click(within(stemCard()).getByRole("button", { name: "Add my OPT period" }));
+    const add = screen.getByRole("dialog", { name: "Add a period" });
+    expect(screen.queryByRole("dialog", { name: "Edit period" })).toBeNull();
+    expect((within(add).getByRole("radio", { name: "OPT" }) as HTMLInputElement).checked).toBe(true);
+    expect(field(add, "Start date").value).toBe("");
+    expect(field(add, "End date").value).toBe("2027-01-31"); // STEM starts Feb 1, 2027
+    expect(within(add).getByText(OPT_FROM_STEM_HINT)).toBeTruthy();
+    // No other guessed dates: typing a start never replaces this end.
+    fireEvent.change(field(add, "Start date"), { target: { value: "2026-02-01" } });
+    expect(field(add, "End date").value).toBe("2027-01-31");
+    mocked.createPeriod.mockResolvedValue(workedOpt);
+    fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
+    await waitFor(() =>
+      expect(mocked.createPeriod).toHaveBeenCalledWith({ type: "opt", startDate: "2026-02-01", endDate: "2027-01-31", note: null }),
+    );
+  });
+
+  it("2. the edit dialog shows the type as plain text, and never sends a type", async () => {
+    server.periods = [stemPeriod(null)];
+    renderPage();
+    await screen.findByText("Before STEM OPT");
+    fireEvent.click(within(stemCard()).getByRole("button", { name: /^Edit Feb 1, 2027/ }));
+    const edit = screen.getByRole("dialog", { name: "Edit period" });
+    expect(within(edit).queryAllByRole("radio")).toHaveLength(0);
+    expect(within(edit).getByText("Type")).toBeTruthy();
+    expect(within(edit).getByText("STEM OPT").closest(".auth-type-readonly")).toBeTruthy();
+    expect(within(edit).getByText("To change the type, delete this period and add a new one.")).toBeTruthy();
+    mocked.updatePeriod.mockResolvedValue(stemPeriod(12));
+    fireEvent.change(field(edit, PRIOR_LABEL), { target: { value: "12" } });
+    fireEvent.click(within(edit).getByRole("button", { name: "Save period" }));
+    await waitFor(() => expect(mocked.updatePeriod).toHaveBeenCalled());
+    expect(mocked.updatePeriod.mock.calls[0]![1]).not.toHaveProperty("type");
+  });
+
+  it("4. soft warnings past 12 months (OPT) and 24 months (STEM), never at exactly, never blocking", async () => {
+    server.periods = [];
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add a period" }));
+    const add = screen.getByRole("dialog", { name: "Add a period" });
+    const OPT_WARNING = "OPT usually lasts 12 months or less. Check your EAD card.";
+    const STEM_WARNING = "STEM OPT usually lasts 24 months or less. Check your EAD card.";
+
+    fireEvent.change(field(add, "Start date"), { target: { value: "2026-02-01" } });
+    fireEvent.change(field(add, "End date"), { target: { value: "2027-01-31" } }); // exactly 12 months
+    expect(within(add).queryByText(OPT_WARNING)).toBeNull();
+    fireEvent.change(field(add, "End date"), { target: { value: "2027-02-01" } });
+    expect(within(add).getByText(OPT_WARNING)).toBeTruthy();
+    mocked.createPeriod.mockResolvedValue(workedOpt);
+    fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ endDate: "2027-02-01" })));
+
+    cleanup();
+    mocked.createPeriod.mockClear();
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add a period" }));
+    const stemAdd = screen.getByRole("dialog", { name: "Add a period" });
+    fireEvent.click(within(stemAdd).getByRole("radio", { name: "STEM OPT" }));
+    fireEvent.change(field(stemAdd, "Start date"), { target: { value: "2027-02-01" } });
+    fireEvent.change(field(stemAdd, "End date"), { target: { value: "2029-01-31" } }); // exactly 24 months
+    expect(within(stemAdd).queryByText(STEM_WARNING)).toBeNull();
+    fireEvent.change(field(stemAdd, "End date"), { target: { value: "2029-02-01" } });
+    expect(within(stemAdd).getByText(STEM_WARNING)).toBeTruthy();
+    mocked.createPeriod.mockResolvedValue(stemPeriod());
+    fireEvent.click(within(stemAdd).getByRole("button", { name: "Save period" }));
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ endDate: "2029-02-01" })));
   });
 });

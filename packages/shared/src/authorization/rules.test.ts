@@ -84,6 +84,11 @@ describe("windows, staleness and the watch list", () => {
     expect(RULE_BASIS.stemFilingWindow.status).toBe("partly_confirmed");
     expect(RULE_BASIS.preCompletionNoCounter.status).toBe("confirmed");
     expect(RULE_BASIS.stemGapNotCounted.status).toBe("not_confirmed");
+    expect(RULE_BASIS.optAtMostTwelveMonths).toMatchObject({ status: "confirmed", quote: "A student may be authorized 12 months of practical training" });
+    expect(RULE_BASIS.stemAtMostTwentyFourMonths).toMatchObject({
+      status: "confirmed",
+      quote: "DHS grants the STEM OPT 24-month extension for a fixed and uninterrupted period of 24 consecutive months.",
+    });
     expect(RULE_BASIS.stemGapNotCounted.note).toContain("aren't counted");
   });
 
