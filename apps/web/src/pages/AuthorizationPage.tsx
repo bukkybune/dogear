@@ -19,7 +19,7 @@ import {
 import { BasicPeriodCard, OptPeriodCard, StemPeriodCard } from "./authorization/PeriodCards";
 import { SetupFlow } from "./authorization/SetupFlow";
 import { SetupSummary } from "./authorization/SetupSummary";
-import { SummaryCards } from "./authorization/SummaryCards";
+import { StemSummaryCards, SummaryCards } from "./authorization/SummaryCards";
 import { TimelineCard } from "./authorization/TimelineCard";
 
 export const ESTIMATE_NOTE = "Estimate only. Always confirm dates and limits with your school's international office (DSO).";
@@ -284,6 +284,14 @@ export function AuthorizationPage() {
       {header()}
       {note}
       {current && current.type === "opt" && <SummaryCards period={{ ...current, type: "opt" }} periods={periods} today={today} />}
+      {current && current.type === "stem_opt" && (
+        <StemSummaryCards
+          period={{ ...current, type: "stem_opt" }}
+          periods={periods}
+          today={today}
+          onAddOptDays={() => cardActions.onTypePriorDays(current)}
+        />
+      )}
       {timeline && <TimelineCard model={timeline} />}
       <div className="auth-periods">
         {ordered.map((period) =>

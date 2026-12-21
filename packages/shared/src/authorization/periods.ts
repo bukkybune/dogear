@@ -1,7 +1,7 @@
 // Small helpers about periods themselves (not the day count).
 import type { AuthorizationType } from "./constants";
 import { addDays, addMonths, addMonthsClamped, dayNumber, isCalendarDay, type CalendarDay } from "./days";
-import { PERIOD_LENGTH_MONTHS, RULES_CHECKED_ON, RULES_STALE_AFTER_MONTHS, STEM_HINT_DAYS_BEFORE_OPT_END } from "./rules";
+import { OPT_WINDOWS, PERIOD_LENGTH_MONTHS, RULES_CHECKED_ON, RULES_STALE_AFTER_MONTHS, STEM_HINT_DAYS_BEFORE_OPT_END } from "./rules";
 
 // A suggested end date for the form: start + 12 months - 1 day for OPT,
 // 24 months for STEM OPT. Null for types without a usual length, or a start
@@ -32,4 +32,14 @@ export function showStemTotal(
 export function rulesAge(today: CalendarDay, checkedOn: CalendarDay = RULES_CHECKED_ON) {
   const staleFrom = addMonthsClamped(checkedOn, RULES_STALE_AFTER_MONTHS);
   return { checkedOn, staleFrom, stale: today >= staleFrom };
+}
+
+// The STEM OPT filing window for the nudge: from 90 days before the OPT ends
+// ("up to 90 days prior to the expiration date", 8 CFR 214.2(f)(11)(i)(C))
+// through the OPT end date. Null outside it. Not a rule for everyone: the
+// page says "if your degree is STEM-eligible".
+export function stemWindow(optEnd: CalendarDay | null, today: CalendarDay): { opens: CalendarDay } | null {
+  if (optEnd === null) return null;
+  const opens = addDays(optEnd, -OPT_WINDOWS.stemFilingDaysBeforeOptEnd);
+  return today >= opens && today <= optEnd ? { opens } : null;
 }

@@ -244,7 +244,7 @@ export const RULE_BASIS = {
   stemHintTiming: {
     status: "app_choice",
     sources: [],
-    note: "The 150-day total is mentioned only when a STEM OPT period exists or the OPT ends within 120 days.",
+    note: "The 150-day total, and the nudge about the STEM OPT window, show only when a STEM OPT period exists or the OPT ends within 90 days (when the STEM window opens).",
   },
   optFilingWindow: {
     status: "confirmed",
@@ -309,7 +309,9 @@ export const PERIOD_LENGTH_MONTHS = { opt: 12, stem_opt: 24 } as const;
 
 // App choice: mention STEM OPT's 150-day total only when it is relevant, that
 // is when a STEM OPT period exists or the OPT ends within this many days.
-export const STEM_HINT_DAYS_BEFORE_OPT_END = 120;
+// D-S7: the same 90 days as the STEM filing window (OPT_WINDOWS
+// stemFilingDaysBeforeOptEnd), so one date drives the sentence and the nudge.
+export const STEM_HINT_DAYS_BEFORE_OPT_END = 90;
 
 // When the page warns. These thresholds are the app's own choice, not
 // regulation, and the UI always says so in words, never by color alone.

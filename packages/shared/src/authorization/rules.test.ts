@@ -34,7 +34,7 @@ describe("authorization rules (checked 2026-12-19)", () => {
       },
     });
     expect(PERIOD_LENGTH_MONTHS).toEqual({ opt: 12, stem_opt: 24 });
-    expect(STEM_HINT_DAYS_BEFORE_OPT_END).toBe(120);
+    expect(STEM_HINT_DAYS_BEFORE_OPT_END).toBe(90); // D-S7: the STEM window's 90 days
     expect(RULE_BASIS.prefillEndDate.status).toBe("app_choice");
     expect(RULE_BASIS.stemHintTiming.status).toBe("app_choice");
     expect(WARNING_THRESHOLDS).toEqual({ gettingCloseDaysLeft: 30, atRiskDaysLeft: 10, atRiskWhileUnemployedDaysLeft: 30 });

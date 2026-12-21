@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addMonths, addMonthsClamped } from "./days";
-import { rulesAge, showStemTotal, suggestedEndDate } from "./periods";
+import { rulesAge, showStemTotal, stemWindow, suggestedEndDate } from "./periods";
 
 describe("addMonths", () => {
   it("keeps the day, and rolls over a day the month lacks", () => {
@@ -30,15 +30,15 @@ describe("suggestedEndDate (start + 12 months - 1 day; STEM 24)", () => {
   });
 });
 
-describe("showStemTotal (an app choice: STEM exists, or OPT ends within 120 days)", () => {
+describe("showStemTotal (an app choice: STEM exists, or OPT ends within 90 days, when the STEM window opens)", () => {
   const opt = [{ type: "opt" as const }];
   it("hides it early in the OPT (the mockup: ends Sep 30, 2027, today Dec 20, 2026)", () => {
     expect(showStemTotal(opt, "2027-09-30", "2026-12-20")).toBe(false);
   });
 
-  it("shows it from 120 days before the end through the last day", () => {
-    expect(showStemTotal(opt, "2027-04-20", "2026-12-20")).toBe(false); // 121 days
-    expect(showStemTotal(opt, "2027-04-19", "2026-12-20")).toBe(true); // 120 days
+  it("shows it from 90 days before the end through the last day", () => {
+    expect(showStemTotal(opt, "2027-03-21", "2026-12-20")).toBe(false); // 91 days
+    expect(showStemTotal(opt, "2027-03-20", "2026-12-20")).toBe(true); // 90 days
     expect(showStemTotal(opt, "2026-12-20", "2026-12-20")).toBe(true); // ends today
   });
 
@@ -49,6 +49,17 @@ describe("showStemTotal (an app choice: STEM exists, or OPT ends within 120 days
 
   it("always shows it once a STEM OPT period exists", () => {
     expect(showStemTotal([...opt, { type: "stem_opt" as const }], "2027-09-30", "2026-12-20")).toBe(true);
+  });
+});
+
+describe("stemWindow (the non-binding nudge: from 90 days before the OPT ends through its end)", () => {
+  // OPT ends Mar 31, 2027: the window opens Dec 31, 2026 (31 + 28 + 31 = 90 days before).
+  it("is closed before the window, open from its first day through the OPT end, then gone", () => {
+    expect(stemWindow("2027-03-31", "2026-12-30")).toBeNull();
+    expect(stemWindow("2027-03-31", "2026-12-31")).toEqual({ opens: "2026-12-31" });
+    expect(stemWindow("2027-03-31", "2027-03-31")).toEqual({ opens: "2026-12-31" });
+    expect(stemWindow("2027-03-31", "2027-04-01")).toBeNull();
+    expect(stemWindow(null, "2027-01-01")).toBeNull();
   });
 });
 

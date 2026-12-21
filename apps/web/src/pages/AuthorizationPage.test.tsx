@@ -177,9 +177,9 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
     expect(screen.getByText(ESTIMATE_NOTE)).toBeTruthy();
   });
 
-  it("mentions STEM's 150 total once the OPT ends within 120 days", async () => {
-    // Ends Apr 19, 2027: 120 days after Dec 20, 2026.
-    server = { enabled: true, setup: SKIPPED, periods: [{ ...mockupOpt, endDate: "2027-04-19" }] };
+  it("mentions STEM's 150 total once the OPT ends within 90 days (when the STEM window opens)", async () => {
+    // Ends Mar 20, 2027: 90 days after Dec 20, 2026.
+    server = { enabled: true, setup: SKIPPED, periods: [{ ...mockupOpt, endDate: "2027-03-20" }] };
     renderPage();
     const days = (await screen.findByText("Unemployment days")).closest("section")!;
     expect(days.textContent).toContain("With STEM OPT the limit becomes 150 in total, which would leave 103.");
@@ -320,7 +320,9 @@ describe("Add a period form: end date suggestion and hints", () => {
     const help = () => field(dialog, "Unemployment limit").closest("label")!.querySelector(".field-help")!.textContent;
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-10-01" } }); // ends Sep 30, 2027
     expect(help()).toBe("Set from the type.");
-    fireEvent.change(field(dialog, "End date"), { target: { value: "2027-04-19" } }); // 120 days away
+    fireEvent.change(field(dialog, "End date"), { target: { value: "2027-04-19" } }); // 120 days away: not yet
+    expect(help()).toBe("Set from the type.");
+    fireEvent.change(field(dialog, "End date"), { target: { value: "2027-03-20" } }); // 90 days away
     expect(help()).toBe("Set from the type. It becomes 150 in total once you add STEM OPT.");
   });
 });

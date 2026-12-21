@@ -1625,7 +1625,8 @@ td > .tag:first-child {
 
 .auth-summary {
   display: grid;
-  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  /* The mockups split the two summary cards about 617 : 520 px. */
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -1701,6 +1702,7 @@ td > .tag:first-child {
 
 .auth-rows dt {
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .auth-rows dd {
@@ -2413,4 +2415,23 @@ td > .tag:first-child {
 
 .auth-stem-rule {
   margin-top: 16px;
+}
+
+/* "Where things stand": a row with a line of text under it (the STEM nudge,
+   a second <dd> that takes the full width). */
+.auth-rows > .auth-row-stack {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.auth-rows .auth-row-note {
+  flex-basis: 100%;
+  font-size: 0.875rem;
+  font-weight: 400;
+  text-align: left;
+  color: var(--text-muted);
+}
+
+.auth-days-action {
+  margin-top: 12px;
 }

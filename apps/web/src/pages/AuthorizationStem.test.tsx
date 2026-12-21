@@ -256,3 +256,98 @@ describe("step 1: the STEM OPT period card", () => {
     ).toBeTruthy();
   });
 });
+
+describe("step 2: summary cards for STEM OPT", () => {
+  const days = () => screen.getByRole("region", { name: "Unemployment days" });
+  const standing = () => screen.getByRole("region", { name: "Where things stand" });
+  const row = (label: string) => within(standing()).getByText(label).closest("div")!.querySelector("dd")!.textContent;
+
+  it("known, from the paired OPT (the mockup, Mar 1, 2027): 72 of 150 used, 78 left", async () => {
+    server.periods = [workedOpt, stemPeriod()];
+    renderPage();
+    await screen.findByRole("region", { name: "Unemployment days" });
+    expect(days().textContent).toContain("72 of 150 used");
+    expect(within(days()).getByText("78 left")).toBeTruthy();
+    expect(within(days()).getByRole("img", { name: "43 days before STEM OPT and 29 days during STEM OPT, of 150" })).toBeTruthy();
+    expect(days().textContent).toContain(
+      "STEM OPT allows 150 days in total, including the 43 you used on OPT. Counting every day from Feb 1, 2026, weekends included.",
+    );
+    expect(row("Right now")).toBe("Not employed: the count is running");
+    expect(row("Unemployment limit")).toBe("Not at risk");
+    expect(row("STEM OPT ends")).toBe("Jan 31, 2029");
+    // The STEM card is the current one, so it comes first.
+    expect(screen.getAllByRole("article")[0]!.getAttribute("aria-label")).toBe("STEM OPT, Feb 1, 2027 – Jan 31, 2029");
+  });
+
+  it("known, from a typed number: counted from the STEM start", async () => {
+    server.periods = [stemPeriod(43)];
+    renderPage();
+    await screen.findByRole("region", { name: "Unemployment days" });
+    expect(days().textContent).toContain("72 of 150 used");
+    expect(days().textContent).toContain(
+      "STEM OPT allows 150 days in total, including the 43 you used on OPT. Counting every day from Feb 1, 2027, weekends included.",
+    );
+  });
+
+  it("unknown (the second mockup): days used so far, 'Days left: unknown', and a way to add them", async () => {
+    server.periods = [stemPeriod(null)];
+    renderPage();
+    await screen.findByRole("region", { name: "Unemployment days" });
+    expect(days().textContent).toContain("29 days used on STEM OPT so far");
+    expect(within(days()).getByText("Days left: unknown")).toBeTruthy();
+    expect(days().textContent).not.toMatch(/of 150 used|\d+ left/);
+    expect(days().textContent).toContain(
+      "STEM OPT allows 150 days in total, including the days you used on OPT. Add your OPT days to see how many you have left.",
+    );
+    expect(row("Unemployment limit")).toBe("Unknown until you add your OPT days");
+    expect(standing().textContent).not.toContain("Not at risk");
+
+    fireEvent.click(within(days()).getByRole("button", { name: "Add your OPT days" }));
+    const edit = screen.getByRole("dialog", { name: "Edit period" });
+    expect(document.activeElement).toBe(field(edit, PRIOR_LABEL));
+  });
+
+  it("unknown, but 141 STEM days by Jun 21, 2027: certainly at risk", async () => {
+    vi.setSystemTime(new Date(2027, 5, 21, 10, 0));
+    server.periods = [stemPeriod(null)];
+    renderPage();
+    await screen.findByRole("region", { name: "Unemployment days" });
+    expect(row("Unemployment limit")).toBe("Limit at risk");
+  });
+});
+
+describe("step 2: the STEM window nudge in 'Where things stand'", () => {
+  // OPT Apr 1, 2026 to Mar 31, 2027, employed throughout: the window opens Dec 31, 2026.
+  const steadyOpt = period("opt-2", "opt", "2026-04-01", "2027-03-31", [job("j", "Initech", "2026-04-01", null, 40)]);
+  const NUDGE =
+    "If your degree is STEM-eligible, you may be able to apply for the 24-month STEM OPT extension from Dec 31, 2026, 90 days before your OPT ends. Ask your DSO.";
+
+  async function standingOn(day: Date, periods: AuthorizationPeriodWithJobs[]) {
+    vi.setSystemTime(day);
+    server.periods = periods;
+    renderPage();
+    return screen.findByRole("region", { name: "Where things stand" });
+  }
+
+  it("shows from the day the window opens, as a possibility, never a rule", async () => {
+    const standing = await standingOn(new Date(2026, 11, 31, 10, 0), [steadyOpt]);
+    expect(within(standing).getByText("STEM OPT window")).toBeTruthy();
+    expect(within(standing).getByText("Open now")).toBeTruthy();
+    expect(within(standing).getByText(NUDGE)).toBeTruthy();
+  });
+
+  it("not the day before the window opens", async () => {
+    const standing = await standingOn(new Date(2026, 11, 30, 10, 0), [steadyOpt]);
+    expect(within(standing).queryByText("STEM OPT window")).toBeNull();
+  });
+
+  it("not once a STEM period exists", async () => {
+    const standing = await standingOn(new Date(2027, 0, 15, 10, 0), [steadyOpt, stemPeriod(null, "2027-04-01", "2029-03-31")]);
+    expect(within(standing).queryByText("STEM OPT window")).toBeNull();
+  });
+
+  it("not after the OPT has ended", async () => {
+    const standing = await standingOn(new Date(2027, 3, 1, 10, 0), [steadyOpt]);
+    expect(within(standing).queryByText("STEM OPT window")).toBeNull();
+  });
+});
