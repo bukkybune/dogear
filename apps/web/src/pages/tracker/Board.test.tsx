@@ -127,10 +127,9 @@ describe("Board folding (trays and rails)", () => {
       (c) => c.dataset.column + (c.classList.contains("rail") ? "*" : ""),
     );
     expect(order).toEqual(["applied", "screen", "saved*", "interview*", "offer*", "closed*"]);
-    const grid = (document.querySelector(".board") as HTMLElement).style.gridTemplateColumns;
-    expect(grid).toBe(
-      "minmax(0, 1fr) minmax(0, 1fr) var(--rail-width) var(--rail-width) var(--rail-width) var(--rail-width)",
-    );
+    // Sizes come from CSS (trays share the width, rails are the rail width):
+    // no inline style (responsive slice 2, strict CSP).
+    expect((document.querySelector(".board") as HTMLElement).getAttribute("style")).toBeNull();
     // Tab order follows the DOM: the first rail comes after every card control.
     const focusables = [...document.querySelectorAll<HTMLElement>(".board select, .board button")];
     const firstRail = focusables.findIndex((el) => el.classList.contains("rail-button"));

@@ -99,11 +99,6 @@ export function isFolded(status: ApplicationStatus, count: number, expanded: Rea
   return foldable(status, count) && !expanded.has(status);
 }
 
-// Grid columns in board order: open trays share the width, rails are fixed.
-export function boardGridTemplate(folded: readonly boolean[]): string {
-  return folded.map((f) => (f ? "var(--rail-width)" : "minmax(0, 1fr)")).join(" ");
-}
-
 export function readExpanded(storage: Pick<Storage, "getItem"> | undefined): Set<ApplicationStatus> {
   try {
     const raw = JSON.parse(storage?.getItem(BOARD_EXPANDED_KEY) ?? "[]");
@@ -131,4 +126,34 @@ export function orderColumns<T extends ApplicationStatus>(
 ): { status: T; folded: boolean }[] {
   const all = columns.map((status, i) => ({ status, folded: folded[i] ?? false }));
   return [...all.filter((c) => !c.folded), ...all.filter((c) => c.folded)];
+}
+
+// --- Phone: the board as a list grouped by stage (responsive slice 2) ---------
+// Only stages with jobs are listed (to look at one stage, use Filters). A
+// heading folds its stage; all are open unless the user folded them, and the
+// folds are remembered in this browser.
+
+export const PHONE_FOLDS_KEY = "dogear.tracker.folds";
+
+export function phoneStages(
+  groups: ReadonlyMap<ApplicationStatus, ApplicationListItem[]>,
+): { status: ApplicationStatus; jobs: ApplicationListItem[] }[] {
+  return [...groups].filter(([, jobs]) => jobs.length > 0).map(([status, jobs]) => ({ status, jobs }));
+}
+
+export function readPhoneFolds(storage: Pick<Storage, "getItem"> | undefined): Set<ApplicationStatus> {
+  try {
+    const raw = JSON.parse(storage?.getItem(PHONE_FOLDS_KEY) ?? "[]");
+    return new Set(Array.isArray(raw) ? APPLICATION_STATUSES.filter((s) => raw.includes(s)) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+export function writePhoneFolds(storage: Pick<Storage, "setItem"> | undefined, folded: ReadonlySet<ApplicationStatus>): void {
+  try {
+    storage?.setItem(PHONE_FOLDS_KEY, JSON.stringify(APPLICATION_STATUSES.filter((s) => folded.has(s))));
+  } catch {
+    // Not remembered this time; the fold still applies for this visit.
+  }
 }

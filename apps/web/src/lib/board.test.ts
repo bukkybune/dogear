@@ -3,7 +3,6 @@ import type { ApplicationListItem, ApplicationStatus } from "@dogear/shared";
 import {
   BOARD_EXPANDED_KEY,
   boardColumns,
-  boardGridTemplate,
   foldable,
   groupByStatus,
   isFolded,
@@ -16,7 +15,12 @@ import {
   resolveView,
   VIEW_STORAGE_KEY,
   writeStoredView,
+  phoneStages,
+  readPhoneFolds,
+  writePhoneFolds,
+  PHONE_FOLDS_KEY,
 } from "./board";
+import * as boardModule from "./board";
 
 const job = (id: string, currentStatus: ApplicationStatus) =>
   ({ id, company: id, currentStatus }) as ApplicationListItem;
@@ -116,10 +120,8 @@ describe("folding (trays and rails)", () => {
     expect(foldable("closed", 5)).toBe(true);
   });
 
-  it("builds the grid in board order: shared width for trays, fixed rails", () => {
-    expect(boardGridTemplate([false, false, true, false, true, true])).toBe(
-      "minmax(0, 1fr) minmax(0, 1fr) var(--rail-width) minmax(0, 1fr) var(--rail-width) var(--rail-width)",
-    );
+  it("column sizes are never set from code: the layout is CSS (strict CSP, no inline styles)", () => {
+    expect("boardGridTemplate" in boardModule).toBe(false);
   });
 
   it("remembers expanded columns, ignores junk, and never throws", () => {
@@ -172,10 +174,35 @@ describe("orderColumns (rails at the far right)", () => {
     expect(order([true, true, true, true, true, true])).toEqual(all.map((s) => `${s}*`));
   });
 
-  it("makes the grid open trays then rails", () => {
-    const ordered = orderColumns(all, [true, false, false, true, false, true]);
-    expect(boardGridTemplate(ordered.map((c) => c.folded))).toBe(
-      "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) var(--rail-width) var(--rail-width) var(--rail-width)",
-    );
+});
+
+describe("phone: the board as a list grouped by stage", () => {
+  const job = (id: string, currentStatus: ApplicationStatus) => ({ id, currentStatus }) as ApplicationListItem;
+  const columns = ["saved", "applied", "screen", "interview", "offer", "closed"] as const;
+
+  it("lists only stages that have jobs, in status order, with their jobs in list order", () => {
+    const groups = groupByStatus([job("a", "applied"), job("o", "offer"), job("b", "applied")], [...columns]);
+    expect(phoneStages(groups)).toEqual([
+      { status: "applied", jobs: [job("a", "applied"), job("b", "applied")] },
+      { status: "offer", jobs: [job("o", "offer")] },
+    ]);
+    expect(phoneStages(groupByStatus([], [...columns]))).toEqual([]);
+  });
+
+  it("remembers folded stages (all open by default), ignores junk, never throws", () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    expect(readPhoneFolds(storage).size).toBe(0);
+    writePhoneFolds(storage, new Set<ApplicationStatus>(["applied", "closed"]));
+    expect(store.get(PHONE_FOLDS_KEY)).toBe(JSON.stringify(["applied", "closed"]));
+    expect([...readPhoneFolds(storage)]).toEqual(["applied", "closed"]);
+    store.set(PHONE_FOLDS_KEY, JSON.stringify(["offer", "nope", 3]));
+    expect([...readPhoneFolds(storage)]).toEqual(["offer"]);
+    store.set(PHONE_FOLDS_KEY, "{broken");
+    expect(readPhoneFolds(storage).size).toBe(0);
+    const blocked = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
+    expect(readPhoneFolds(blocked).size).toBe(0);
+    expect(() => writePhoneFolds(blocked, new Set<ApplicationStatus>(["saved"]))).not.toThrow();
+    expect(PHONE_FOLDS_KEY).toBe("dogear.tracker.folds");
   });
 });

@@ -14,15 +14,18 @@ import {
   type ApplicationStatus,
 } from "@dogear/shared";
 import {
-  boardGridTemplate,
   browserStorage,
   foldable,
   groupByStatus,
   isFolded,
   orderColumns,
+  phoneStages,
   readExpanded,
+  readPhoneFolds,
   writeExpanded,
+  writePhoneFolds,
 } from "../../lib/board";
+import type { LayoutSize } from "../../lib/breakpoints";
 import { formatDay } from "../../lib/dates";
 import { createClickGuard, dragStartsFrom } from "../../lib/drag-guards";
 import { formatInterviewTime, upcomingNextInterview } from "../../lib/interviews";
@@ -34,6 +37,13 @@ import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/lab
 // drag and drop (Pragmatic drag and drop, the browser's native dragging) sits
 // on top of it. Both call the same onMove. Colors come from the Board D tokens
 // in global.css.
+//
+// By width (responsive slice 2), all laid out by CSS classes (no inline sizes):
+// - desktop: as before, trays share the width and empty columns and Closed
+//   fold into rails;
+// - tablet: every stage is a real column of a fixed width, scrolling sideways
+//   inside the board (an empty one says "None yet"), no rails;
+// - phone: a list grouped by stage (StageList), empty stages hidden.
 
 const CARD = "board-card"; // drag data type
 
@@ -48,11 +58,13 @@ export function Board({
   now,
   onMove,
   onLeftList,
+  layout = "desktop",
 }: {
   applications: ApplicationListItem[];
   columns: ApplicationStatus[];
   now: Date;
   onMove: MoveFn;
+  layout?: LayoutSize;
   // Called when a card moved with its control is no longer on the board
   // (filtered out or its column hidden), so the page can move focus.
   onLeftList: () => void;
@@ -72,10 +84,10 @@ export function Board({
   }
 
   // Rails go to the far right, in the data (not CSS), so DOM and Tab order
-  // match the screen.
+  // match the screen. Tablet columns never fold.
   const ordered = orderColumns(
     columns,
-    columns.map((status) => isFolded(status, groups.get(status)?.length ?? 0, expanded)),
+    columns.map((status) => layout === "desktop" && isFolded(status, groups.get(status)?.length ?? 0, expanded)),
   );
 
   // The latest list and handler, for the long-lived drop monitor below.
@@ -131,14 +143,17 @@ export function Board({
     }
   }
 
-  return (
-    <div
-      ref={boardRef}
-      className="board"
-      aria-label="Board"
-      // Open trays share the width, then the fixed-width rails (boardGridTemplate).
-      style={{ gridTemplateColumns: boardGridTemplate(ordered.map((c) => c.folded)) }}
-    >
+  if (layout === "phone") {
+    return (
+      <div ref={boardRef} className="stage-list" aria-label="Board">
+        <StageList groups={groups} now={now} onMove={moveWithControl} clickGuard={clickGuard} />
+      </div>
+    );
+  }
+
+  const tablet = layout === "tablet";
+  const board = (
+    <div ref={boardRef} className={tablet ? "board board--scroll" : "board"} aria-label="Board">
       {ordered.map(({ status, folded }) => {
         const cards = groups.get(status) ?? [];
         return folded ? (
@@ -151,11 +166,71 @@ export function Board({
             now={now}
             onMove={moveWithControl}
             clickGuard={clickGuard}
-            onFold={foldable(status, cards.length) ? () => setColumnExpanded(status, false) : undefined}
+            onFold={!tablet && foldable(status, cards.length) ? () => setColumnExpanded(status, false) : undefined}
+            emptyText={tablet ? "None yet" : undefined}
           />
         );
       })}
     </div>
+  );
+  // Tablet: the columns scroll sideways inside this frame, with a soft fade
+  // on the right as a hint (the page itself never scrolls sideways).
+  return tablet ? <div className="board-frame board-frame--scroll">{board}</div> : board;
+}
+
+// Phone: one quiet heading per stage that has jobs (a triangle, the name, a
+// count pill), folding its list of full-width cards; folds are remembered.
+function StageList({
+  groups,
+  now,
+  onMove,
+  clickGuard,
+}: {
+  groups: Map<ApplicationStatus, ApplicationListItem[]>;
+  now: Date;
+  onMove: (application: ApplicationListItem, target: ApplicationStatus) => void;
+  clickGuard: ClickGuard;
+}) {
+  const [folded, setFolded] = useState(() => readPhoneFolds(browserStorage()));
+  function toggle(status: ApplicationStatus) {
+    const next = new Set(folded);
+    if (next.has(status)) next.delete(status);
+    else next.add(status);
+    setFolded(next);
+    writePhoneFolds(browserStorage(), next);
+  }
+  return (
+    <>
+      {phoneStages(groups).map(({ status, jobs: list }) => {
+        const open = !folded.has(status);
+        const listId = `stage-${status}`;
+        return (
+          <section key={status} className="stage" data-stage={status}>
+            <h2 className="stage-heading">
+              <button type="button" className="stage-toggle" aria-expanded={open} aria-controls={listId} onClick={() => toggle(status)}>
+                <span className="stage-caret" aria-hidden="true" />
+                <span className="stage-name">
+                  {STATUS_LABELS[status]}
+                  <span className="visually-hidden">, {jobs(list.length)}</span>
+                </span>
+                <span className="stage-count" aria-hidden="true">
+                  {list.length}
+                </span>
+              </button>
+            </h2>
+            {open && (
+              <ul id={listId} className="stage-cards">
+                {list.map((application) => (
+                  <li key={application.id}>
+                    <BoardCard application={application} now={now} onMove={onMove} clickGuard={clickGuard} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        );
+      })}
+    </>
   );
 }
 
@@ -190,6 +265,7 @@ function Tray({
   onMove,
   clickGuard,
   onFold,
+  emptyText = "Nothing yet. Soon.",
 }: {
   status: ApplicationStatus;
   cards: ApplicationListItem[];
@@ -197,6 +273,7 @@ function Tray({
   onMove: (application: ApplicationListItem, target: ApplicationStatus) => void;
   clickGuard: ClickGuard;
   onFold?: () => void;
+  emptyText?: string;
 }) {
   const { ref, isOver } = useDropTarget(status);
   return (
@@ -225,7 +302,7 @@ function Tray({
       {isOver && <p className="drop-slot">Drop to move to {STATUS_LABELS[status]}</p>}
 
       {cards.length === 0 ? (
-        !isOver && <p className="tray-empty">Nothing yet. Soon.</p>
+        !isOver && <p className="tray-empty">{emptyText}</p>
       ) : (
         <ul className="tray-cards">
           {cards.map((application) => (

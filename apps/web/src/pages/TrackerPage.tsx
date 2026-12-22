@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation } from "react-router";
 import type { ApplicationListItem, ApplicationStatus } from "@dogear/shared";
 import { useApplications } from "../lib/applications";
 import { boardColumns, browserStorage, readStoredView, resolveView, writeStoredView, type TrackerView } from "../lib/board";
+import { useLayoutSize } from "../lib/breakpoints";
 import { STATUS_LABELS } from "../lib/labels";
 import { LOAD_ALL_CAP } from "../lib/load-all";
 import { usePendingDelete } from "../lib/pending-delete";
@@ -12,6 +13,7 @@ import { useUrlFilters } from "../lib/use-url-filters";
 import { useNow } from "../lib/use-now";
 import { PageHeader } from "../layout/PageHeader";
 import { AddJobDialog } from "./tracker/AddJobDialog";
+import { ApplicationCards } from "./tracker/ApplicationCards";
 import { ApplicationsTable } from "./tracker/ApplicationsTable";
 import { Board } from "./tracker/Board";
 import { FilterBar } from "./tracker/FilterBar";
@@ -27,6 +29,9 @@ export function TrackerPage() {
   const now = useNow();
   const location = useLocation();
   const countRef = useRef<HTMLParagraphElement>(null);
+  // Phone, tablet or desktop (lib/breakpoints.ts): the controls, the board and
+  // the table each have a layout per size (responsive slice 2).
+  const size = useLayoutSize();
 
   // Filters live in the URL (see useUrlFilters for replace and quick changes).
   const { filters, setFilters, updateParams, searchParams } = useUrlFilters();
@@ -82,19 +87,30 @@ export function TrackerPage() {
   // non-filter parameters.
   const clearFiltersTo = { pathname: location.pathname, search: writeFilters(searchParams, NO_FILTERS).toString() };
 
+  const count = <ResultsCount ref={countRef} shown={shown?.length ?? 0} total={all?.length ?? 0} />;
+  const desktop = size === "desktop";
+
   return (
-    <>
+    <div className="tracker-page">
       <PageHeader title="Tracker" actions={addJobButton} />
       <AddJobDialog open={adding} onClose={() => setAdding(false)} />
 
       {all && all.length > 0 && (
         <div className="tracker-toolbar">
-          <FilterBar filters={filters} onChange={setFilters} />
-          <ViewToggle view={view} onChange={changeView} />
+          <FilterBar filters={filters} onChange={setFilters} variant={size} shown={shown?.length ?? 0} />
+          {desktop && <ViewToggle view={view} onChange={changeView} />}
         </div>
       )}
 
-      <ResultsCount ref={countRef} shown={shown?.length ?? 0} total={all?.length ?? 0} />
+      {/* Phone and tablet: the count on the left, Board | Table on the right. */}
+      {desktop || !(all && all.length > 0) ? (
+        count
+      ) : (
+        <div className="tracker-countrow">
+          {count}
+          <ViewToggle view={view} onChange={changeView} />
+        </div>
+      )}
 
       {statusError && <FormError message={statusError} />}
 
@@ -130,9 +146,12 @@ export function TrackerPage() {
           </p>
         </div>
       )}
-      {shown && shown.length > 0 && view === "table" && (
-        <ApplicationsTable applications={shown} onChangeStatus={handleChangeStatus} now={now} />
-      )}
+      {shown && shown.length > 0 && view === "table" &&
+        (desktop ? (
+          <ApplicationsTable applications={shown} onChangeStatus={handleChangeStatus} now={now} />
+        ) : (
+          <ApplicationCards applications={shown} now={now} />
+        ))}
       {shown && shown.length > 0 && view === "board" && (
         <Board
           applications={shown}
@@ -140,6 +159,7 @@ export function TrackerPage() {
           now={now}
           onMove={handleBoardMove}
           onLeftList={focusCount}
+          layout={size}
         />
       )}
       {data?.truncated && (
@@ -150,6 +170,6 @@ export function TrackerPage() {
 
       {/* The drawer route (/tracker/:id) renders here, over the list. */}
       <Outlet />
-    </>
+    </div>
   );
 }
