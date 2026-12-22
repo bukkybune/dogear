@@ -3,6 +3,7 @@
 // Interviews and follow-ups are not stored here: they come from the Tracker's
 // tables. Authorization dates are derived on the client and never stored.
 import { z } from "zod";
+import type { ApplicationStatus } from "./applications";
 import { AUTHORIZATION_DATE_MAX, AUTHORIZATION_DATE_MIN, type AuthorizationType } from "./authorization/constants";
 import { addDays, dayNumber, fromDayNumber, isCalendarDay, type CalendarDay } from "./authorization/days";
 import { stemWindowOpens } from "./authorization/periods";
@@ -144,6 +145,8 @@ export type CalendarInterview = {
   scheduledAt: string; // instant (ISO, UTC)
   type: string;
   durationMinutes: number | null;
+  linkOrLocation: string | null; // free text; a link only when it is http(s)
+  notes: string | null;
 };
 
 export type CalendarFollowUp = {
@@ -151,6 +154,8 @@ export type CalendarFollowUp = {
   company: string;
   roleTitle: string;
   nextFollowUpOn: CalendarDay;
+  currentStatus: ApplicationStatus;
+  notes: string | null; // the application's notes
 };
 
 export type CalendarResponse = {

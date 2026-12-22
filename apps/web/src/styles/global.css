@@ -3158,6 +3158,9 @@ dialog {
   --cal-today-bg: #fff8e6;
   --cal-overdue-bg: #a64b30;
   --cal-overdue-fg: #fbf7ee;
+  --cal-tile-bg: #f4ecdd; /* agenda tiles */
+  --cal-tile-hover: #ece1cd;
+  --cal-card-shadow: 0 14px 34px rgb(59 47 38 / 0.2);
 }
 
 .cal-c-clay { --cal-bg: var(--cal-clay-bg); --cal-fg: var(--cal-clay-fg); }
@@ -3304,9 +3307,33 @@ dialog {
   border-radius: 12px 14px 10px 16px;
   cursor: pointer;
 }
-.cal-day:focus-visible {
+/* The day's own button covers the cell; the number and chips sit above it
+   (the chips are buttons too, with their own clicks). */
+.cal-day {
+  position: relative;
+}
+.cal-day-select {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: inherit;
+  cursor: pointer;
+}
+.cal-day-select:focus-visible {
+  outline: none;
+}
+.cal-day:has(.cal-day-select:focus-visible) {
   outline: 2px solid var(--clay);
   outline-offset: -2px;
+}
+.cal-day-head,
+.cal-chips {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
 }
 .cal-day-head {
   display: flex;
@@ -3453,8 +3480,9 @@ dialog {
 }
 
 /* Agenda. */
+/* Narrower than before, so the card fits beside a row on a wide screen. */
 .cal-agenda {
-  max-width: 920px;
+  max-width: 760px;
 }
 /* Space only between groups and rows: no lines (updated mockup). */
 .cal-agenda-group + .cal-agenda-group {
@@ -3479,11 +3507,71 @@ dialog {
   padding: 0;
   list-style: none;
 }
-.cal-agenda-row {
+/* Each row is a soft tile and one button (the card opens beside it);
+   Mark done sits on top of it, on the right. No lines, no arrows. */
+.cal-agenda-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.cal-tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  background: var(--cal-tile-bg);
+  border-radius: 12px 16px 11px 17px;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+.cal-tile:hover {
+  background: var(--cal-tile-hover);
+  box-shadow: 0 4px 12px rgb(59 47 38 / 0.12);
+}
+.cal-tile:has(.cal-tile-main:focus-visible) {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+.cal-tile-open,
+.cal-tile-open:has(.cal-tile-main:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 0;
+}
+.cal-tile-main {
   display: grid;
+  flex: 1;
   grid-template-columns: 90px minmax(0, 1fr);
   gap: 12px;
-  padding: 10px 0;
+  min-width: 0;
+  padding: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.cal-tile-main:focus-visible {
+  outline: none;
+}
+/* The whole tile answers the click, not only the text. */
+.cal-tile-main::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.cal-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cal-tile-done {
+  position: relative;
+  z-index: 1;
+  flex: none;
 }
 .cal-agenda-date {
   font-size: 0.875rem;
@@ -3625,15 +3713,193 @@ dialog {
   .cal-more {
     display: none;
   }
-  .cal-agenda-row {
+  .cal-tile {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .cal-tile-main {
     grid-template-columns: minmax(0, 1fr);
     gap: 4px;
   }
-  .cal-item-agenda {
-    flex-direction: column;
-    gap: 8px;
+  .cal-tile-done,
+  .cal-card button,
+  .cal-card .cal-card-link {
+    min-height: 44px;
   }
-  .cal-item-agenda .cal-item-actions {
-    justify-content: flex-start;
+}
+
+/* Month chips are buttons (they open the item's card). */
+button.cal-chip {
+  pointer-events: auto;
+  display: block;
+  width: 100%;
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  cursor: pointer;
+}
+button.cal-chip:not(.cal-estimate) {
+  border: none;
+}
+button.cal-chip:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cal-fg) 40%, transparent);
+}
+button.cal-chip:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 1px;
+}
+.cal-chip-open {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
+}
+
+/* The item card: beside its row or chip, with a notch pointing back to it.
+   Placed from code (left, top and --cal-notch through element.style). */
+.cal-card {
+  position: fixed;
+  z-index: 60;
+  width: 320px;
+  padding: 12px 18px 18px;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--cal-card-shadow);
+}
+.cal-card:focus {
+  outline: none;
+}
+.cal-card:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+.cal-card::before {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  transform: rotate(45deg);
+}
+.cal-card-right::before {
+  left: -8px;
+  top: calc(var(--cal-notch, 40px) - 7px);
+  border-top: none;
+  border-right: none;
+}
+.cal-card-left::before {
+  right: -8px;
+  top: calc(var(--cal-notch, 40px) - 7px);
+  border-bottom: none;
+  border-left: none;
+}
+.cal-card-below::before {
+  top: -8px;
+  left: calc(var(--cal-notch, 40px) - 7px);
+  border-right: none;
+  border-bottom: none;
+}
+.cal-card-above::before {
+  bottom: -8px;
+  left: calc(var(--cal-notch, 40px) - 7px);
+  border-top: none;
+  border-left: none;
+}
+.cal-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cal-card-close {
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--text);
+  background: none;
+  border: none;
+  border-radius: var(--radius-button);
+  cursor: pointer;
+}
+.cal-card-close:hover {
+  background: var(--cal-tile-bg);
+}
+.cal-card-title {
+  margin: 4px 0 2px;
+  font-size: 1.25rem;
+  overflow-wrap: anywhere;
+}
+.cal-card-sub {
+  margin: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.cal-card-when {
+  margin: 10px 0 0;
+  font-weight: 600;
+}
+.cal-card-note {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+}
+.cal-card-fields {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+}
+.cal-card-fields > div {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+}
+.cal-card-fields dt {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+.cal-card-fields dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cal-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.cal-card-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+/* Phone: a bottom sheet that slides up; no notch. */
+.cal-card-sheet {
+  inset: auto 0 0 0;
+  width: auto;
+  max-height: 85vh;
+  overflow: auto;
+  padding-bottom: calc(18px + env(safe-area-inset-bottom));
+  border-radius: 20px 24px 0 0;
+}
+.cal-card-sheet::before {
+  display: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cal-card-sheet {
+    animation: cal-sheet-up 200ms ease-out;
+  }
+}
+@keyframes cal-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
   }
 }

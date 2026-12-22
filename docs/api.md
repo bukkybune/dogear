@@ -211,8 +211,8 @@ Owner-only, like everything else: every read and write filters by the caller (in
 Everything dated in the range, both ends included. `to` on or after `from`, at most 400 days (`CALENDAR_RANGE_MAX_DAYS`); otherwise `400`. Unknown query keys are `400`.
 
 `200 { interviews, followUps, events }`:
-- `interviews`: `{ id, applicationId, company, roleTitle, scheduledAt, type, durationMinutes }`, by `scheduledAt`. Interviews are instants and the range is in the user's days, which the server does not know, so it sends every interview from 00:00 UTC the day before `from` to 00:00 UTC two days after `to`; the client keeps those whose local day is in range.
-- `followUps`: `{ applicationId, company, roleTitle, nextFollowUpOn }` for applications whose `nextFollowUpOn` is in range, by day. "Mark done" is `PATCH /applications/:id { nextFollowUpOn: null }`.
+- `interviews`: `{ id, applicationId, company, roleTitle, scheduledAt, type, durationMinutes, linkOrLocation, notes }`, by `scheduledAt`. Interviews are instants and the range is in the user's days, which the server does not know, so it sends every interview from 00:00 UTC the day before `from` to 00:00 UTC two days after `to`; the client keeps those whose local day is in range.
+- `followUps`: `{ applicationId, company, roleTitle, nextFollowUpOn, currentStatus, notes }` (the application's status and notes, for the agenda's cards) for applications whose `nextFollowUpOn` is in range, by day. "Mark done" is `PATCH /applications/:id { nextFollowUpOn: null }`.
 - `events`: the caller's own `CalendarEvent`s in range, by day, all-day first, then by time.
 
 #### `POST /calendar/events`
@@ -257,8 +257,8 @@ AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: EmploymentRecord[] }
 EmploymentRecord = { id, employer, jobTitle, startDate, endDate, hoursPerWeek, paid, relatedToField, createdAt, updatedAt }
 AuthorizationSetup = { situation, programEndDate, requestedStartDate, skippedAt, updatedAt }   // situation null when skipped
 CalendarResponse = { interviews: CalendarInterview[], followUps: CalendarFollowUp[], events: CalendarEvent[] }
-CalendarInterview = { id, applicationId, company, roleTitle, scheduledAt, type, durationMinutes }
-CalendarFollowUp = { applicationId, company, roleTitle, nextFollowUpOn }
+CalendarInterview = { id, applicationId, company, roleTitle, scheduledAt, type, durationMinutes, linkOrLocation, notes }
+CalendarFollowUp = { applicationId, company, roleTitle, nextFollowUpOn, currentStatus, notes }
 CalendarEvent = { id, title, date, time, categoryId, note, createdAt, updatedAt }   // time "HH:MM" or null; no userId
 CalendarCategory = { id, builtin, name, color, eventCount, createdAt }   // builtin null for own ones; name null for built-ins
 ```

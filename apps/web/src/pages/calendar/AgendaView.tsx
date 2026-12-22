@@ -8,23 +8,27 @@ import {
   rangeLabel,
   type CalendarItem,
 } from "../../lib/calendar-view";
-import { ItemRow } from "./ItemRow";
+import { ItemTag, itemTitle, itemDetail } from "./ItemRow";
 
-// Agenda (mockup "Calendar · agenda view", updated: no title row, no
-// dividers, space only): Overdue (missed follow-ups only),
-// Today, This week (through Sunday), Later (through 60 days). Past interviews,
-// events and dates are not listed; they stay on the Month view.
+// Agenda (mockups "Calendar · agenda view", updated: no title row, space
+// only; and "Calendar · agenda rows open a card beside the row"). Overdue
+// (missed follow-ups only), Today, This week (through Sunday), Later (through
+// 60 days). Past interviews, events and dates are not listed; they stay on
+// the Month view. Each row is a soft tile and one button that opens the
+// item's card; follow-up rows also keep Mark done, which never opens it.
 export function AgendaView({
   today,
   items,
+  openKey,
+  onOpen,
   onMarkDone,
-  onEdit,
   markingDone,
 }: {
   today: CalendarDay;
   items: CalendarItem[];
+  openKey: string | null;
+  onOpen: (item: CalendarItem, anchor: HTMLElement) => void;
   onMarkDone: (item: Extract<CalendarItem, { kind: "follow_up" }>) => void;
-  onEdit: (item: Extract<CalendarItem, { kind: "event" }>) => void;
   markingDone: string | null;
 }) {
   const groups = groupAgenda(items, today);
@@ -40,29 +44,51 @@ export function AgendaView({
         empty && <p className="muted cal-empty">{empty}</p>
       ) : (
         <ul className="cal-agenda-list">
-          {list.map((item) => (
-            <li key={item.key} className="cal-agenda-row">
-              <span className="cal-agenda-date">
-                {overdue ? overdueDayLabel(item.day) : agendaDayLabel(item.day, today)}
-                {item.time && (
-                  <>
-                    {" · "}
-                    <br />
-                    {formatWallTime(item.time)}
-                  </>
+          {list.map((item) => {
+            const open = openKey === item.key;
+            const detail = itemDetail(item, "agenda", today, overdue);
+            return (
+              <li key={item.key} className={`cal-tile${open ? " cal-tile-open" : ""}`}>
+                <button
+                  type="button"
+                  className="cal-tile-main"
+                  data-cal-anchor=""
+                  aria-haspopup="dialog"
+                  aria-expanded={open}
+                  onClick={(e) => onOpen(item, e.currentTarget)}
+                >
+                  <span className="cal-agenda-date">
+                    {overdue ? overdueDayLabel(item.day) : agendaDayLabel(item.day, today)}
+                    {item.time && (
+                      <>
+                        {" · "}
+                        <br />
+                        {formatWallTime(item.time)}
+                      </>
+                    )}
+                  </span>
+                  <span className="cal-tile-body">
+                    <span className="cal-item-tagline">
+                      <ItemTag item={item} overdue={overdue} />
+                      <span className="cal-item-title">{itemTitle(item)}</span>
+                    </span>
+                    {detail && <span className="cal-item-detail">{detail}</span>}
+                  </span>
+                </button>
+                {item.kind === "follow_up" && (
+                  <button
+                    type="button"
+                    className="button-secondary cal-tile-done"
+                    aria-label={`Mark done: ${item.followUp.company} follow-up`}
+                    disabled={markingDone === item.key}
+                    onClick={() => onMarkDone(item)}
+                  >
+                    Mark done
+                  </button>
                 )}
-              </span>
-              <ItemRow
-                item={item}
-                variant="agenda"
-                today={today}
-                overdue={overdue}
-                onMarkDone={onMarkDone}
-                onEdit={onEdit}
-                markingDone={markingDone === item.key}
-              />
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

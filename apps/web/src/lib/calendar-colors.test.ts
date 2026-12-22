@@ -32,5 +32,10 @@ describe("calendar colors", () => {
     expect(contrast(token("cal-overdue-fg"), token("cal-overdue-bg"))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token("text-muted"), token("cal-past-bg"))).toBeGreaterThanOrEqual(4.5);
     expect(contrast(token("text"), token("cal-today-bg"))).toBeGreaterThanOrEqual(4.5);
+    // Agenda tiles, at rest and on hover: titles, muted dates and details.
+    for (const bg of ["cal-tile-bg", "cal-tile-hover"]) {
+      expect(contrast(token("text"), token(bg)), bg).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(token("text-muted"), token(bg)), bg).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

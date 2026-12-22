@@ -1,5 +1,6 @@
 import { addMonthsToMonth, monthGrid, monthOf, type CalendarDay, type CalendarMonth } from "@dogear/shared";
 import { chipLabel, dayPanelTitle, itemsByDay, monthTitle, type CalendarItem } from "../../lib/calendar-view";
+import { usePhone } from "./ItemCard";
 import { ItemRow } from "./ItemRow";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -12,8 +13,8 @@ const shortMonthDay = (day: CalendarDay) =>
 
 // Month view (mockup "Calendar · month view"): a Sunday-first grid with the
 // days of the months around it, today outlined, past days shaded, and a panel
-// for the selected day. Each day is a button; its chips are only a picture
-// (aria-hidden): the panel lists the same items in full.
+// for the selected day. Each day has a button that selects it; each chip is a
+// button that opens the item's card (on a phone, dots: the panel lists all).
 export function MonthView({
   month,
   today,
@@ -26,6 +27,8 @@ export function MonthView({
   onMarkDone,
   onEdit,
   markingDone,
+  openKey,
+  onOpen,
 }: {
   month: CalendarMonth;
   today: CalendarDay;
@@ -38,7 +41,10 @@ export function MonthView({
   onMarkDone: (item: Extract<CalendarItem, { kind: "follow_up" }>) => void;
   onEdit: (item: Extract<CalendarItem, { kind: "event" }>) => void;
   markingDone: string | null;
+  openKey: string | null;
+  onOpen: (item: CalendarItem, anchor: HTMLElement) => void;
 }) {
+  const phone = usePhone();
   const weeks = monthGrid(month);
   const byDay = itemsByDay(items);
   const title = monthTitle(month);
@@ -88,30 +94,55 @@ export function MonthView({
                   const count = dayItems.length;
                   return (
                     <td key={day}>
-                      <button
-                        type="button"
-                        className={classes}
-                        aria-label={`${longDay(day)}${count ? `, ${count} ${count === 1 ? "item" : "items"}` : ""}`}
-                        aria-pressed={day === selected}
-                        aria-current={isToday ? "date" : undefined}
-                        onClick={() => onSelect(day)}
-                      >
+                      {/* The day's button covers the whole cell (it selects
+                          the day); the chips sit on top as their own buttons
+                          and open the item's card. Buttons cannot nest. */}
+                      <div className={classes}>
+                        <button
+                          type="button"
+                          className="cal-day-select"
+                          aria-label={`${longDay(day)}${count ? `, ${count} ${count === 1 ? "item" : "items"}` : ""}`}
+                          aria-pressed={day === selected}
+                          aria-current={isToday ? "date" : undefined}
+                          onClick={() => onSelect(day)}
+                        />
                         <span className="cal-day-head" aria-hidden="true">
                           <span className="cal-day-number">{outside && day.endsWith("-01") ? shortMonthDay(day) : Number(day.slice(8))}</span>
                           {isToday && <span className="cal-today-badge">Today</span>}
                         </span>
-                        <span className="cal-chips" aria-hidden="true">
-                          {dayItems.slice(0, CHIPS_SHOWN).map((item) => (
-                            <span
-                              key={item.key}
-                              className={`cal-chip cal-c-${item.color}${item.kind === "authorization" ? " cal-chip-estimate cal-estimate" : ""}`}
-                            >
-                              {chipLabel(item)}
+                        <span className="cal-chips">
+                          {dayItems.slice(0, CHIPS_SHOWN).map((item) => {
+                            const chipClass = `cal-chip cal-c-${item.color}${item.kind === "authorization" ? " cal-chip-estimate cal-estimate" : ""}${openKey === item.key ? " cal-chip-open" : ""}`;
+                            // On a phone the chips are dots: too small to tap, so
+                            // not buttons (the day panel lists every item).
+                            return phone ? (
+                              <span key={item.key} className={chipClass} aria-hidden="true">
+                                {chipLabel(item)}
+                              </span>
+                            ) : (
+                              <button
+                                key={item.key}
+                                type="button"
+                                className={chipClass}
+                                data-cal-anchor=""
+                                aria-haspopup="dialog"
+                                aria-expanded={openKey === item.key}
+                                onClick={(e) => {
+                                  onSelect(day);
+                                  onOpen(item, e.currentTarget);
+                                }}
+                              >
+                                {chipLabel(item)}
+                              </button>
+                            );
+                          })}
+                          {count > CHIPS_SHOWN && (
+                            <span className="cal-more" aria-hidden="true">
+                              +{count - CHIPS_SHOWN} more
                             </span>
-                          ))}
-                          {count > CHIPS_SHOWN && <span className="cal-more">+{count - CHIPS_SHOWN} more</span>}
+                          )}
                         </span>
-                      </button>
+                      </div>
                     </td>
                   );
                 })}

@@ -25,6 +25,7 @@ import { AgendaView } from "./calendar/AgendaView";
 import { ColorsDialog, categoryName } from "./calendar/ColorsDialog";
 import { EventDialog } from "./calendar/EventDialog";
 import { BUILTIN_LEGEND } from "./calendar/ItemRow";
+import { ItemCard } from "./calendar/ItemCard";
 import { MonthView } from "./calendar/MonthView";
 
 type View = "month" | "agenda";
@@ -59,6 +60,8 @@ export function CalendarPage() {
   const [eventDialog, setEventDialog] = useState<{ event: CalendarEvent | null; day: CalendarDay } | null>(null);
   const [colorsOpen, setColorsOpen] = useState(false);
   const [markingDone, setMarkingDone] = useState<string | null>(null);
+  // One card at a time: the item a row or chip opened, and that row or chip.
+  const [card, setCard] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   const queryClient = useQueryClient();
   const { showToast } = useToast();
 
@@ -99,6 +102,13 @@ export function CalendarPage() {
         : [],
     [calendar.data, authorization.data, categoriesQuery.data, range.from, range.to],
   );
+
+  // The open card's item, looked up fresh (it closes when the item is gone,
+  // e.g. after Mark done). Switching view or month closes it.
+  const cardItem = card ? (items.find((i) => i.key === card.key) ?? null) : null;
+  function openCard(item: CalendarItem, anchor: HTMLElement) {
+    setCard((current) => (current?.key === item.key ? null : { key: item.key, anchor }));
+  }
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.calendar });
 
@@ -157,7 +167,15 @@ export function CalendarPage() {
     <>
       <div className="view-toggle" role="group" aria-label="View">
         {(["month", "agenda"] as const).map((v) => (
-          <button key={v} type="button" aria-pressed={view === v} onClick={() => setParam({ view: v === "month" ? null : v })}>
+          <button
+            key={v}
+            type="button"
+            aria-pressed={view === v}
+            onClick={() => {
+              setCard(null);
+              setParam({ view: v === "month" ? null : v });
+            }}
+          >
             {v === "month" ? "Month" : "Agenda"}
           </button>
         ))}
@@ -199,6 +217,7 @@ export function CalendarPage() {
           selected={selected}
           items={items}
           onMonth={(m) => {
+            setCard(null);
             setSelectedDay(null);
             setParam({ month: m === monthOf(today) ? null : m });
           }}
@@ -211,14 +230,32 @@ export function CalendarPage() {
           onMarkDone={(item) => markDone.mutate(item)}
           onEdit={(item) => setEventDialog({ event: item.event, day: item.day })}
           markingDone={markingDone}
+          openKey={cardItem?.key ?? null}
+          onOpen={openCard}
         />
       ) : (
         <AgendaView
           today={today}
           items={items}
+          openKey={cardItem?.key ?? null}
+          onOpen={openCard}
+          onMarkDone={(item) => markDone.mutate(item)}
+          markingDone={markingDone}
+        />
+      )}
+      {cardItem && card && (
+        <ItemCard
+          item={cardItem}
+          anchor={card.anchor}
+          today={today}
+          onClose={() => setCard(null)}
           onMarkDone={(item) => markDone.mutate(item)}
           onEdit={(item) => setEventDialog({ event: item.event, day: item.day })}
-          markingDone={markingDone}
+          onDelete={async (item) => {
+            await api.deleteCalendarEvent(item.event.id);
+            await refresh();
+          }}
+          markingDone={markingDone === cardItem.key}
         />
       )}
       {calendar.isPending && (

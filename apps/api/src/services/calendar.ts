@@ -78,6 +78,8 @@ export async function getCalendar(db: Db, userId: string, from: CalendarDay, to:
       scheduledAt: interviews.scheduledAt,
       type: interviews.type,
       durationMinutes: interviews.durationMinutes,
+      linkOrLocation: interviews.linkOrLocation,
+      notes: interviews.notes,
     })
     .from(interviews)
     .innerJoin(applications, eq(applications.id, interviews.applicationId))
@@ -96,6 +98,8 @@ export async function getCalendar(db: Db, userId: string, from: CalendarDay, to:
       company: applications.company,
       roleTitle: applications.roleTitle,
       nextFollowUpOn: applications.nextFollowUpOn,
+      currentStatus: applications.currentStatus,
+      notes: applications.notes,
     })
     .from(applications)
     .where(and(eq(applications.userId, userId), gte(applications.nextFollowUpOn, from), lte(applications.nextFollowUpOn, to)))

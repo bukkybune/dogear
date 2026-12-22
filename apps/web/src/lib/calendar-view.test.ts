@@ -4,6 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { AuthorizationDate, CalendarCategory, CalendarResponse } from "@dogear/shared";
 import {
   agendaDayLabel,
+  cardDayLabel,
+  interviewWhen,
   authorizationLabel,
   buildItems,
   chipLabel,
@@ -43,6 +45,8 @@ const interview = (id: string, scheduledAt: string, company = "Umbrella") => ({
   scheduledAt,
   type: "technical",
   durationMinutes: 45,
+  linkOrLocation: null,
+  notes: null,
 });
 const event = (id: string, date: string, time: string | null, categoryId: string | null = null) => ({
   id,
@@ -90,7 +94,7 @@ describe("items", () => {
     const items = buildItems({
       calendar: {
         interviews: [interview("x", at(2026, 12, 24, 14))],
-        followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24" }],
+        followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24", currentStatus: "applied" as const, notes: null }],
         events: [event("own", "2026-12-24", null, "n"), event("none", "2026-12-24", null), event("gone", "2026-12-24", null, "deleted-id")],
       },
       authorizationDates: [{ key: "p:end", day: "2026-12-24", kind: "period_end", periodType: "opt" }],
@@ -112,7 +116,7 @@ describe("items", () => {
     const items = buildItems({
       calendar: {
         interviews: [interview("pm", at(2026, 12, 24, 14))],
-        followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24" }],
+        followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24", currentStatus: "applied" as const, notes: null }],
         events: [event("allday", "2026-12-24", null), event("am", "2026-12-24", "09:30")],
       },
       authorizationDates: [{ key: "p:end", day: "2026-12-24", kind: "period_end", periodType: "opt" }],
@@ -133,7 +137,7 @@ describe("items", () => {
     const items = buildItems({
       calendar: {
         interviews: [interview("u", at(2026, 12, 24, 14))],
-        followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24" }],
+        followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24", currentStatus: "applied" as const, notes: null }],
         events: [{ ...event("c", "2026-12-29", "10:00"), title: "Coffee chat" }],
       },
       authorizationDates: [
@@ -173,9 +177,9 @@ describe("agenda grouping (today Tue, Dec 22, 2026)", () => {
       calendar: {
         interviews: [interview("past", at(2026, 12, 20, 15)), interview("thu", at(2026, 12, 24, 14))],
         followUps: [
-          { applicationId: "acme", company: "Acme", roleTitle: "Backend engineer", nextFollowUpOn: "2026-12-18" },
-          { applicationId: "old", company: "Old", roleTitle: "x", nextFollowUpOn: "2026-11-02" },
-          { applicationId: "wayne", company: "Wayne", roleTitle: "Platform engineer", nextFollowUpOn: "2026-12-28" },
+          { applicationId: "acme", company: "Acme", roleTitle: "Backend engineer", nextFollowUpOn: "2026-12-18", currentStatus: "applied" as const, notes: null },
+          { applicationId: "old", company: "Old", roleTitle: "x", nextFollowUpOn: "2026-11-02", currentStatus: "applied" as const, notes: null },
+          { applicationId: "wayne", company: "Wayne", roleTitle: "Platform engineer", nextFollowUpOn: "2026-12-28", currentStatus: "applied" as const, notes: null },
         ],
         events: [event("past-event", "2026-12-21", null), event("today", "2026-12-22", "18:00")],
       },
@@ -193,5 +197,18 @@ describe("agenda grouping (today Tue, Dec 22, 2026)", () => {
     expect(keys("today")).toEqual(["event:today"]);
     expect(keys("thisWeek")).toEqual(["interview:thu"]);
     expect(keys("later")).toEqual(["follow_up:wayne", "authorization:p:end"]);
+  });
+});
+
+describe("card dates (browser-local time)", () => {
+  it("a full day: 'Thursday, Dec 24, 2026'", () => {
+    expect(cardDayLabel("2026-12-24")).toBe("Thursday, Dec 24, 2026");
+    expect(cardDayLabel("2027-01-01")).toBe("Friday, Jan 1, 2027");
+  });
+  it("an interview's range from its start and duration: '2:00 – 2:45 PM'; across noon both halves; no duration, the start only", () => {
+    expect(interviewWhen(at(2026, 12, 24, 14), 45)).toBe("Thursday, Dec 24, 2026 · 2:00 – 2:45 PM");
+    expect(interviewWhen(at(2026, 12, 24, 11, 30), 45)).toBe("Thursday, Dec 24, 2026 · 11:30 AM – 12:15 PM");
+    expect(interviewWhen(at(2026, 12, 24, 9), null)).toBe("Thursday, Dec 24, 2026 · 9:00 AM");
+    expect(interviewWhen(at(2026, 12, 24, 23, 30), 60)).toBe("Thursday, Dec 24, 2026 · 11:30 PM – 12:30 AM");
   });
 });

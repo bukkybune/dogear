@@ -30,6 +30,20 @@ export function itemTitle(item: CalendarItem): string {
   }
 }
 
+// The line under a row's title.
+export function itemDetail(item: CalendarItem, variant: "panel" | "agenda", today: CalendarDay, overdue: boolean): string | null {
+  switch (item.kind) {
+    case "interview":
+      return interviewDetail(item, variant === "agenda");
+    case "follow_up":
+      return overdue ? `${item.followUp.roleTitle} · ${formatDaysAgo(daysBetween(item.day, today))}` : item.followUp.roleTitle;
+    case "event":
+      return item.event.note;
+    case "authorization":
+      return ESTIMATE;
+  }
+}
+
 export function ItemTag({ item, overdue = false }: { item: CalendarItem; overdue?: boolean }) {
   if (overdue) return <span className="cal-tag cal-tag-overdue">Overdue</span>;
   const label =
@@ -61,13 +75,7 @@ export function ItemRow({
   markingDone?: boolean;
 }) {
   const title = itemTitle(item);
-  let detail: string | null = null;
-  if (item.kind === "interview") detail = interviewDetail(item, variant === "agenda");
-  if (item.kind === "follow_up") {
-    detail = overdue ? `${item.followUp.roleTitle} · ${formatDaysAgo(daysBetween(item.day, today))}` : item.followUp.roleTitle;
-  }
-  if (item.kind === "event") detail = item.event.note;
-  if (item.kind === "authorization") detail = ESTIMATE;
+  const detail = itemDetail(item, variant, today, overdue);
 
   // The day panel puts the time on the tag line (the mockup); the agenda has
   // it in the date column.

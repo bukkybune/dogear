@@ -68,16 +68,16 @@ const ev = (id: string, title: string, date: string, time: string | null, catego
 // The mockups' sample data.
 function mockupData() {
   server.interviews = [
-    { id: "iv-hooli", applicationId: "app-hooli", company: "Hooli", roleTitle: "Software engineer", scheduledAt: at(2026, 12, 8, 10), type: "technical", durationMinutes: 60 },
-    { id: "iv-umbrella", applicationId: "app-umbrella", company: "Umbrella", roleTitle: "Software engineer", scheduledAt: at(2026, 12, 24, 14), type: "technical", durationMinutes: 45 },
-    { id: "iv-stark", applicationId: "app-stark", company: "Stark", roleTitle: "Software engineer", scheduledAt: at(2026, 12, 30, 11), type: "onsite", durationMinutes: 60 },
+    { id: "iv-hooli", applicationId: "app-hooli", company: "Hooli", roleTitle: "Software engineer", scheduledAt: at(2026, 12, 8, 10), type: "technical", durationMinutes: 60, linkOrLocation: null, notes: null },
+    { id: "iv-umbrella", applicationId: "app-umbrella", company: "Umbrella", roleTitle: "Software engineer", scheduledAt: at(2026, 12, 24, 14), type: "technical", durationMinutes: 45, linkOrLocation: "https://meet.example/umbrella", notes: "Ask about the team" },
+    { id: "iv-stark", applicationId: "app-stark", company: "Stark", roleTitle: "Software engineer", scheduledAt: at(2026, 12, 30, 11), type: "onsite", durationMinutes: 60, linkOrLocation: "Room 4B, 1 Main St", notes: null },
   ];
   server.followUps = [
-    { applicationId: "app-initech-old", company: "Initech", roleTitle: "Data engineer", nextFollowUpOn: "2026-12-03" },
-    { applicationId: "app-acme", company: "Acme", roleTitle: "Backend engineer", nextFollowUpOn: "2026-12-18" },
-    { applicationId: "app-initech", company: "Initech", roleTitle: "Data engineer", nextFollowUpOn: "2026-12-23" },
-    { applicationId: "app-globex", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24" },
-    { applicationId: "app-wayne", company: "Wayne", roleTitle: "Platform engineer", nextFollowUpOn: "2026-12-28" },
+    { applicationId: "app-initech-old", company: "Initech", roleTitle: "Data engineer", nextFollowUpOn: "2026-12-03", currentStatus: "applied", notes: null },
+    { applicationId: "app-acme", company: "Acme", roleTitle: "Backend engineer", nextFollowUpOn: "2026-12-18", currentStatus: "applied", notes: null },
+    { applicationId: "app-initech", company: "Initech", roleTitle: "Data engineer", nextFollowUpOn: "2026-12-23", currentStatus: "applied", notes: null },
+    { applicationId: "app-globex", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24", currentStatus: "screen", notes: "Recruiter said early January" },
+    { applicationId: "app-wayne", company: "Wayne", roleTitle: "Platform engineer", nextFollowUpOn: "2026-12-28", currentStatus: "applied", notes: null },
   ];
   server.authorization = {
     enabled: true,
@@ -159,6 +159,8 @@ function renderPage(path = "/calendar") {
 
 const grid = () => screen.findByRole("table", { name: /December 2026|January 2027|November 2026/ });
 const dayButton = (name: RegExp) => screen.getByRole("button", { name });
+// The day's cell (its classes, number and chips); the chips are buttons of their own beside the day's button.
+const dayCell = (name: RegExp) => dayButton(name).closest<HTMLElement>(".cal-day")!;
 const dayPanel = () => screen.getByRole("region", { name: /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat), / });
 
 describe("month view: the grid", () => {
@@ -167,32 +169,31 @@ describe("month view: the grid", () => {
     renderPage();
     const table = await grid();
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
-    const days = within(table).getAllByRole("button");
-    expect(days).toHaveLength(35);
+    expect(table.querySelectorAll(".cal-day-select")).toHaveLength(35);
     const today = dayButton(/^Tuesday, December 22, 2026/);
     expect(today.getAttribute("aria-current")).toBe("date");
-    expect(today.textContent).toContain("Today");
-    expect(dayButton(/^Monday, December 21, 2026/).className).toContain("cal-day-past");
-    expect(dayButton(/^Wednesday, December 23, 2026/).className).not.toContain("cal-day-past");
-    expect(dayButton(/^Sunday, November 29, 2026/).className).toContain("cal-day-outside");
+    expect(dayCell(/^Tuesday, December 22, 2026/).textContent).toContain("Today");
+    expect(dayCell(/^Monday, December 21, 2026/).className).toContain("cal-day-past");
+    expect(dayCell(/^Wednesday, December 23, 2026/).className).not.toContain("cal-day-past");
+    expect(dayCell(/^Sunday, November 29, 2026/).className).toContain("cal-day-outside");
     // The 1st of the next month carries its month ("Jan 1").
-    expect(dayButton(/^Friday, January 1, 2027/).textContent).toContain("Jan 1");
+    expect(dayCell(/^Friday, January 1, 2027/).textContent).toContain("Jan 1");
   });
 
   it("chips with the mockup's words, colored by class (never a style attribute)", async () => {
     mockupData();
     renderPage();
     await grid();
-    await waitFor(() => expect(dayButton(/^Thursday, December 24, 2026/).textContent).toContain("2 PM Umbrella"));
-    const thu = dayButton(/^Thursday, December 24, 2026/);
+    await waitFor(() => expect(dayCell(/^Thursday, December 24, 2026/).textContent).toContain("2 PM Umbrella"));
+    const thu = dayCell(/^Thursday, December 24, 2026/);
     expect(thu.textContent).toContain("Globex");
-    expect(dayButton(/^Tuesday, December 8, 2026/).textContent).toContain("10 AM Hooli");
-    expect(dayButton(/^Friday, January 1, 2027/).textContent).toContain("OPT ends");
-    expect(thu.getAttribute("aria-label")).toBe("Thursday, December 24, 2026, 2 items");
+    expect(dayCell(/^Tuesday, December 8, 2026/).textContent).toContain("10 AM Hooli");
+    expect(dayCell(/^Friday, January 1, 2027/).textContent).toContain("OPT ends");
+    expect(dayButton(/^Thursday, December 24, 2026/).getAttribute("aria-label")).toBe("Thursday, December 24, 2026, 2 items");
     const umbrella = within(thu).getByText("2 PM Umbrella");
     expect(umbrella.className).toContain("cal-c-clay");
     expect(within(thu).getByText("Globex").className).toContain("cal-c-straw");
-    expect(within(dayButton(/^Friday, January 1, 2027/)).getByText("OPT ends").className).toContain("cal-chip-estimate");
+    expect(within(dayCell(/^Friday, January 1, 2027/)).getByText("OPT ends").className).toContain("cal-chip-estimate");
     expect(document.querySelectorAll("[style]").length).toBe(0);
   });
 
@@ -248,8 +249,8 @@ describe("month view: the day panel", () => {
     server.authorization.enabled = false;
     renderPage();
     await grid();
-    await waitFor(() => expect(dayButton(/^Thursday, December 24, 2026/).textContent).toContain("Globex"));
-    expect(dayButton(/^Friday, January 1, 2027/).textContent).not.toContain("OPT ends");
+    await waitFor(() => expect(dayCell(/^Thursday, December 24, 2026/).textContent).toContain("Globex"));
+    expect(dayCell(/^Friday, January 1, 2027/).textContent).not.toContain("OPT ends");
     expect(screen.queryByText("Authorization dates (estimates)")).toBeNull();
   });
 
@@ -260,7 +261,7 @@ describe("month view: the day panel", () => {
     fireEvent.click(dayButton(/^Thursday, December 24, 2026/));
     fireEvent.click(within(dayPanel()).getByRole("button", { name: "Mark done: Globex follow-up" }));
     await waitFor(() => expect(mocked.updateApplication).toHaveBeenCalledWith("app-globex", { nextFollowUpOn: null }));
-    await waitFor(() => expect(dayButton(/^Thursday, December 24, 2026/).textContent).not.toContain("Globex"));
+    await waitFor(() => expect(dayCell(/^Thursday, December 24, 2026/).textContent).not.toContain("Globex"));
   });
 });
 
@@ -299,9 +300,11 @@ describe("agenda view", () => {
       expect.stringMatching(/^Wed 30 · 11:00 AM.*Stark.*60 min · Onsite/),
       expect.stringMatching(/^Fri Jan 1.*Authorization.*OPT period ends.*Estimate, confirm with your DSO/),
     ]);
-    expect(within(rows[2]!).getByRole("link", { name: "Open Authorization" })).toBeTruthy();
+    // Rows open a card; the links moved into it. Only follow-ups keep Mark done on the row.
+    for (const row of rows) expect(within(row).queryByRole("link")).toBeNull();
     expect(within(rows[0]!).getByRole("button", { name: "Mark done: Wayne follow-up" })).toBeTruthy();
     expect(within(rows[1]!).queryByRole("button", { name: /Mark done/ })).toBeNull();
+    expect(within(rows[2]!).queryByRole("button", { name: /Mark done/ })).toBeNull();
   });
 
   it("updated mockup: no 'Coming up' title and no 'Next 60 days' note; the card starts with the first group heading", async () => {
@@ -372,8 +375,8 @@ describe("own events", () => {
         note: "Bring questions",
       }),
     );
-    await waitFor(() => expect(dayButton(/^Tuesday, December 29, 2026/).textContent).toContain("10 AM Coffee chat with Dana"));
-    expect(within(dayButton(/^Tuesday, December 29, 2026/)).getByText("10 AM Coffee chat with Dana").className).toContain("cal-c-blue");
+    await waitFor(() => expect(dayCell(/^Tuesday, December 29, 2026/).textContent).toContain("10 AM Coffee chat with Dana"));
+    expect(within(dayCell(/^Tuesday, December 29, 2026/)).getByText("10 AM Coffee chat with Dana").className).toContain("cal-c-blue");
   });
 
   it("an all-day event: 'Has a time' off sends no time; a blank title is refused", async () => {
@@ -405,7 +408,7 @@ describe("own events", () => {
     renderPage();
     await grid();
     await waitFor(() => expect(within(dayPanel()).getByText("Career fair")).toBeTruthy());
-    expect(within(dayButton(/^Tuesday, December 22, 2026/)).getByText("Career fair").className).toContain("cal-c-stone");
+    expect(within(dayCell(/^Tuesday, December 22, 2026/)).getByText("Career fair").className).toContain("cal-c-stone");
     fireEvent.click(within(dayPanel()).getByRole("button", { name: "Edit Career fair" }));
     const dialog = screen.getByRole("dialog", { name: "Edit event" });
     fireEvent.change(input(dialog, "Title"), { target: { value: "Spring career fair" } });
@@ -458,7 +461,7 @@ describe("Calendar colors", () => {
     fireEvent.click(within(picker).getByRole("radio", { name: "Lilac" }));
     await waitFor(() => expect(mocked.updateCalendarCategory).toHaveBeenCalledWith("cat-i", { color: "lilac" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
-    await waitFor(() => expect(within(dayButton(/^Thursday, December 24, 2026/)).getByText("2 PM Umbrella").className).toContain("cal-c-lilac"));
+    await waitFor(() => expect(within(dayCell(/^Thursday, December 24, 2026/)).getByText("2 PM Umbrella").className).toContain("cal-c-lilac"));
     expect(screen.getByText("Interviews").closest("li")!.querySelector(".cal-swatch")!.className).toContain("cal-c-lilac");
   });
 
@@ -501,7 +504,7 @@ describe("Calendar colors", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete category" }));
     await waitFor(() => expect(mocked.deleteCalendarCategory).toHaveBeenCalledWith("cat-n"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
-    await waitFor(() => expect(within(dayButton(/^Tuesday, December 22, 2026/)).getByText("10 AM Coffee chat").className).toContain("cal-c-stone"));
+    await waitFor(() => expect(within(dayCell(/^Tuesday, December 22, 2026/)).getByText("10 AM Coffee chat").className).toContain("cal-c-stone"));
   });
 
   it("shows the API's message when a name is taken", async () => {
@@ -516,5 +519,192 @@ describe("Calendar colors", () => {
     fireEvent.change(within(dialog).getByLabelText("Category name"), { target: { value: "Interviews" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add category" }));
     expect(await within(dialog).findByText("You already have a category with that name.")).toBeTruthy();
+  });
+});
+
+// --- Agenda rows open a card beside the row ----------------------------------------
+describe("agenda: rows open a card", () => {
+  const rowOf = (text: string) => screen.getAllByRole("listitem").find((li) => li.classList.contains("cal-tile") && li.textContent!.includes(text))!;
+  const tileButton = (text: string) => rowOf(text).querySelector<HTMLButtonElement>(".cal-tile-main")!;
+  async function openAgenda() {
+    mockupData();
+    renderPage("/calendar?view=agenda");
+    await screen.findByRole("region", { name: "Overdue" });
+  }
+  const card = () => screen.getByRole("dialog");
+
+  it("each row is one button tile; Mark done is the only other control, on follow-up rows", async () => {
+    await openAgenda();
+    const tiles = document.querySelectorAll(".cal-tile");
+    expect(tiles.length).toBeGreaterThan(5);
+    for (const tile of tiles) {
+      const buttons = within(tile as HTMLElement).getAllByRole("button");
+      expect(buttons[0]!.className).toContain("cal-tile-main");
+      expect(buttons[0]!.getAttribute("aria-haspopup")).toBe("dialog");
+      expect(buttons[0]!.getAttribute("aria-expanded")).toBe("false");
+      expect(buttons.slice(1).every((b) => b.textContent === "Mark done")).toBe(true);
+    }
+  });
+
+  it("interview card: pill, company, role, full date and time range, Type, Where (a link), Notes, Open in Tracker", async () => {
+    await openAgenda();
+    fireEvent.click(tileButton("Umbrella"));
+    const c = card();
+    expect(c.getAttribute("aria-labelledby")).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Umbrella" })).toBe(c);
+    expect(c.getAttribute("aria-modal")).toBeNull(); // non-modal, no backdrop
+    expect(c.textContent).toContain("Interview");
+    expect(c.textContent).toContain("Software engineer");
+    expect(c.textContent).toContain("Thursday, Dec 24, 2026 · 2:00 – 2:45 PM");
+    const field = (term: string) => [...c.querySelectorAll("dt")].find((dt) => dt.textContent === term)?.nextElementSibling;
+    expect(field("Type")!.textContent).toBe("Technical");
+    const where = within(field("Where") as HTMLElement).getByRole("link", { name: "https://meet.example/umbrella" });
+    expect(where.getAttribute("href")).toBe("https://meet.example/umbrella");
+    expect(where.getAttribute("target")).toBe("_blank");
+    expect(where.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(field("Notes")!.textContent).toBe("Ask about the team");
+    expect(within(c).getByRole("link", { name: "Open in Tracker" }).getAttribute("href")).toBe("/tracker/app-umbrella");
+    // Focus moved into the card; the tile shows it is open.
+    expect(c.contains(document.activeElement)).toBe(true);
+    expect(rowOf("Umbrella").className).toContain("cal-tile-open");
+    expect(tileButton("Umbrella").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("Where: an address stays plain text; only rows with a value show", async () => {
+    await openAgenda();
+    fireEvent.click(tileButton("Stark"));
+    const c = card();
+    const terms = [...c.querySelectorAll("dt")].map((dt) => dt.textContent);
+    expect(terms).toEqual(["Type", "Where"]); // no notes
+    expect(c.textContent).toContain("Room 4B, 1 Main St");
+    expect(within(c).queryByRole("link", { name: /Room 4B/ })).toBeNull();
+  });
+
+  it("Where: a javascript: value stays plain text, never a link", async () => {
+    mockupData();
+    server.interviews[1]!.linkOrLocation = "javascript:alert(1)";
+    renderPage("/calendar?view=agenda");
+    await screen.findByRole("region", { name: "Overdue" });
+    fireEvent.click(tileButton("Umbrella"));
+    const c = card();
+    expect(c.textContent).toContain("javascript:alert(1)");
+    expect([...c.querySelectorAll("a")].some((a) => (a.getAttribute("href") ?? "").toLowerCase().startsWith("javascript"))).toBe(false);
+    expect(within(c).queryByRole("link", { name: "javascript:alert(1)" })).toBeNull();
+  });
+
+  it("follow-up card: pill, company, role, full date, Status, Notes; Mark done (closes the card) and Open in Tracker", async () => {
+    await openAgenda();
+    fireEvent.click(tileButton("Globex"));
+    const c = card();
+    expect(c.textContent).toContain("Follow-up");
+    expect(c.textContent).toContain("Product engineer");
+    expect(c.textContent).toContain("Thursday, Dec 24, 2026");
+    const field = (term: string) => [...c.querySelectorAll("dt")].find((dt) => dt.textContent === term)?.nextElementSibling;
+    expect(field("Status")!.textContent).toBe("Screen");
+    expect(field("Notes")!.textContent).toBe("Recruiter said early January");
+    expect(within(c).getByRole("link", { name: "Open in Tracker" }).getAttribute("href")).toBe("/tracker/app-globex");
+    fireEvent.click(within(c).getByRole("button", { name: "Mark done: Globex follow-up" }));
+    await waitFor(() => expect(mocked.updateApplication).toHaveBeenCalledWith("app-globex", { nextFollowUpOn: null }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(await screen.findByText("Globex follow-up marked done.")).toBeTruthy();
+  });
+
+  it("overdue card has the Overdue pill", async () => {
+    await openAgenda();
+    fireEvent.click(tileButton("Acme"));
+    expect(card().querySelector(".cal-tag-overdue")!.textContent).toBe("Overdue");
+    expect(card().textContent).toContain("Friday, Dec 18, 2026");
+  });
+
+  it("authorization card: pill, title, full date, the estimate line, Open Authorization", async () => {
+    await openAgenda();
+    fireEvent.click(tileButton("OPT period ends"));
+    const c = screen.getByRole("dialog", { name: "OPT period ends" });
+    expect(c.textContent).toContain("Authorization");
+    expect(c.textContent).toContain("Friday, Jan 1, 2027");
+    expect(c.textContent).toContain("Estimate, confirm with your DSO");
+    expect(within(c).getByRole("link", { name: "Open Authorization" }).getAttribute("href")).toBe("/authorization");
+  });
+
+  it("own event card keeps Edit and Delete", async () => {
+    mockupData();
+    server.events = [{ ...ev("e1", "Coffee chat", "2026-12-29", "10:00"), note: "Bring questions" }];
+    renderPage("/calendar?view=agenda");
+    await screen.findByRole("region", { name: "Overdue" });
+    fireEvent.click(tileButton("Coffee chat"));
+    const c = screen.getByRole("dialog", { name: "Coffee chat" });
+    expect(c.textContent).toContain("Tuesday, Dec 29, 2026 · 10:00 AM");
+    expect(c.textContent).toContain("Bring questions");
+    fireEvent.click(within(c).getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("dialog", { name: "Edit event" })).toBeTruthy();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Edit event" })).getByRole("button", { name: "Cancel" }));
+    fireEvent.click(tileButton("Coffee chat"));
+    const again = screen.getByRole("dialog", { name: "Coffee chat" });
+    fireEvent.click(within(again).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(again).getByRole("button", { name: "Yes, delete" }));
+    await waitFor(() => expect(mocked.deleteCalendarEvent).toHaveBeenCalledWith("e1"));
+  });
+
+  it("Esc closes it and focus returns to the row", async () => {
+    await openAgenda();
+    fireEvent.click(tileButton("Umbrella"));
+    expect(card()).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(tileButton("Umbrella"));
+    expect(rowOf("Umbrella").className).not.toContain("cal-tile-open");
+  });
+
+  it("the × button (labelled Close) closes it", async () => {
+    await openAgenda();
+    fireEvent.click(tileButton("Umbrella"));
+    fireEvent.click(within(card()).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(tileButton("Umbrella"));
+  });
+
+  it("a click outside closes it; a click inside does not", async () => {
+    await openAgenda();
+    fireEvent.click(tileButton("Umbrella"));
+    fireEvent.click(card().querySelector("h2")!);
+    expect(screen.queryByRole("dialog")).toBeTruthy();
+    fireEvent.click(document.body);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("clicking another row moves the card there (one card at a time)", async () => {
+    await openAgenda();
+    fireEvent.click(tileButton("Umbrella"));
+    fireEvent.click(tileButton("Stark"));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.getByRole("dialog", { name: "Stark" })).toBeTruthy();
+    expect(rowOf("Umbrella").className).not.toContain("cal-tile-open");
+    expect(rowOf("Stark").className).toContain("cal-tile-open");
+  });
+
+  it("Mark done on a row does not open the card", async () => {
+    await openAgenda();
+    fireEvent.click(within(rowOf("Wayne")).getByRole("button", { name: "Mark done: Wayne follow-up" }));
+    await waitFor(() => expect(mocked.updateApplication).toHaveBeenCalledWith("app-wayne", { nextFollowUpOn: null }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("month view: chips open the same card", () => {
+  it("a chip is a button; clicking it opens the card for that item", async () => {
+    mockupData();
+    renderPage();
+    await grid();
+    await waitFor(() => expect(within(dayCell(/^Thursday, December 24, 2026/)).getByRole("button", { name: /Umbrella/ })).toBeTruthy());
+    const chip = within(dayCell(/^Thursday, December 24, 2026/)).getByRole("button", { name: /Umbrella/ });
+    expect(chip.getAttribute("aria-haspopup")).toBe("dialog");
+    fireEvent.click(chip);
+    const c = screen.getByRole("dialog", { name: "Umbrella" });
+    expect(c.textContent).toContain("Thursday, Dec 24, 2026 · 2:00 – 2:45 PM");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.activeElement).toBe(chip);
+    // The day panel still works as before.
+    fireEvent.click(dayButton(/^Thursday, December 24, 2026/));
+    expect(within(dayPanel()).getAllByRole("link", { name: "Open in Tracker" })).toHaveLength(2);
   });
 });

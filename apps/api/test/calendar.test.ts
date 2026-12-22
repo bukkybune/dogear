@@ -73,8 +73,8 @@ async function addJob(body: Record<string, unknown>, token = tokenA) {
   expect(res.statusCode, res.body).toBe(201);
   return res.json<{ id: string }>().id;
 }
-async function addInterview(appId: string, scheduledAt: string, token = tokenA) {
-  const res = await call("POST", `/applications/${appId}/interviews`, { scheduledAt, type: "technical", durationMinutes: 45 }, token);
+async function addInterview(appId: string, scheduledAt: string, token = tokenA, extra: Record<string, unknown> = {}) {
+  const res = await call("POST", `/applications/${appId}/interviews`, { scheduledAt, type: "technical", durationMinutes: 45, ...extra }, token);
   expect(res.statusCode, res.body).toBe(201);
   return res.json<{ id: string }>().id;
 }
@@ -82,9 +82,9 @@ async function addInterview(appId: string, scheduledAt: string, token = tokenA) 
 describe("GET /calendar?from&to", () => {
   it("returns interviews (with company and role), follow-ups and own events in the range, both ends included", async () => {
     const umbrella = await addJob({ status: "interview" });
-    const inside = await addInterview(umbrella, "2026-12-24T20:00:00.000Z");
+    const inside = await addInterview(umbrella, "2026-12-24T20:00:00.000Z", tokenA, { linkOrLocation: "https://meet.example/abc", notes: "Ask about the team" });
     await addInterview(umbrella, "2027-02-10T15:00:00.000Z"); // far outside
-    await addJob({ company: "Globex", roleTitle: "Product engineer", status: "applied", nextFollowUpOn: "2026-12-01" });
+    await addJob({ company: "Globex", roleTitle: "Product engineer", status: "applied", nextFollowUpOn: "2026-12-01", notes: "Sent a thank-you" });
     await addJob({ company: "Wayne", roleTitle: "Platform engineer", status: "applied", nextFollowUpOn: "2026-12-31" });
     await addJob({ company: "Hooli", status: "applied", nextFollowUpOn: "2027-01-01" }); // day after the range
     await addJob({ company: "Stark", status: "applied" }); // no follow-up
@@ -102,11 +102,14 @@ describe("GET /calendar?from&to", () => {
         scheduledAt: "2026-12-24T20:00:00.000Z",
         type: "technical",
         durationMinutes: 45,
+        linkOrLocation: "https://meet.example/abc",
+        notes: "Ask about the team",
       },
     ]);
-    expect(res.followUps.map((f) => [f.company, f.roleTitle, f.nextFollowUpOn])).toEqual([
-      ["Globex", "Product engineer", "2026-12-01"],
-      ["Wayne", "Platform engineer", "2026-12-31"],
+    // For the agenda's cards: each follow-up's status and notes.
+    expect(res.followUps.map((f) => [f.company, f.roleTitle, f.nextFollowUpOn, f.currentStatus, f.notes])).toEqual([
+      ["Globex", "Product engineer", "2026-12-01", "applied", "Sent a thank-you"],
+      ["Wayne", "Platform engineer", "2026-12-31", "applied", null],
     ]);
     expect(res.events.map((e) => e.title)).toEqual(["Career fair"]);
     expect(res.events[0]!.id).toBe(first.id);

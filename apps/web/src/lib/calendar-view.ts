@@ -56,6 +56,23 @@ export const dayPanelTitle = (day: CalendarDay) => fmt(day, { weekday: "short", 
 export const overdueDayLabel = (day: CalendarDay) => fmt(day, { month: "short", day: "numeric" });
 export const dayLabelLong = (day: CalendarDay) => fmt(day, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 
+// The cards' full day: "Thursday, Dec 24, 2026".
+export const cardDayLabel = (day: CalendarDay) => fmt(day, { weekday: "long", month: "short", day: "numeric", year: "numeric" });
+
+// An interview's day and time range in the browser's time zone:
+// "Thursday, Dec 24, 2026 · 2:00 – 2:45 PM" (one AM/PM when both share it),
+// or just the start without a duration.
+export function interviewWhen(scheduledAt: string, durationMinutes: number | null): string {
+  const start = new Date(scheduledAt);
+  const day = cardDayLabel(localDay(start));
+  const startTime = localTime(scheduledAt);
+  if (!durationMinutes) return `${day} · ${formatWallTime(startTime)}`;
+  const endTime = localTime(new Date(start.getTime() + durationMinutes * 60_000).toISOString());
+  const [a, b] = [formatWallTime(startTime), formatWallTime(endTime)];
+  const samePeriod = a.slice(-2) === b.slice(-2);
+  return `${day} · ${samePeriod ? a.slice(0, -3) : a} – ${b}`;
+}
+
 // "Wed 23" in the current month, "Fri Jan 1" in another (the agenda mockup).
 export function agendaDayLabel(day: CalendarDay, today: CalendarDay): string {
   const weekday = fmt(day, { weekday: "short" });
