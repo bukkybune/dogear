@@ -3,6 +3,7 @@ import { authenticate } from "./auth/authenticate";
 import { registerErrorHandlers } from "./errors";
 import { applicationRoutes } from "./routes/applications";
 import { authorizationRoutes } from "./routes/authorization";
+import { calendarRoutes } from "./routes/calendar";
 import { interviewRoutes } from "./routes/interviews";
 import { meRoutes } from "./routes/me";
 
@@ -25,6 +26,7 @@ export function buildApp(options: FastifyServerOptions = {}) {
     await protectedApp.register(applicationRoutes);
     await protectedApp.register(interviewRoutes);
     await protectedApp.register(authorizationRoutes);
+    await protectedApp.register(calendarRoutes);
   });
 
   return app;

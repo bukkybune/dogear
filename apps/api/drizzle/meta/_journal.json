@@ -57,6 +57,13 @@
       "when": 1797910725320,
       "tag": "0007_cpt_pre_completion_opt",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797930264683,
+      "tag": "0008_calendar",
+      "breakpoints": true
     }
   ]
 }

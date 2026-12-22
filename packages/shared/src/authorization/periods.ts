@@ -43,9 +43,15 @@ export function rulesAge(today: CalendarDay, checkedOn: CalendarDay = RULES_CHEC
 // OPT would otherwise "open" before its first day).
 export function stemWindow(optEnd: CalendarDay | null, today: CalendarDay, optStart?: CalendarDay): { opens: CalendarDay } | null {
   if (optEnd === null) return null;
-  const ninetyBefore = addDays(optEnd, -OPT_WINDOWS.stemFilingDaysBeforeOptEnd);
-  const opens = optStart !== undefined && optStart > ninetyBefore ? optStart : ninetyBefore;
+  const opens = stemWindowOpens(optEnd, optStart);
   return today >= opens && today <= optEnd ? { opens } : null;
+}
+
+// The first day of the STEM OPT window: 90 days before the OPT ends, never
+// before the OPT started. Also used by the calendar, which shows it ahead.
+export function stemWindowOpens(optEnd: CalendarDay, optStart?: CalendarDay): CalendarDay {
+  const ninetyBefore = addDays(optEnd, -OPT_WINDOWS.stemFilingDaysBeforeOptEnd);
+  return optStart !== undefined && optStart > ninetyBefore ? optStart : ninetyBefore;
 }
 
 // Soft length warnings for the period form (never blocking): an OPT period

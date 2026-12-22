@@ -9,13 +9,20 @@ import {
   pgEnum,
   pgTable,
   text,
+  time,
   timestamp,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { authUsers } from "drizzle-orm/supabase";
 import {
   APPLICATION_SOURCES,
   APPLICATION_STATUSES,
+  BUILTIN_CATEGORIES,
+  CALENDAR_COLORS,
+  CATEGORY_NAME_MAX,
+  EVENT_NOTE_MAX,
+  EVENT_TITLE_MAX,
   AUTHORIZATION_SITUATIONS,
   AUTHORIZATION_TYPES,
   CLOSE_REASONS,
@@ -42,6 +49,8 @@ export const interviewType = pgEnum("interview_type", INTERVIEW_TYPES);
 export const authorizationType = pgEnum("authorization_type", AUTHORIZATION_TYPES);
 export const authorizationSituation = pgEnum("authorization_situation", AUTHORIZATION_SITUATIONS);
 export const workSchedule = pgEnum("work_schedule", WORK_SCHEDULES);
+export const calendarColor = pgEnum("calendar_color", CALENDAR_COLORS);
+export const calendarBuiltin = pgEnum("calendar_builtin", BUILTIN_CATEGORIES);
 
 // Every timestamp is timestamptz: stored in UTC, converted on display.
 const createdAt = () =>
@@ -267,4 +276,60 @@ export const authorizationSetup = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [check("authorization_setup_answered_or_skipped", sql`${t.situation} is not null or ${t.skippedAt} is not null`)],
+).enableRLS();
+
+// Calendar categories: the user's own (name set, builtin null) and one row per
+// built-in category the user has recolored (builtin set, name null: the app
+// names them, and they can never be renamed or deleted). Colors are one of
+// 8 palette keys, never a free value. Created by the API on first read.
+export const calendarCategories = pgTable(
+  "calendar_categories",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    builtin: calendarBuiltin("builtin"),
+    name: text("name"),
+    color: calendarColor("color").notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    // One row per built-in per user (NULLs are distinct, so own rows are free).
+    uniqueIndex("calendar_categories_user_builtin_idx").on(t.userId, t.builtin),
+    // Own category names are unique per user, ignoring case.
+    uniqueIndex("calendar_categories_user_name_idx").on(t.userId, sql`lower(${t.name})`),
+    check(
+      "calendar_categories_named_or_builtin",
+      sql`(${t.builtin} is null and ${t.name} is not null) or (${t.builtin} is not null and ${t.name} is null)`,
+    ),
+    check("calendar_categories_name_length", sql`${t.name} is null or char_length(${t.name}) between 1 and ${n(CATEGORY_NAME_MAX)}`),
+  ],
+).enableRLS();
+
+// The user's own calendar events. The day is a calendar day and the optional
+// time a wall-clock time (no time zone): neither ever shifts. Deleting a
+// category leaves its events with no category.
+export const calendarEvents = pgTable(
+  "calendar_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    categoryId: uuid("category_id").references(() => calendarCategories.id, { onDelete: "set null" }),
+    title: text("title").notNull(),
+    date: date("date", { mode: "string" }).notNull(),
+    // Null = all day.
+    time: time("time"),
+    note: text("note"),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("calendar_events_user_date_idx").on(t.userId, t.date),
+    check("calendar_events_title_length", sql`char_length(${t.title}) between 1 and ${n(EVENT_TITLE_MAX)}`),
+    check("calendar_events_note_length", sql`${t.note} is null or char_length(${t.note}) <= ${n(EVENT_NOTE_MAX)}`),
+  ],
 ).enableRLS();
