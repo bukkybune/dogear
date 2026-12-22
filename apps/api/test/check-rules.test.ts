@@ -1,8 +1,8 @@
 // Offline tests for the rules checker's parsing (no network, no database).
 import { deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { SOURCES } from "@dogear/shared";
-import { htmlToText, isBlocked, lastUpdated, missingPhrases, normalize, pdfToText, verdict, type CheckResult } from "../scripts/check-rules-lib";
+import { RULES_TODO, SOURCES } from "@dogear/shared";
+import { cfrEdition, govinfoMostRecent, htmlToText, isBlocked, lastUpdated, missingPhrases, normalize, pdfToText, verdict, type CheckResult } from "../scripts/check-rules-lib";
 
 describe("htmlToText and normalize", () => {
   it("drops scripts, styles and tags, decodes entities, and evens out quotes", () => {
@@ -80,5 +80,28 @@ describe("the sources it checks", () => {
     for (const [key, source] of Object.entries(SOURCES)) {
       expect((source as { expect?: readonly string[] }).expect?.length ?? 0, key).toBeGreaterThan(0);
     }
+  });
+});
+
+describe("CFR edition watch (govinfo)", () => {
+  const copy2025 = "https://www.govinfo.gov/content/pkg/CFR-2025-title8-vol1/xml/CFR-2025-title8-vol1-sec214-2.xml";
+
+  it("reads the edition year, title, part and section of a govinfo CFR copy", () => {
+    expect(cfrEdition(copy2025)).toEqual({ year: 2025, title: 8, part: 214, section: "2" });
+    expect(cfrEdition("https://www.ecfr.gov/current/title-8")).toBeNull();
+  });
+
+  it("builds govinfo's most-recent link for the same section", () => {
+    expect(govinfoMostRecent(copy2025)).toBe(
+      "https://www.govinfo.gov/link/cfr/8/214?sectionnum=2&year=mostrecent&link-type=xml",
+    );
+    expect(govinfoMostRecent("https://www.ecfr.gov/current/title-8")).toBeNull();
+  });
+
+  it("keeps the to-do for the regulation source, which still checks the 2025 copy", () => {
+    expect(RULES_TODO).toEqual([
+      { source: "regulation", text: "Switch the regulation source to the 2026 Title 8 edition when govinfo publishes it." },
+    ]);
+    expect(cfrEdition(SOURCES.regulation.checkUrl)?.year).toBe(2025);
   });
 });

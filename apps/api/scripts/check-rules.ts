@@ -8,8 +8,8 @@
 //
 // Privacy: only the public URLs in rules.ts are fetched, with a generic
 // user agent. No user data, tokens or environment values are sent.
-import { RULES_CHECKED_ON, SOURCES, WATCH, rulesAge, type Source } from "@dogear/shared";
-import { htmlToText, isBlocked, lastUpdated, missingPhrases, pdfToText, verdict, type CheckResult } from "./check-rules-lib";
+import { RULES_CHECKED_ON, RULES_TODO, SOURCES, WATCH, rulesAge, type Source } from "@dogear/shared";
+import { cfrEdition, govinfoMostRecent, htmlToText, isBlocked, lastUpdated, missingPhrases, pdfToText, verdict, type CheckResult } from "./check-rules-lib";
 
 const USER_AGENT = "Mozilla/5.0 (compatible; rules-link-check)";
 
@@ -64,6 +64,25 @@ for (const item of WATCH) {
   for (const other of item.otherSources) jobs.push(checkHumanLink(`watch: ${item.key} (${other.title})`, other.url));
 }
 
+// A newer CFR edition on govinfo than the copy a source checks: switch the
+// checkUrl to it and re-check that source's phrases.
+async function checkEdition(name: string, copyUrl: string): Promise<CheckResult> {
+  const recent = govinfoMostRecent(copyUrl)!;
+  const base = { name: `${name} (newer CFR edition)`, url: recent, blocked: false, pageUpdated: null, recordedUpdated: null };
+  try {
+    const response = await fetch(recent, { redirect: "follow", method: "HEAD", headers: { "user-agent": USER_AGENT }, signal: AbortSignal.timeout(30_000) });
+    const newest = cfrEdition(response.url)?.year ?? null;
+    const current = cfrEdition(copyUrl)!.year;
+    if (newest === null) return { ...base, status: response.status, missing: [], error: "could not read the newest edition" };
+    return { ...base, status: response.status, missing: newest > current ? [`govinfo now has the ${newest} edition (checking ${current})`] : [] };
+  } catch (error) {
+    return { ...base, status: null, missing: [], error: (error as Error).message };
+  }
+}
+for (const [key, source] of Object.entries(SOURCES) as [string, Source][]) {
+  if (govinfoMostRecent(source.checkUrl)) jobs.push(checkEdition(key, source.checkUrl!));
+}
+
 const results = await Promise.all(jobs);
 let needsALook = 0;
 console.log(`Rules check, ${today}. RULES_CHECKED_ON ${RULES_CHECKED_ON}.\n`);
@@ -74,6 +93,11 @@ for (const result of results) {
   const phrases = result.missing.length ? `${result.missing.length} missing` : "";
   console.log(`${v.padEnd(14)} ${status.padEnd(8)} ${result.name}${phrases ? `  [${phrases}]` : ""}`);
   for (const reason of reasons) console.log(`${" ".repeat(24)}- ${reason}`);
+}
+
+if (RULES_TODO.length) {
+  console.log("\nTo do:");
+  for (const item of RULES_TODO) console.log(`  - ${item.source}: ${item.text}`);
 }
 
 const age = rulesAge(today);

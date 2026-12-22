@@ -109,3 +109,18 @@ export function verdict(result: CheckResult, checkedOn: string): { verdict: Verd
   if (result.pageUpdated && result.pageUpdated > since) reasons.push(`page updated ${result.pageUpdated} (after ${since})`);
   return { verdict: reasons.length ? "needs a look" : "ok", reasons };
 }
+
+// A govinfo CFR copy ("CFR-2025-title8-vol1-sec214-2"): its edition year and
+// section, so the checker can ask govinfo whether a newer edition exists.
+export function cfrEdition(url: string | undefined): { year: number; title: number; part: number; section: string } | null {
+  const match = url ? /govinfo\.gov\/.*CFR-(\d{4})-title(\d+)-vol\d+-sec(\d+)-([\w.]+)\.xml$/.exec(url) : null;
+  if (!match) return null;
+  return { year: Number(match[1]), title: Number(match[2]), part: Number(match[3]), section: match[4]! };
+}
+
+// govinfo's link service, which redirects to the newest edition it has.
+export function govinfoMostRecent(url: string | undefined): string | null {
+  const edition = cfrEdition(url);
+  if (!edition) return null;
+  return `https://www.govinfo.gov/link/cfr/${edition.title}/${edition.part}?sectionnum=${edition.section}&year=mostrecent&link-type=xml`;
+}

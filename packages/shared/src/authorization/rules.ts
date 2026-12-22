@@ -448,6 +448,12 @@ export const WATCH: readonly WatchItem[] = [
   },
 ];
 
+// Maintainer to-dos, printed by `pnpm check:rules`. Never shown in the app
+// (WATCH is: it lists pending rule changes for users, not chores for us).
+export const RULES_TODO: readonly { source: SourceKey; text: string }[] = [
+  { source: "regulation", text: "Switch the regulation source to the 2026 Title 8 edition when govinfo publishes it." },
+];
+
 // --- How old the rules are ------------------------------------------------------
 
 // App choice: after this many calendar months the page warns more strongly
