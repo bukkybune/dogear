@@ -3087,6 +3087,21 @@ dialog {
   cursor: default;
 }
 
+/* Solid triangle (the mockup): drawn with borders so it has one size on every platform. Points right when closed, down when open. */
+.auth-jobs-caret {
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 7px solid var(--text);
+  flex: none;
+}
+.auth-jobs-toggle[aria-expanded="true"] .auth-jobs-caret {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .auth-jobs-caret { transition: transform 120ms ease; }
+}
 .auth-jobs-title {
   font-family: var(--font-heading);
   font-weight: 600;

@@ -181,7 +181,7 @@ describe("the Jobs row in a full-size card", () => {
     expect(toggleIn(card)).toBeNull();
     expect(within(card).getByText("None yet")).toBeTruthy();
     expect(within(card).getByRole("button", { name: "+ Add job" })).toBeTruthy();
-    expect(card.querySelector(".auth-caret")).toBeNull();
+    expect(card.querySelector(".auth-jobs-caret, .auth-caret")).toBeNull();
   });
 
   it("CPT and Other cards have no Jobs section", async () => {

@@ -195,9 +195,7 @@ export function JobsSection({
         <div className="auth-jobs-fold">
           {shown.length > 0 ? (
             <button type="button" className="auth-jobs-toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)}>
-              <span className="auth-caret" aria-hidden="true">
-                {open ? "▾" : "▸"}
-              </span>
+              <span className="auth-jobs-caret" aria-hidden="true" />
               <span className="auth-jobs-title">Jobs</span>
               <span className="auth-count-pill">{shown.length}</span>
             </button>
