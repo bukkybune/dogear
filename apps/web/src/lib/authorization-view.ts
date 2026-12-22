@@ -11,8 +11,8 @@ import {
   type CalendarDay,
   type CountedType,
   type CounterStatus,
+  type JobExplanation,
   type JobPlacement,
-  type JobVerdict,
   type PeriodCount,
   type WarningLevel,
 } from "@dogear/shared";
@@ -86,18 +86,21 @@ export const LEVEL_TONE: Record<WarningLevel, Tone | null> = {
   over: "error",
 };
 
-export function verdictLabel(verdict: JobVerdict): { text: string; tone: Tone } {
+// The tag on a saved job: whether it stops the count, and if not, why.
+export function verdictLabel(verdict: JobExplanation): { text: string; tone: Tone } {
   switch (verdict) {
     case "counts":
       return { text: "Counts as employed", tone: "sage" };
     case "combines":
-      return { text: "Counts with other jobs to reach 20 hours", tone: "neutral" };
+      return { text: "Counts with other jobs to reach 20 hours", tone: "sage" };
     case "under_hours":
-      return { text: "Under 20 hours: does not stop the count", tone: "neutral" };
+      return { text: "Doesn't stop the count: under 20 hours a week", tone: "neutral" };
     case "not_related":
-      return { text: "Not related to your field: does not stop the count", tone: "neutral" };
+      return { text: "Doesn't stop the count: not related to your field", tone: "neutral" };
     case "unpaid_on_stem":
       return { text: "Unpaid: may not count on STEM OPT", tone: "neutral" };
+    case "outside_period":
+      return { text: "Doesn't stop the count: outside this period's dates", tone: "neutral" };
   }
 }
 

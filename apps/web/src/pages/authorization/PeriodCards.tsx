@@ -1,7 +1,7 @@
 import {
   AUTHORIZATION_RULES,
+  explainJob,
   jobPlacement,
-  jobVerdict,
   optSummary,
   stemSummary,
   type AuthorizationPeriodWithJobs,
@@ -70,9 +70,10 @@ function DaysWithoutAJob({ count, title }: { count: PeriodCount; title: string }
 function JobsSection({
   period,
   type,
+  today,
   onAddJob,
   onEditJob,
-}: Pick<Actions, "onAddJob" | "onEditJob"> & { period: AuthorizationPeriodWithJobs; type: CountedType }) {
+}: Pick<Actions, "onAddJob" | "onEditJob"> & { period: AuthorizationPeriodWithJobs; type: CountedType; today: CalendarDay }) {
   // OPT: the "no jobs yet" wording of the no-jobs state; STEM keeps its own.
   const emptyText =
     type === "opt"
@@ -91,7 +92,7 @@ function JobsSection({
       ) : (
         <ul className="auth-list auth-jobs">
           {period.jobs.map((job) => {
-            const verdict = verdictLabel(jobVerdict(job, type));
+            const verdict = verdictLabel(explainJob(job, { ...period, type }, today));
             const placement = PLACEMENT_NOTE[jobPlacement(job, period)];
             return (
               <li key={job.id} className="auth-job">
@@ -143,7 +144,7 @@ export function OptPeriodCard({
       {period.note && <p className="auth-small auth-note">{period.note}</p>}
 
       <DaysWithoutAJob count={count} title="Days without a job" />
-      <JobsSection period={period} type="opt" onAddJob={onAddJob} onEditJob={onEditJob} />
+      <JobsSection period={period} type="opt" today={today} onAddJob={onAddJob} onEditJob={onEditJob} />
     </article>
   );
 }
@@ -245,7 +246,7 @@ export function StemPeriodCard({
       </section>
 
       <DaysWithoutAJob count={count} title="Days without a job on STEM OPT" />
-      <JobsSection period={period} type="stem_opt" onAddJob={onAddJob} onEditJob={onEditJob} />
+      <JobsSection period={period} type="stem_opt" today={today} onAddJob={onAddJob} onEditJob={onEditJob} />
       <p className="auth-small auth-stem-rule">{STEM_JOB_RULE}</p>
     </article>
   );

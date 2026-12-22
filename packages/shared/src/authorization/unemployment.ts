@@ -61,6 +61,34 @@ export function jobPlacement(job: CounterJob, period: CounterPeriod): JobPlaceme
   return "inside";
 }
 
+// Why a saved job does or does not stop the count, for its tag. Like
+// jobVerdict, plus two facts only the whole period knows: a job entirely
+// outside the period's dates, and whether an OPT job under 20 hours really
+// adds up with others (it does only if, without it, some employed day would
+// count as unemployed).
+export type JobExplanation = Exclude<JobVerdict, "combines"> | "combines" | "outside_period";
+
+export function explainJob(
+  job: CounterJob,
+  period: CounterPeriod & { type: CountedType; jobs: CounterJob[] },
+  today: CalendarDay,
+): JobExplanation {
+  if (jobPlacement(job, period) === "outside") return "outside_period";
+  const verdict = jobVerdict(job, period.type);
+  if (verdict !== "combines") return verdict;
+  const withJob = countUnemployment(period, period.jobs, today).employedRanges;
+  const withoutJob = countUnemployment(period, period.jobs.filter((j) => j !== job), today).employedRanges;
+  const from = dayNumber(job.startDate);
+  const to = job.endDate === null ? Infinity : dayNumber(job.endDate);
+  const covered = (day: number) => withoutJob.some((r) => day >= dayNumber(r.start) && day <= dayNumber(r.end));
+  for (const range of withJob) {
+    const start = Math.max(dayNumber(range.start), from);
+    const end = Math.min(dayNumber(range.end), to);
+    for (let day = start; day <= end; day++) if (!covered(day)) return "combines";
+  }
+  return "under_hours";
+}
+
 // --- One period -----------------------------------------------------------------
 
 export type CounterStatus = "not_started" | "running" | "ended";

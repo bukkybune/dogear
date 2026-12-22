@@ -283,7 +283,6 @@ export function SetupFlow({
         period={savedPeriod}
         periods={authorization.data?.periods ?? [savedPeriod]}
         today={today}
-        eyebrow={null}
         onClose={onDone}
       />
     );

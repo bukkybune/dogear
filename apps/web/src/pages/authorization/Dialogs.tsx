@@ -3,6 +3,7 @@ import {
   AUTHORIZATION_DATE_MAX,
   AUTHORIZATION_DATE_MIN,
   AUTHORIZATION_RULES,
+  addDays,
   AUTHORIZATION_TYPES,
   countUnemployment,
   createJobSchema,
@@ -223,10 +224,23 @@ function PeriodForm({
   // Prefill an empty end date (or replace our own earlier suggestion) when
   // the start date or type changes. Anything the user typed stays.
   function suggestEnd(nextType: AuthorizationType, nextStart: string) {
-    // Adding the OPT for a STEM period: no date is guessed at all.
-    if (addingOptForStem) return;
-    if (endDate !== "" && !endSuggested) return;
-    const suggestion = suggestedEndDate(nextType, nextStart);
+    if (endDate !== "" && !endSuggested) return; // never replace a typed date
+    let suggestion = suggestedEndDate(nextType, nextStart);
+    // An OPT ends no later than the day before a STEM period that overlaps
+    // the suggested dates; if that day falls before the start, nothing is
+    // suggested. (A STEM period that ended before this start is ignored.)
+    if (suggestion !== null && nextType === "opt") {
+      const until = suggestion;
+      const stems = [
+        ...periods.filter((p) => p.id !== editing?.id && p.type === "stem_opt"),
+        ...(state.mode === "add" && state.endBefore ? [{ startDate: state.endBefore, endDate: null }] : []),
+      ].filter((stem) => stem.startDate <= until && (stem.endDate === null || stem.endDate >= nextStart));
+      const firstStem = stems.map((stem) => stem.startDate).sort()[0];
+      if (firstStem !== undefined) {
+        const dayBefore = addDays(firstStem, -1);
+        suggestion = dayBefore >= nextStart ? dayBefore : null;
+      }
+    }
     setEndDate(suggestion ?? "");
     setEndSuggested(suggestion !== null);
   }
@@ -300,13 +314,7 @@ function PeriodForm({
           const warning = periodLengthWarning(type, startDate, endDate || null);
           return warning ? LENGTH_WARNING[warning] : undefined;
         })()}
-        help={
-          addingOptForStem
-            ? END_FROM_STEM_HINT
-            : endSuggested && endDate
-              ? "Check your EAD card. It can be shorter."
-              : undefined
-        }
+        help={endSuggested && endDate ? "Check your EAD card. It can be shorter." : undefined}
         error={fieldErrors.endDate}
       >
         <input
@@ -320,6 +328,8 @@ function PeriodForm({
           }}
         />
       </Field>
+
+      {addingOptForStem && <p className="form-wide field-help">{END_FROM_STEM_HINT}</p>}
 
       <Field label="Unemployment limit" help={limitHelp} wide>
         <input readOnly className="auth-readonly" value={LIMIT_TEXT[type].value} />
@@ -416,12 +426,13 @@ export function JobForm({
   const [jobTitle, setJobTitle] = useState(job?.jobTitle ?? "");
   const [startDate, setStartDate] = useState(job?.startDate ?? "");
   const [endDate, setEndDate] = useState(job?.endDate ?? "");
-  // Neither box starts ticked for a new job: both change the count, so each
+  // "I still work here" starts unticked for a new job: an empty end date
   // must be a deliberate choice.
   const [stillThere, setStillThere] = useState(job ? job.endDate === null : false);
   const [hours, setHours] = useState(job ? String(job.hoursPerWeek) : "");
   const [paid, setPaid] = useState<"paid" | "unpaid">(job && !job.paid ? "unpaid" : "paid");
-  const [related, setRelated] = useState(job?.relatedToField ?? false);
+  // Ticked for a new job; a saved job keeps its stored value.
+  const [related, setRelated] = useState(job?.relatedToField ?? true);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -555,6 +566,11 @@ export function JobForm({
         <input type="checkbox" checked={related} onChange={(e) => setRelated(e.target.checked)} />
         Related to my field of study
       </label>
+      {!related && (
+        <p className="form-wide field-warning" role="note">
+          This job won't stop the count. Only work related to your field of study does. Ask your DSO if you're not sure.
+        </p>
+      )}
       <p className="form-wide field-help">{JOB_HELP}</p>
       {extraHelp && <p className="form-wide field-help">{extraHelp}</p>}
 

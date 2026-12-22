@@ -1,7 +1,7 @@
 import { useState } from "react";
 import {
   AUTHORIZATION_RULES,
-  jobVerdict,
+  explainJob,
   optSummary,
   stemSummary,
   type AuthorizationPeriodWithJobs,
@@ -35,15 +35,12 @@ export function JobsStepDialog({
   period,
   periods,
   today,
-  eyebrow = "Step 2 of 2",
   onClose,
 }: {
   open: boolean;
   period: AuthorizationPeriodWithJobs;
   periods: AuthorizationPeriodWithJobs[];
   today: CalendarDay;
-  // Omitted in the setup survey, whose own steps are numbered differently.
-  eyebrow?: string | null;
   onClose: () => void;
 }) {
   const [phase, setPhase] = useState<"choose" | "form" | "list">("choose");
@@ -80,10 +77,10 @@ export function JobsStepDialog({
       total = { figure: `${summary.used} of ${limit} days`, used: summary.used };
     }
     return (
-      <Dialog open={open} onClose={onClose} title="Your jobs in this period" eyebrow={eyebrow ?? undefined}>
+      <Dialog open={open} onClose={onClose} title="Your jobs in this period">
         <ul className="auth-list auth-jobs jobs-step-list">
           {live.jobs.map((job) => {
-            const verdict = verdictLabel(jobVerdict(job, live.type === "stem_opt" ? "stem_opt" : "opt"));
+            const verdict = verdictLabel(explainJob(job, { ...live, type: live.type === "stem_opt" ? "stem_opt" : "opt" }, today));
             return (
               <li key={job.id} className="auth-job">
                 <div className="auth-job-top">
@@ -122,7 +119,6 @@ export function JobsStepDialog({
       open={open}
       onClose={onClose}
       title="Did you work during this period?"
-      eyebrow={eyebrow ?? undefined}
       tag={<ToneTag tone="sage">{`Period saved · ${typeLabel} · ${dates}`}</ToneTag>}
     >
       <form

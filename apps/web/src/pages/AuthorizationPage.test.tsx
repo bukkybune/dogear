@@ -210,10 +210,10 @@ describe("Add a job form", () => {
     return screen.getByRole("dialog", { name: "Add a job" });
   }
 
-  it("starts with neither box ticked, and shows the updated help text", async () => {
+  it("starts with 'I still work here' unticked and 'Related to my field of study' ticked, and shows the help text", async () => {
     const dialog = await openJobForm();
     expect((within(dialog).getByLabelText("I still work here") as HTMLInputElement).checked).toBe(false);
-    expect((within(dialog).getByLabelText("Related to my field of study") as HTMLInputElement).checked).toBe(false);
+    expect((within(dialog).getByLabelText("Related to my field of study") as HTMLInputElement).checked).toBe(true);
     expect(dialog.textContent).toContain(
       "On STEM OPT, that is 20 hours with each employer, and unpaid work may not count. Ask your DSO.",
     );
@@ -232,7 +232,7 @@ describe("Add a job form", () => {
     expect(within(dialog).queryByText("Enter an end date, or tick I still work here.")).toBeNull();
     expect((field(dialog, "End date") as HTMLInputElement).disabled).toBe(true);
 
-    fireEvent.click(within(dialog).getByLabelText("Related to my field of study"));
+    // "Related to my field of study" is ticked by default.
     mocked.createJob.mockResolvedValue(globex);
     fireEvent.click(within(dialog).getByRole("button", { name: "Save job" }));
     await waitFor(() =>

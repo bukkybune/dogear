@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   countUnemployment,
+  explainJob,
   findBaseOpt,
   jobPlacement,
   jobVerdict,
@@ -320,5 +321,50 @@ describe("warning level (the app's thresholds)", () => {
     expect(warningLevel(s(30), false, "running")).toBe("at_risk");
     expect(warningLevel(s(31), false, "running")).toBe("calm");
     expect(warningLevel(s(30), false, "ended")).toBe("getting_close");
+  });
+});
+
+describe("explainJob: whether a saved job stops the count, and why not", () => {
+  // OPT Oct 1, 2026 to Sep 30, 2027; today Oct 31, 2026.
+  const TODAY = "2026-10-31";
+  const optWith = (jobs: CounterJob[]) => opt("2026-10-01", "2027-09-30", jobs);
+
+  it("a related 40-hour job: counts", () => {
+    const a = job("2026-10-01", null, 40);
+    expect(explainJob(a, optWith([a]), TODAY)).toBe("counts");
+  });
+
+  it("not related to the field", () => {
+    const a = job("2026-10-01", null, 40, { relatedToField: false });
+    expect(explainJob(a, optWith([a]), TODAY)).toBe("not_related");
+  });
+
+  it("OPT, a 10-hour job alone: under 20 hours (nothing to add up with)", () => {
+    const a = job("2026-10-01", null, 10);
+    expect(explainJob(a, optWith([a]), TODAY)).toBe("under_hours");
+  });
+
+  it("OPT, two overlapping 10-hour jobs: each adds up with the other", () => {
+    const a = job("2026-10-01", null, 10);
+    const b = job("2026-10-01", null, 10);
+    expect(explainJob(a, optWith([a, b]), TODAY)).toBe("combines");
+  });
+
+  it("OPT, a 10-hour job that only runs alongside a 40-hour job: under 20 (the 40-hour job does the work)", () => {
+    const small = job("2026-10-01", "2026-10-15", 10);
+    const big = job("2026-10-01", null, 40);
+    expect(explainJob(small, optWith([small, big]), TODAY)).toBe("under_hours");
+  });
+
+  it("STEM, a 10-hour job: under 20 hours with this employer; unpaid: the unpaid reason", () => {
+    const a = job("2027-10-01", null, 10);
+    expect(explainJob(a, stem("2027-10-01", "2029-09-30", [a]), "2027-10-31")).toBe("under_hours");
+    const unpaid = job("2027-10-01", null, 20, { paid: false });
+    expect(explainJob(unpaid, stem("2027-10-01", "2029-09-30", [unpaid]), "2027-10-31")).toBe("unpaid_on_stem");
+  });
+
+  it("a job entirely outside its period's dates", () => {
+    const old = job("2026-01-01", "2026-06-30", 40);
+    expect(explainJob(old, optWith([old]), TODAY)).toBe("outside_period");
   });
 });

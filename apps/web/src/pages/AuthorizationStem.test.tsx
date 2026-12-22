@@ -378,9 +378,11 @@ describe("bug fixes from Chrome testing", () => {
     expect(field(add, "Start date").value).toBe("");
     expect(field(add, "End date").value).toBe("");
     expect(within(add).getByText(OPT_FROM_STEM_HINT)).toBeTruthy();
+    // A start date suggests an end, like every other path.
     fireEvent.change(field(add, "Start date"), { target: { value: "2026-02-01" } });
-    expect(field(add, "End date").value).toBe(""); // still not guessed from the start either
-    fireEvent.change(field(add, "End date"), { target: { value: "2027-01-31" } });
+    expect(field(add, "End date").value).toBe("2027-01-31");
+    expect(within(add).getByText("Check your EAD card. It can be shorter.")).toBeTruthy();
+    expect(within(add).getByText(OPT_FROM_STEM_HINT)).toBeTruthy(); // the STEM hint stays
     mocked.createPeriod.mockResolvedValue(workedOpt);
     fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
     await waitFor(() =>
@@ -459,7 +461,7 @@ describe("job dates against the period (today Mar 1, 2027)", () => {
     if (end) fireEvent.change(field(dialog, "End date"), { target: { value: end } });
     else fireEvent.click(within(dialog).getByLabelText("I still work here"));
     fireEvent.change(field(dialog, "Hours a week"), { target: { value: "40" } });
-    fireEvent.click(within(dialog).getByLabelText("Related to my field of study"));
+    // "Related to my field of study" is ticked by default.
   }
 
   it("no overlap: the message with the real type and dates, and nothing is sent", async () => {
@@ -550,7 +552,7 @@ describe("step 3: 'Did you work during this period?' after adding a period (toda
     fireEvent.change(field(form, "Start date"), { target: { value: start } });
     fireEvent.change(field(form, "End date"), { target: { value: end } });
     fireEvent.change(field(form, "Hours a week"), { target: { value: hours } });
-    fireEvent.click(within(form).getByLabelText("Related to my field of study"));
+    // "Related to my field of study" is ticked by default.
     fireEvent.click(within(form).getByRole("button", { name: "Save job" }));
   }
   const NO_JOBS_BLOCK = "Every day counts until you add the jobs you had. If you didn't work, this number is right.";
@@ -559,7 +561,7 @@ describe("step 3: 'Did you work during this period?' after adding a period (toda
     await addPeriodThroughForm("OPT", "2026-02-01", "2027-01-31");
     const step = await jobsStep();
     expect(within(step).getByText("Period saved · OPT · Feb 1, 2026 – Jan 31, 2027")).toBeTruthy();
-    expect(within(step).getByText("Step 2 of 2")).toBeTruthy();
+    expect(within(step).queryByText(/Step \d of \d/)).toBeNull(); // no step numbers here
     expect(step.textContent).toContain("Days without a job count toward your 90 days. If you had a job, add it now so Dogear stops counting those days.");
     const choices = within(step).getAllByRole("radio").map((r) => r.closest("label")!.textContent);
     expect(choices).toEqual([
@@ -611,6 +613,7 @@ describe("step 3: 'Did you work during this period?' after adding a period (toda
 
     let list = await screen.findByRole("dialog", { name: "Your jobs in this period" });
     expect(within(list).getByText("Acme Co")).toBeTruthy();
+    expect(within(list).queryByText(/Step \d of \d/)).toBeNull();
     await waitFor(() => expect(within(list).getByRole("region", { name: "With these jobs" }).textContent).toContain("244 of 90 days"));
 
     fireEvent.click(within(list).getByRole("button", { name: "+ Add another job" }));
@@ -717,5 +720,122 @@ describe("firm length limit in the form", () => {
     fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
     expect(await within(add).findByText("That's longer than any STEM OPT period we know of. Check the dates on your EAD card.")).toBeTruthy();
     expect(mocked.createPeriod).not.toHaveBeenCalled();
+  });
+});
+
+describe("item 2: the end date suggested for an OPT added before a STEM period (STEM starts Feb 1, 2027)", () => {
+  async function openAddOptFromStem() {
+    server.periods = [stemPeriod(null)];
+    renderPage();
+    await screen.findByText("Before STEM OPT");
+    fireEvent.click(within(stemCard()).getByRole("button", { name: "Add my OPT period" }));
+    return screen.getByRole("dialog", { name: "Add a period" });
+  }
+
+  it("is capped at the day before the STEM start when 12 months would reach it", async () => {
+    const add = await openAddOptFromStem();
+    fireEvent.change(field(add, "Start date"), { target: { value: "2026-03-01" } }); // 12 months: Feb 28, 2027
+    expect(field(add, "End date").value).toBe("2027-01-31");
+  });
+
+  it("is left empty when the day before the STEM start falls before the start date", async () => {
+    const add = await openAddOptFromStem();
+    fireEvent.change(field(add, "Start date"), { target: { value: "2027-03-01" } });
+    expect(field(add, "End date").value).toBe("");
+  });
+
+  it("never replaces an end date the person typed", async () => {
+    const add = await openAddOptFromStem();
+    fireEvent.change(field(add, "End date"), { target: { value: "2026-12-15" } });
+    fireEvent.change(field(add, "Start date"), { target: { value: "2026-01-01" } });
+    expect(field(add, "End date").value).toBe("2026-12-15");
+  });
+
+  it("the same cap applies when the OPT is added from + Add period with a STEM period on file", async () => {
+    server.periods = [stemPeriod(null)];
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add period" }));
+    const add = screen.getByRole("dialog", { name: "Add a period" });
+    fireEvent.change(field(add, "Start date"), { target: { value: "2026-03-01" } });
+    expect(field(add, "End date").value).toBe("2027-01-31");
+  });
+});
+
+describe("item 3: 'Related to my field of study' and why a job does not stop the count", () => {
+  const RELATED_WARNING = "This job won't stop the count. Only work related to your field of study does. Ask your DSO if you're not sure.";
+  const opt26 = (jobs: EmploymentRecord[]) => period("opt-a", "opt", "2026-10-01", "2027-09-30", jobs);
+
+  it("is ticked by default in Add job; unticking shows the yellow line, and saving still works", async () => {
+    server.periods = [opt26([])];
+    renderPage();
+    const card = await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" });
+    fireEvent.click(within(card).getByRole("button", { name: "+ Add job" }));
+    const form = screen.getByRole("dialog", { name: "Add a job" });
+    const related = within(form).getByLabelText("Related to my field of study") as HTMLInputElement;
+    expect(related.checked).toBe(true);
+    expect(within(form).queryByText(RELATED_WARNING)).toBeNull();
+    fireEvent.click(related);
+    expect(within(form).getByText(RELATED_WARNING).classList.contains("field-warning")).toBe(true);
+
+    fireEvent.change(field(form, "Employer"), { target: { value: "Cafe" } });
+    fireEvent.change(field(form, "Start date"), { target: { value: "2026-10-01" } });
+    fireEvent.click(within(form).getByLabelText("I still work here"));
+    fireEvent.change(field(form, "Hours a week"), { target: { value: "30" } });
+    mocked.createJob.mockResolvedValue(job("cafe", "Cafe", "2026-10-01", null, 30));
+    fireEvent.click(within(form).getByRole("button", { name: "Save job" }));
+    await waitFor(() => expect(mocked.createJob).toHaveBeenCalledWith("opt-a", expect.objectContaining({ relatedToField: false })));
+  });
+
+  it("an existing job keeps its stored value when edited", async () => {
+    server.periods = [opt26([{ ...job("j", "Cafe", "2026-10-01", null, 30), relatedToField: false }])];
+    renderPage();
+    const card = await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" });
+    fireEvent.click(within(card).getByRole("button", { name: "Edit Cafe" }));
+    const form = screen.getByRole("dialog", { name: "Edit job" });
+    expect((within(form).getByLabelText("Related to my field of study") as HTMLInputElement).checked).toBe(false);
+    expect(within(form).getByText(RELATED_WARNING)).toBeTruthy();
+  });
+
+  it("the jobs step's form is ticked by default too", async () => {
+    mocked.createPeriod.mockImplementation(async (input: { type: AuthorizationPeriodWithJobs["type"]; startDate: string; endDate: string | null }) => {
+      const created = period("p-new", input.type, input.startDate, input.endDate);
+      server.periods = [created];
+      return created;
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add a period" }));
+    const add = screen.getByRole("dialog", { name: "Add a period" });
+    fireEvent.change(field(add, "Start date"), { target: { value: "2026-02-01" } });
+    fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
+    const step = await screen.findByRole("dialog", { name: "Did you work during this period?" });
+    fireEvent.click(within(step).getByLabelText(/Yes, I'll add my jobs now/));
+    fireEvent.click(within(step).getByRole("button", { name: "Continue" }));
+    const form = await screen.findByRole("dialog", { name: "Add a job" });
+    expect((within(form).getByLabelText("Related to my field of study") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it.each([
+    ["a related 40-hour job", [job("a", "Acme", "2026-10-01", null, 40)], "Counts as employed"],
+    ["not related", [{ ...job("a", "Acme", "2026-10-01", null, 40), relatedToField: false }], "Doesn't stop the count: not related to your field"],
+    ["10 hours alone", [job("a", "Acme", "2026-10-01", null, 10)], "Doesn't stop the count: under 20 hours a week"],
+    ["10 hours plus another 10", [job("a", "Acme", "2026-10-01", null, 10), job("b", "Bolt", "2026-10-01", null, 10)], "Counts with other jobs to reach 20 hours"],
+    ["outside the period", [job("a", "Acme", "2026-01-01", "2026-06-30", 40)], "Doesn't stop the count: outside this period's dates"],
+  ] as const)("OPT row tag: %s", async (_label, jobs, tag) => {
+    server.periods = [opt26([...jobs])];
+    renderPage();
+    const card = await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" });
+    const row = within(card).getByText("Acme", { selector: "strong" }).closest("li")!;
+    expect(within(row).getByText(tag)).toBeTruthy();
+  });
+
+  it.each([
+    ["10 hours", job("a", "Acme", "2027-02-01", null, 10), "Doesn't stop the count: under 20 hours a week"],
+    ["unpaid", { ...job("a", "Acme", "2027-02-01", null, 30), paid: false }, "Unpaid: may not count on STEM OPT"],
+  ] as const)("STEM row tag: %s", async (_label, stemJob, tag) => {
+    server.periods = [{ ...stemPeriod(null), jobs: [stemJob] }];
+    renderPage();
+    await screen.findByText("Before STEM OPT");
+    const row = within(stemCard()).getByText("Acme", { selector: "strong" }).closest("li")!;
+    expect(within(row).getByText(tag)).toBeTruthy();
   });
 });
