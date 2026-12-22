@@ -120,3 +120,25 @@ describe("periodTooLong (firm limit, an app choice: OPT 24 months, STEM OPT 36, 
     expect(periodTooLong("other", "2020-01-01", "2030-01-01")).toBe(false);
   });
 });
+
+describe("stage 3: pre-completion OPT reuses the OPT lengths (app choices); CPT has none", () => {
+  it("never suggests an end date for pre-completion OPT or CPT", () => {
+    expect(suggestedEndDate("pre_completion_opt", "2026-06-01")).toBeNull();
+    expect(suggestedEndDate("cpt", "2026-06-01")).toBeNull();
+  });
+
+  it("warns past 12 months (exactly 12 is fine)", () => {
+    expect(periodLengthWarning("pre_completion_opt", "2026-01-01", "2026-12-31")).toBeNull();
+    expect(periodLengthWarning("pre_completion_opt", "2026-01-01", "2027-01-01")).toBe("pre_over_12_months");
+  });
+
+  it("refuses past 24 months (exactly 24 is fine)", () => {
+    expect(periodTooLong("pre_completion_opt", "2026-01-01", "2027-12-31")).toBe(false);
+    expect(periodTooLong("pre_completion_opt", "2026-01-01", "2028-01-01")).toBe(true);
+  });
+
+  it("CPT has no length limit or warning inside the date range", () => {
+    expect(periodTooLong("cpt", "2000-01-01", "2100-12-31")).toBe(false);
+    expect(periodLengthWarning("cpt", "2000-01-01", "2100-12-31")).toBeNull();
+  });
+});

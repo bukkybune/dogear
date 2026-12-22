@@ -148,3 +148,53 @@ describe("priorUnemploymentDays (STEM only, 0 to 90)", () => {
     expect(paths(updatePeriodSchema.safeParse({ type: "cpt", priorUnemploymentDays: 5 }))).toContain("priorUnemploymentDays");
   });
 });
+
+describe("stage 3: CPT and pre-completion OPT fields", () => {
+  const cpt = { type: "cpt", startDate: "2026-09-01", endDate: "2026-12-15", employer: "Acme Labs", workSchedule: "part_time" };
+  const pre = { type: "pre_completion_opt", startDate: "2026-06-01", workSchedule: "full_time" };
+
+  it("accepts a CPT period with employer, end date and schedule, trimming the employer", () => {
+    expect(createPeriodSchema.parse({ ...cpt, employer: "  Acme Labs  " })).toMatchObject({ employer: "Acme Labs", workSchedule: "part_time" });
+  });
+
+  it("accepts a pre-completion period with or without an end date", () => {
+    expect(createPeriodSchema.safeParse(pre).success).toBe(true);
+    expect(createPeriodSchema.safeParse({ ...pre, endDate: "2026-08-31" }).success).toBe(true);
+  });
+
+  it.each([
+    ["CPT without an employer", { ...cpt, employer: undefined }, "employer"],
+    ["CPT with a blank employer", { ...cpt, employer: "   " }, "employer"],
+    ["CPT with an employer over 200 characters", { ...cpt, employer: "x".repeat(201) }, "employer"],
+    ["CPT without an end date", { ...cpt, endDate: undefined }, "endDate"],
+    ["CPT with a null end date", { ...cpt, endDate: null }, "endDate"],
+    ["CPT without a schedule", { ...cpt, workSchedule: undefined }, "workSchedule"],
+    ["pre-completion without a schedule", { ...pre, workSchedule: undefined }, "workSchedule"],
+    ["pre-completion without a start", { ...pre, startDate: undefined }, "startDate"],
+    ["an unknown schedule", { ...cpt, workSchedule: "weekends" }, "workSchedule"],
+    ["an employer on pre-completion OPT", { ...pre, employer: "Acme" }, "employer"],
+    ["an employer on OPT", { type: "opt", startDate: "2026-10-01", employer: "Acme" }, "employer"],
+    ["a schedule on OPT", { type: "opt", startDate: "2026-10-01", workSchedule: "full_time" }, "workSchedule"],
+    ["a schedule on STEM OPT", { type: "stem_opt", startDate: "2026-10-01", workSchedule: "full_time" }, "workSchedule"],
+    ["a schedule on Other", { type: "other", startDate: "2026-10-01", workSchedule: "full_time" }, "workSchedule"],
+  ])("rejects %s", (_label, body, path) => {
+    expect(paths(createPeriodSchema.safeParse(body))).toContain(path);
+  });
+
+  it("uses the approved messages", () => {
+    const messages = (body: object) => {
+      const result = createPeriodSchema.safeParse(body);
+      return result.success ? [] : result.error.issues.map((i) => i.message);
+    };
+    expect(messages({ ...cpt, employer: undefined })).toContain("Enter the employer.");
+    expect(messages({ ...cpt, workSchedule: undefined })).toContain("Choose full-time or part-time.");
+    expect(messages({ ...cpt, endDate: undefined })).toContain("Enter the end date.");
+  });
+
+  it("an edit may change the employer and schedule, but cannot clear them", () => {
+    expect(updatePeriodSchema.safeParse({ employer: "Beta Co", workSchedule: "full_time" }).success).toBe(true);
+    expect(paths(updatePeriodSchema.safeParse({ employer: null }))).toContain("employer");
+    expect(paths(updatePeriodSchema.safeParse({ workSchedule: null }))).toContain("workSchedule");
+    expect(paths(updatePeriodSchema.safeParse({ employer: "  " }))).toContain("employer");
+  });
+});

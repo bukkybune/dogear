@@ -368,3 +368,11 @@ describe("explainJob: whether a saved job stops the count, and why not", () => {
     expect(explainJob(old, optWith([old]), TODAY)).toBe("outside_period");
   });
 });
+
+describe("stage 3: pre-completion OPT is never paired with STEM", () => {
+  it("a pre-completion period ending the day before STEM is not the base OPT", () => {
+    const preOpt = { type: "pre_completion_opt" as const, startDate: "2026-06-01", endDate: "2027-01-31" };
+    const stem = { type: "stem_opt" as const, startDate: "2027-02-01", endDate: "2029-01-31" };
+    expect(findBaseOpt(stem, [preOpt, stem])).toBeNull();
+  });
+});

@@ -13,8 +13,10 @@ import {
   JOB_TITLE_MAX,
   PERIOD_NOTE_MAX,
   PRIOR_UNEMPLOYMENT_DAYS_MAX,
+  WORK_SCHEDULES,
   type AuthorizationSituation,
   type AuthorizationType,
+  type WorkSchedule,
 } from "./constants";
 import { isCalendarDay, type CalendarDay } from "./days";
 
@@ -72,6 +74,16 @@ const priorDaysFitType = (input: { type?: AuthorizationType; priorUnemploymentDa
   input.type === undefined ||
   input.type === "stem_opt";
 
+// CPT: the employer and full-time or part-time, as on the I-20 (stage 3).
+// Pre-completion OPT: full-time or part-time. Required on create; periods
+// saved before stage 3 may lack them, and an edit can set but never clear.
+const periodEmployerSchema = z.string().trim().min(1, "Enter the employer.").max(EMPLOYER_MAX, `At most ${EMPLOYER_MAX} characters.`);
+const workScheduleSchema = z.enum(WORK_SCHEDULES, "Choose full-time or part-time.");
+
+const employerOnlyForCpt = { path: ["employer"], message: "Only for CPT periods." };
+const scheduleOnlyForScheduled = { path: ["workSchedule"], message: "Only for CPT and pre-completion OPT periods." };
+export const takesSchedule = (type: AuthorizationType) => type === "cpt" || type === "pre_completion_opt";
+
 export const createPeriodSchema = z
   .strictObject({
     type: authorizationTypeSchema,
@@ -79,9 +91,19 @@ export const createPeriodSchema = z
     endDate: authorizationDaySchema.nullish(),
     note: optionalText(PERIOD_NOTE_MAX).nullish(),
     priorUnemploymentDays: priorUnemploymentDaysSchema.nullish(),
+    employer: periodEmployerSchema.nullish(),
+    workSchedule: workScheduleSchema.nullish(),
   })
   .refine(datesOrdered, endNotBeforeStart)
-  .refine((input) => input.priorUnemploymentDays == null || input.type === "stem_opt", priorDaysOnlyForStem);
+  .refine((input) => input.priorUnemploymentDays == null || input.type === "stem_opt", priorDaysOnlyForStem)
+  .refine((input) => input.employer == null || input.type === "cpt", employerOnlyForCpt)
+  .refine((input) => input.workSchedule == null || takesSchedule(input.type), scheduleOnlyForScheduled)
+  .refine((input) => input.type !== "cpt" || input.employer != null, { path: ["employer"], message: "Enter the employer." })
+  .refine((input) => input.type !== "cpt" || input.endDate != null, { path: ["endDate"], message: "Enter the end date." })
+  .refine((input) => !takesSchedule(input.type) || input.workSchedule != null, {
+    path: ["workSchedule"],
+    message: "Choose full-time or part-time.",
+  });
 
 export type CreatePeriodInput = z.input<typeof createPeriodSchema>;
 
@@ -95,6 +117,9 @@ export const updatePeriodSchema = z
     note: optionalText(PERIOD_NOTE_MAX).nullable().optional(),
     // When the body has no type, the API checks the period's type.
     priorUnemploymentDays: priorUnemploymentDaysSchema.nullable().optional(),
+    // Set or change only; the API checks them against the period's type.
+    employer: periodEmployerSchema.optional(),
+    workSchedule: workScheduleSchema.optional(),
   })
   .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD)
   .refine(datesOrdered, endNotBeforeStart)
@@ -220,6 +245,10 @@ export type AuthorizationPeriod = {
   note: string | null;
   // STEM OPT only: days used before it, as typed (null when not typed).
   priorUnemploymentDays: number | null;
+  // CPT only (null on periods saved before stage 3).
+  employer: string | null;
+  // CPT and pre-completion OPT (null elsewhere, and on old CPT rows).
+  workSchedule: WorkSchedule | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -237,4 +266,5 @@ export type AuthorizationResponse = {
 
 // Which period types may not overlap each other (the STEM carry-over pairs a
 // STEM period with the OPT right before it, which needs them to be in order).
-export const NON_OVERLAPPING_TYPES = ["opt", "stem_opt"] as const satisfies readonly AuthorizationType[];
+// Pre-completion OPT joins them (stage 3): "Periods of OPT cannot overlap."
+export const NON_OVERLAPPING_TYPES = ["opt", "stem_opt", "pre_completion_opt"] as const satisfies readonly AuthorizationType[];

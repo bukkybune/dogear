@@ -10,7 +10,12 @@ export const AUTHORIZATION_TYPE_LABELS: Record<AuthorizationType, string> = {
   stem_opt: "STEM OPT",
   cpt: "CPT",
   other: "Other",
+  pre_completion_opt: "Pre-completion OPT",
 };
+
+// The name in the middle of a sentence ("your pre-completion OPT period").
+export const typeInSentence = (type: AuthorizationType) =>
+  type === "pre_completion_opt" ? "pre-completion OPT" : AUTHORIZATION_TYPE_LABELS[type];
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 

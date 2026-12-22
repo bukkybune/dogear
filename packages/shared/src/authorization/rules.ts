@@ -8,7 +8,7 @@
 // The app only estimates. SEVIS counts from the employer data reported to it,
 // so every screen that shows a number also says to confirm with the DSO.
 
-export const RULES_CHECKED_ON = "2026-12-19";
+export const RULES_CHECKED_ON = "2026-12-21";
 
 export type Confirmation = "confirmed" | "partly_confirmed" | "not_confirmed" | "app_choice";
 
@@ -33,6 +33,9 @@ export const SOURCES = {
       "additional 60-day period",
       "two lifetime STEM OPT extensions",
       "less than 20 hours per week",
+      "one year or more of full time curricular practical training",
+      "only after receiving their Form I-20 or successor form with the DSO endorsement",
+      "does not exceed 20 hours a week while school is in session",
     ],
   },
   unemploymentCounter: {
@@ -49,6 +52,9 @@ export const SOURCES = {
       "can be unemployed for a total of 90 days",
       "Start Date must be on or after the Program End Date",
       "must not begin working before the start date on the EAD",
+      "Periods of OPT cannot overlap",
+      "Select if Pre-Completion OPT occurs when school is in session",
+      "CPT at another program level does not affect OPT",
     ],
   },
   stemOpt: {
@@ -73,7 +79,12 @@ export const SOURCES = {
     title: "SEVIS Help Hub: F-1 Curricular Practical Training (CPT)",
     url: "https://studyinthestates.dhs.gov/sevis-help-hub/student-records/fm-student-employment/f-1-curricular-practical-training-cpt",
     updated: "2026-08-24",
-    expect: ["One year of full-time CPT eliminates"],
+    expect: [
+      "One year of full-time CPT eliminates",
+      "CPT must be authorized before the student can begin work",
+      "the authorization prints on the student's Form I-20",
+      "More than 20 hours per week",
+    ],
   },
   uscisPolicyManual: {
     title: "USCIS Policy Manual, Volume 2, Part F, Chapter 5: Practical Training",
@@ -84,6 +95,8 @@ export const SOURCES = {
       "deducted from the post-completion OPT authorized period",
       "up to 90 days before the expiration",
       "24 consecutive months",
+      "ineligible for post-completion OPT at the same educational level",
+      "reduced by 6 months, half of the previously authorized year",
     ],
   },
   sevpGuidance2010: {
@@ -97,6 +110,12 @@ export const SOURCES = {
     url: "https://studyinthestates.dhs.gov/final-rule-establishing-a-fixed-time-period-of-admission-and-an-extension-of-stay-procedure-quick",
     updated: "2026-09-10",
     expect: ["a decrease from the previous 60-day period"],
+  },
+  cptBroadcast260801: {
+    title: "SEVP Broadcast Message 2608-01: Reminder of DSO liability for CPT authorization",
+    url: "https://www.ice.gov/doclib/sevis/pdf/bcm260801.pdf",
+    updated: "2026-08-12",
+    expect: ["enjoined and stayed"],
   },
   cptBroadcast260802: {
     title: "SEVP Broadcast Message 2608-02: Guidance on Curricular Practical Training",
@@ -349,19 +368,90 @@ export const RULE_BASIS = {
     sources: ["cpt", "uscisPolicyManual"],
     note: "No source sets an unemployment limit for CPT.",
   },
+  // --- Stage 3 (read 2026-12-21). CPT text rests only on the regulation, the
+  // USCIS Policy Manual and SEVP pages, never on BCM 2608-01/02 (enjoined).
+  cptFullTimeYearEndsOpt: {
+    status: "confirmed",
+    sources: ["regulation", "uscisPolicyManual", "opt"],
+    quote: "Students who have received one year or more of full time curricular practical training are ineligible for post-completion academic training.",
+    note: "USCIS: \"ineligible for post-completion OPT at the same educational level\". SEVP OPT page: \"Full-time CPT at a previous school at the same program level counts toward the CPT 12month total affecting OPT. CPT at another program level does not affect OPT.\"",
+  },
+  cptPartTimeNotAdded: {
+    status: "not_confirmed",
+    sources: [],
+    note: "Every source names only full-time CPT; none says part-time CPT has no effect. Dogear does not add part-time CPT to the total and says to ask the DSO.",
+  },
+  cptYearDays: {
+    status: "app_choice",
+    sources: [],
+    note: "No source says how SEVIS measures a year of CPT. Dogear counts 365 calendar days of full-time CPT (each day once, through today) as a year, and says \"Getting close\" from 274 days. In a leap year this warns a day early, the cautious side.",
+  },
+  cptDsoBeforeStart: {
+    status: "confirmed",
+    sources: ["regulation", "cpt"],
+    quote: "A student may begin curricular practical training only after receiving their Form I-20 or successor form with the DSO endorsement.",
+    note: "SEVP: \"CPT must be authorized before the student can begin work.\" and \"The student cannot begin work before the CPT start date indicated on the Form I-20.\"",
+  },
+  cptOnI20: {
+    status: "confirmed",
+    sources: ["regulation", "cpt"],
+    quote: "DSO authorizes CPT in SEVIS, and the authorization prints on the student's Form I-20.",
+    note: "Regulation: \"The DSO will indicate whether the training is full-time or part-time, the employer and location, and the employment start and end date.\" No source read names a page of the I-20, so the app never names one.",
+  },
+  cptFullTimeDefinition: {
+    status: "confirmed",
+    sources: ["cpt"],
+    quote: "Full Time : More than 20 hours per week",
+    note: "SEVIS field definitions on the SEVP CPT page: \"Part Time : 20 hours of less per week\".",
+  },
+  preCompletionDeducted: {
+    status: "confirmed",
+    sources: ["uscisPolicyManual"],
+    quote: "the amount of time approved for pre-completion OPT is deducted from the post-completion OPT authorized period",
+    note: "USCIS guidance; not found in the regulation text read, which sets the shared cap (\"A student may be authorized 12 months of practical training\"). Authorized time counts, not time worked. How the EAD end date is set is not stated: the EAD card decides.",
+  },
+  preCompletionPartTimeHalf: {
+    status: "confirmed",
+    sources: ["uscisPolicyManual"],
+    quote: "the total remaining OPT time still available would be reduced by 6 months, half of the previously authorized year",
+    note: "USCIS's example of 1 year of part-time pre-completion OPT. Dogear turns days into months as 12 months = 365 days, shown to one decimal as \"about\".",
+  },
+  preCompletionPartTimeInSession: {
+    status: "confirmed",
+    sources: ["regulation", "opt", "uscisPolicyManual"],
+    quote: "provided that practical training does not exceed 20 hours a week while school is in session",
+    note: "SEVP: \"Part-Time: Select if Pre-Completion OPT occurs when school is in session.\" USCIS: \"Cannot be full-time while school is in session.\"",
+  },
+  optPeriodsNoOverlap: {
+    status: "confirmed",
+    sources: ["opt"],
+    quote: "Periods of OPT cannot overlap.",
+    note: "SEVP: \"SEVIS will not allow DSOs to request overlapping segments of OPT.\" Dogear refuses overlaps among OPT, STEM OPT and pre-completion OPT.",
+  },
+  preCompletionLength: {
+    status: "app_choice",
+    sources: [],
+    note: "Pre-completion OPT reuses the OPT lengths: a soft warning past 12 months (it is part of the 12 months of OPT) and a firm limit at 24. CPT has no length limit beyond the app's date range (2000 to 2100).",
+  },
 } as const satisfies Record<string, Basis>;
 
-// How long a period usually runs, used only to PREFILL an empty end date in
-// the form (start + months - 1 day). The EAD card decides; the user can
-// change it, and only what is in the field is saved.
-export const PERIOD_LENGTH_MONTHS = { opt: 12, stem_opt: 24 } as const;
+// How long a period usually runs: it PREFILLS an empty OPT or STEM OPT end
+// date in the form (start + months - 1 day) and sets the soft "usually lasts"
+// warning (pre-completion OPT too, never prefilled; stage 3, an app choice).
+// The EAD card decides; only what is in the field is saved.
+export const PERIOD_LENGTH_MONTHS = { opt: 12, stem_opt: 24, pre_completion_opt: 12 } as const;
 
 // App choice, not a government rule: the longest period Dogear accepts at
 // all (a firm limit, 422 period_too_long). OPT is 12 months and STEM OPT 24,
 // but a cap-gap extension can carry either to April 1 of the following year
 // (RULE_BASIS.capGapExtension), roughly a year more. So 24 and 36 months.
 // Between 12 and 24 (or 24 and 36) months the form only warns.
-export const PERIOD_MAX_MONTHS = { opt: 24, stem_opt: 36 } as const;
+export const PERIOD_MAX_MONTHS = { opt: 24, stem_opt: 36, pre_completion_opt: 24 } as const; // pre-completion: RULE_BASIS.preCompletionLength
+
+// App choice (RULE_BASIS.cptYearDays): a year of full-time CPT, and where
+// "Getting close" starts.
+export const CPT_YEAR_DAYS = 365;
+export const CPT_GETTING_CLOSE_DAYS = 274;
 
 // App choice: mention STEM OPT's 150-day total only when it is relevant, that
 // is when a STEM OPT period exists or the OPT ends within this many days.
@@ -429,11 +519,13 @@ export const WATCH: readonly WatchItem[] = [
   {
     key: "cptGuidance",
     title: "SEVP guidance on CPT (August 2026)",
-    status: "Enjoined and stayed by a court: it should not be relied on or followed at this time.",
-    reportedBy: "Reported by ICE (SEVP) on the broadcast message itself.",
+    status: "ICE says these notices are on hold by a court order. Ask your DSO.",
+    reportedBy: "Reported by ICE (SEVP) on the broadcast messages themselves.",
     wouldChange: "CPT only where the training is required for every student in the program.",
-    checkedOn: "2026-12-20",
-    officialSources: ["cptBroadcast260802"],
+    checkedOn: "2026-12-21",
+    // Both PDFs open with ICE's enjoined-and-stayed banner. The court's order
+    // is never cited in the app (docs/plans, stage 3, R4).
+    officialSources: ["cptBroadcast260801", "cptBroadcast260802"],
     otherSources: [],
   },
   {

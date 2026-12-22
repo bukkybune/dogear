@@ -8,3 +8,4 @@ export * from "./authorization/unemployment";
 export * from "./authorization/periods";
 export * from "./authorization/setup";
 export * from "./authorization/jobs";
+export * from "./authorization/cpt";

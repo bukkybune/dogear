@@ -2,8 +2,16 @@
 // The rules themselves (90, 150, 20 hours...) live in rules.ts, dated and
 // sourced; these are only field shapes and the app's own caps.
 
-export const AUTHORIZATION_TYPES = ["opt", "stem_opt", "cpt", "other"] as const;
+// New values go at the end: the Postgres enum is extended in place.
+export const AUTHORIZATION_TYPES = ["opt", "stem_opt", "cpt", "other", "pre_completion_opt"] as const;
 export type AuthorizationType = (typeof AUTHORIZATION_TYPES)[number];
+
+// Full-time or part-time, as the I-20 (CPT) or EAD request (pre-completion
+// OPT) records it. No hours number.
+export const WORK_SCHEDULES = ["full_time", "part_time"] as const;
+export type WorkSchedule = (typeof WORK_SCHEDULES)[number];
+// The types that carry a work schedule; only CPT carries an employer.
+export const SCHEDULED_TYPES = ["cpt", "pre_completion_opt"] as const satisfies readonly AuthorizationType[];
 
 export const PERIOD_NOTE_MAX = 2000;
 export const EMPLOYER_MAX = 200;

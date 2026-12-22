@@ -15,9 +15,9 @@ import {
 
 // Pinned on purpose: changing a rule must be a deliberate edit of this test
 // too, with the sources re-read and RULES_CHECKED_ON moved.
-describe("authorization rules (checked 2026-12-19)", () => {
+describe("authorization rules (checked 2026-12-21)", () => {
   it("are dated", () => {
-    expect(RULES_CHECKED_ON).toBe("2026-12-19");
+    expect(RULES_CHECKED_ON).toBe("2026-12-21");
   });
 
   it("pin the numbers and yes/no rules", () => {
@@ -34,8 +34,8 @@ describe("authorization rules (checked 2026-12-19)", () => {
         capGapInsideLimit: true,
       },
     });
-    expect(PERIOD_LENGTH_MONTHS).toEqual({ opt: 12, stem_opt: 24 });
-    expect(PERIOD_MAX_MONTHS).toEqual({ opt: 24, stem_opt: 36 });
+    expect(PERIOD_LENGTH_MONTHS).toEqual({ opt: 12, stem_opt: 24, pre_completion_opt: 12 });
+    expect(PERIOD_MAX_MONTHS).toEqual({ opt: 24, stem_opt: 36, pre_completion_opt: 24 });
     // Confirmed 2026-12-21: the final rule (effective 2025-01-17) moved
     // cap-gap to April 1, after the CFR 2025 edition (Jan 1, 2025) was cut.
     expect(RULE_BASIS.capGapExtension).toMatchObject({
@@ -127,5 +127,56 @@ describe("windows, staleness and the watch list", () => {
     const allText = JSON.stringify({ AUTHORIZATION_RULES, RULE_BASIS, WATCH, SOURCES });
     expect(allText).not.toMatch(/30[- ]days? (after|following|from) (the |your |his or her )?program end/i);
     expect(allText).not.toMatch(/(file|filing|apply)[^.]{0,60}within 30 days (after|of) (the |your )?program/i);
+  });
+});
+
+describe("stage 3 rows (checked 2026-12-21)", () => {
+  it("CPT rows, each with its status", () => {
+    expect(RULE_BASIS.cptFullTimeYearEndsOpt).toMatchObject({
+      status: "confirmed",
+      quote: "Students who have received one year or more of full time curricular practical training are ineligible for post-completion academic training.",
+    });
+    expect(RULE_BASIS.cptFullTimeYearEndsOpt.sources).toEqual(["regulation", "uscisPolicyManual", "opt"]);
+    expect(RULE_BASIS.cptPartTimeNotAdded.status).toBe("not_confirmed");
+    expect(RULE_BASIS.cptYearDays.status).toBe("app_choice");
+    expect(RULE_BASIS.cptDsoBeforeStart).toMatchObject({
+      status: "confirmed",
+      quote: "A student may begin curricular practical training only after receiving their Form I-20 or successor form with the DSO endorsement.",
+    });
+    expect(RULE_BASIS.cptOnI20).toMatchObject({ status: "confirmed", quote: "DSO authorizes CPT in SEVIS, and the authorization prints on the student's Form I-20." });
+    expect(RULE_BASIS.cptOnI20.note).toContain("No source read names a page");
+    expect(RULE_BASIS.cptFullTimeDefinition).toMatchObject({ status: "confirmed", sources: ["cpt"], quote: "Full Time : More than 20 hours per week" });
+  });
+
+  it("pre-completion OPT rows", () => {
+    expect(RULE_BASIS.preCompletionDeducted).toMatchObject({
+      status: "confirmed",
+      quote: "the amount of time approved for pre-completion OPT is deducted from the post-completion OPT authorized period",
+    });
+    expect(RULE_BASIS.preCompletionPartTimeHalf).toMatchObject({
+      status: "confirmed",
+      quote: "the total remaining OPT time still available would be reduced by 6 months, half of the previously authorized year",
+    });
+    expect(RULE_BASIS.preCompletionPartTimeInSession).toMatchObject({
+      status: "confirmed",
+      quote: "provided that practical training does not exceed 20 hours a week while school is in session",
+    });
+    expect(RULE_BASIS.optPeriodsNoOverlap).toMatchObject({ status: "confirmed", quote: "Periods of OPT cannot overlap." });
+    expect(RULE_BASIS.preCompletionLength.status).toBe("app_choice");
+  });
+
+  it("the 2608-01 source, and the watch item names both broadcasts with ICE's own status", () => {
+    expect(SOURCES.cptBroadcast260801).toMatchObject({ url: "https://www.ice.gov/doclib/sevis/pdf/bcm260801.pdf", updated: "2026-08-12" });
+    expect(SOURCES.cptBroadcast260801.expect).toContain("enjoined and stayed");
+    const item = WATCH.find((w) => w.key === "cptGuidance")!;
+    expect(item).toMatchObject({
+      title: "SEVP guidance on CPT (August 2026)",
+      status: "ICE says these notices are on hold by a court order. Ask your DSO.",
+      reportedBy: "Reported by ICE (SEVP) on the broadcast messages themselves.",
+      wouldChange: "CPT only where the training is required for every student in the program.",
+      checkedOn: "2026-12-21",
+    });
+    expect(item.officialSources).toEqual(["cptBroadcast260801", "cptBroadcast260802"]);
+    expect(item.otherSources).toEqual([]); // the court order is never cited in the app
   });
 });
