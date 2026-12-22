@@ -2671,7 +2671,8 @@ p.field-warning {
 
 .auth-big-words {
   font-family: var(--font-heading);
-  font-size: 2rem;
+  font-size: 1.75rem;
+  white-space: nowrap;
   font-weight: 600;
   line-height: 1.1;
   color: var(--text);

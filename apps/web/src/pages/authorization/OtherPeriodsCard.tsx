@@ -155,7 +155,8 @@ function GroupRow({
     <li className="auth-group-row">
       <div className="auth-group-line">
         {cells}
-        {status !== "ended" && <StatusTag status={status} />}
+        {/* Only an active row gets a tag (option C); "Coming up" is on the group line. */}
+        {status === "running" && <StatusTag status={status} />}
         {counted && status === "ended" && (
           <button type="button" className="link-button" aria-expanded={jobsOpen} aria-controls={jobsId} onClick={onToggleJobs}>
             Show jobs<span className="visually-hidden"> for {range}</span>
