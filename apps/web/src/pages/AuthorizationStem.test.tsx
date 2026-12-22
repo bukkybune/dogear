@@ -412,8 +412,8 @@ describe("bug fixes from Chrome testing", () => {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "+ Add a period" }));
     const add = screen.getByRole("dialog", { name: "Add a period" });
-    const OPT_WARNING = "OPT usually lasts 12 months or less. Check your EAD card.";
-    const STEM_WARNING = "STEM OPT usually lasts 24 months or less. Check your EAD card.";
+    const OPT_WARNING = "OPT usually lasts 12 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.";
+    const STEM_WARNING = "STEM OPT usually lasts 24 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.";
 
     fireEvent.change(field(add, "Start date"), { target: { value: "2026-02-01" } });
     fireEvent.change(field(add, "End date"), { target: { value: "2027-01-31" } }); // exactly 12 months
@@ -698,25 +698,25 @@ describe("firm length limit in the form", () => {
     return add;
   }
 
-  it("OPT over 18 months: the message, nothing sent; exactly 18 months saves (with the soft warning)", async () => {
+  it("OPT over 24 months: the message, nothing sent; exactly 24 months saves (with the soft warning)", async () => {
     const add = await openAdd("OPT");
     fireEvent.change(field(add, "Start date"), { target: { value: "2026-02-01" } });
-    fireEvent.change(field(add, "End date"), { target: { value: "2027-08-01" } });
+    fireEvent.change(field(add, "End date"), { target: { value: "2028-02-01" } });
     fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
     expect(await within(add).findByText(TOO_LONG_OPT)).toBeTruthy();
     expect(mocked.createPeriod).not.toHaveBeenCalled();
 
-    fireEvent.change(field(add, "End date"), { target: { value: "2027-07-31" } });
-    expect(within(add).getByText("OPT usually lasts 12 months or less. Check your EAD card.")).toBeTruthy();
-    mocked.createPeriod.mockResolvedValue(period("p", "opt", "2026-02-01", "2027-07-31"));
+    fireEvent.change(field(add, "End date"), { target: { value: "2028-01-31" } });
+    expect(within(add).getByText("OPT usually lasts 12 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.")).toBeTruthy();
+    mocked.createPeriod.mockResolvedValue(period("p", "opt", "2026-02-01", "2028-01-31"));
     fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
-    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ endDate: "2027-07-31" })));
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ endDate: "2028-01-31" })));
   });
 
-  it("STEM OPT over 30 months: refused, naming STEM OPT", async () => {
+  it("STEM OPT over 36 months: refused, naming STEM OPT", async () => {
     const add = await openAdd("STEM OPT");
     fireEvent.change(field(add, "Start date"), { target: { value: "2027-02-01" } });
-    fireEvent.change(field(add, "End date"), { target: { value: "2029-08-01" } });
+    fireEvent.change(field(add, "End date"), { target: { value: "2030-02-01" } });
     fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
     expect(await within(add).findByText("That's longer than any STEM OPT period we know of. Check the dates on your EAD card.")).toBeTruthy();
     expect(mocked.createPeriod).not.toHaveBeenCalled();

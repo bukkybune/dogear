@@ -35,7 +35,17 @@ describe("authorization rules (checked 2026-12-19)", () => {
       },
     });
     expect(PERIOD_LENGTH_MONTHS).toEqual({ opt: 12, stem_opt: 24 });
-    expect(PERIOD_MAX_MONTHS).toEqual({ opt: 18, stem_opt: 30 });
+    expect(PERIOD_MAX_MONTHS).toEqual({ opt: 24, stem_opt: 36 });
+    expect(RULE_BASIS.capGapExtension).toMatchObject({
+      status: "partly_confirmed",
+      quote: "Extend work authorization for any approved, post-completion OPT or STEM extension OPT that extends to or beyond April 1",
+    });
+    expect(RULE_BASIS.capGapExtension.sources).toEqual(["capGapPage", "regulation"]);
+    expect(RULE_BASIS.capGapInsideLimit.note).toContain("STEM OPT");
+    expect(SOURCES.capGapPage).toMatchObject({
+      url: "https://studyinthestates.dhs.gov/sevis-help-hub/student-records/fm-status/f-1-cap-gap-extension",
+      updated: "2026-11-27",
+    });
     expect(RULE_BASIS.periodMaxLength.status).toBe("app_choice");
     expect(STEM_HINT_DAYS_BEFORE_OPT_END).toBe(90); // D-S7: the STEM window's 90 days
     expect(RULE_BASIS.prefillEndDate.status).toBe("app_choice");

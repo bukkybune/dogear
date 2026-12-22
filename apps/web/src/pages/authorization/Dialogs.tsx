@@ -84,8 +84,10 @@ export type PeriodDialogState =
   | { mode: "edit"; period: AuthorizationPeriodWithJobs; focus?: "priorDays" };
 
 const LENGTH_WARNING = {
-  opt_over_12_months: "OPT usually lasts 12 months or less. Check your EAD card.",
-  stem_over_24_months: "STEM OPT usually lasts 24 months or less. Check your EAD card.",
+  opt_over_12_months:
+    "OPT usually lasts 12 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.",
+  stem_over_24_months:
+    "STEM OPT usually lasts 24 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.",
 } as const;
 
 const END_FROM_STEM_HINT = "Your OPT usually ends the day before STEM OPT starts. Check your EAD card.";
@@ -682,7 +684,11 @@ const RULE_TEXT: { key: keyof typeof RULE_BASIS; text: string }[] = [
   { key: "stemMinHoursPerEmployer", text: "On STEM OPT, each employer must give at least 20 hours a week." },
   { key: "optUnpaidCounts", text: "On OPT, unpaid or volunteer work in your field can count." },
   { key: "stemUnpaidDoesNotCount", text: "On STEM OPT, Dogear does not count unpaid work." },
-  { key: "capGapInsideLimit", text: "Cap-gap days count like any other day: extend your OPT end date to include them." },
+  { key: "capGapInsideLimit", text: "Cap-gap days count like any other day: extend your OPT or STEM OPT end date to include them." },
+  {
+    key: "capGapExtension",
+    text: "With a pending H-1B, cap-gap can extend OPT or STEM OPT until April 1 of the following year. SEVIS prints a comment on page 2 of your I-20.",
+  },
   { key: "employerDataDecides", text: "SEVIS counts from the employer information reported for you, so report every job." },
 ];
 

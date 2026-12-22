@@ -101,17 +101,17 @@ describe("periodLengthWarning (soft: never blocks saving)", () => {
   });
 });
 
-describe("periodTooLong (firm limit, an app choice: OPT 18 months, STEM OPT 30, calendar months)", () => {
-  it("OPT: exactly 18 months saves (Feb 1, 2026 to Jul 31, 2027); one day more is refused", () => {
-    expect(periodTooLong("opt", "2026-02-01", "2027-07-31")).toBe(false);
-    expect(periodTooLong("opt", "2026-02-01", "2027-08-01")).toBe(true);
-    expect(periodTooLong("opt", "2026-02-01", "2027-02-01")).toBe(false); // over 12: warned, still allowed
+describe("periodTooLong (firm limit, an app choice: OPT 24 months, STEM OPT 36, calendar months)", () => {
+  it("OPT: exactly 24 months saves (Feb 1, 2026 to Jan 31, 2028); one day more is refused", () => {
+    expect(periodTooLong("opt", "2026-02-01", "2028-01-31")).toBe(false);
+    expect(periodTooLong("opt", "2026-02-01", "2028-02-01")).toBe(true);
+    expect(periodTooLong("opt", "2026-02-01", "2027-07-31")).toBe(false); // 18 months: warned, still allowed (cap-gap)
   });
 
-  it("STEM OPT: exactly 30 months saves (Feb 1, 2027 to Jul 31, 2029); one day more is refused", () => {
-    expect(periodTooLong("stem_opt", "2027-02-01", "2029-07-31")).toBe(false);
-    expect(periodTooLong("stem_opt", "2027-02-01", "2029-08-01")).toBe(true);
-    expect(periodTooLong("stem_opt", "2027-02-01", "2029-02-01")).toBe(false); // over 24: warned, still allowed
+  it("STEM OPT: exactly 36 months saves (Feb 1, 2027 to Jan 31, 2030); one day more is refused", () => {
+    expect(periodTooLong("stem_opt", "2027-02-01", "2030-01-31")).toBe(false);
+    expect(periodTooLong("stem_opt", "2027-02-01", "2030-02-01")).toBe(true);
+    expect(periodTooLong("stem_opt", "2027-02-01", "2029-07-31")).toBe(false); // 30 months: warned, still allowed
   });
 
   it("only when both dates are present, and never for CPT or Other", () => {

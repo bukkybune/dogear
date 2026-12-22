@@ -104,6 +104,16 @@ export const SOURCES = {
     updated: "2026-11-20",
     expect: ["enjoined and stayed"],
   },
+  capGapPage: {
+    title: "SEVIS Help Hub: F-1 Cap Gap Extension",
+    url: "https://studyinthestates.dhs.gov/sevis-help-hub/student-records/fm-status/f-1-cap-gap-extension",
+    updated: "2026-11-27",
+    expect: [
+      "until April 1 of following year",
+      "post-completion OPT or STEM extension OPT",
+      "Prints a comment on Page 2 of the Form I-20",
+    ],
+  },
   optFeeProposal: {
     title: "Study in the States: DHS publishes proposed rule establishing fees for OPT",
     url: "https://studyinthestates.dhs.gov/2026/10/dhs-publishes-proposed-rule-establishing-fees-for-optional-practical-training",
@@ -188,7 +198,13 @@ export const RULE_BASIS = {
   capGapInsideLimit: {
     status: "not_confirmed",
     sources: [],
-    note: "No official page read says so; kept as the user's rule. Cap-gap is recorded by extending the OPT end date.",
+    note: "No official page read says so; kept as the user's rule. Cap-gap days are counted like any other day of the OPT or STEM OPT period: record cap-gap by extending that period's end date.",
+  },
+  capGapExtension: {
+    status: "partly_confirmed",
+    sources: ["capGapPage", "regulation"],
+    quote: "Extend work authorization for any approved, post-completion OPT or STEM extension OPT that extends to or beyond April 1",
+    note: "Read 2026-12-21. SEVIS Help Hub (updated Nov 27, 2026): \"SEVIS extends the F-1 status and any authorized OPT until April 1 of following year.\" and \"Prints a comment on Page 2 of the Form I-20.\" The regulation text read (8 CFR 214.2(f)(5)(vi)(A), CFR edition of Jan 1, 2025) still says \"until October 1 of the fiscal year for which such H-1B status is being requested\" and does not mention STEM; no page read explains the change. No page read says whether a new EAD is issued.",
   },
   relatedToField: {
     status: "confirmed",
@@ -241,18 +257,18 @@ export const RULE_BASIS = {
     status: "confirmed",
     sources: ["regulation", "uscisPolicyManual"],
     quote: "A student may be authorized 12 months of practical training",
-    note: "The form warns (never blocks) when an OPT period is longer than 12 months: \"OPT usually lasts 12 months or less. Check your EAD card.\"",
+    note: "The form warns (never blocks) when an OPT period is longer than 12 months: \"OPT usually lasts 12 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.\"",
   },
   stemAtMostTwentyFourMonths: {
     status: "confirmed",
     sources: ["uscisPolicyManual", "regulation"],
     quote: "DHS grants the STEM OPT 24-month extension for a fixed and uninterrupted period of 24 consecutive months.",
-    note: "The form warns (never blocks) when a STEM OPT period is longer than 24 months: \"STEM OPT usually lasts 24 months or less. Check your EAD card.\"",
+    note: "The form warns (never blocks) when a STEM OPT period is longer than 24 months: \"STEM OPT usually lasts 24 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.\"",
   },
   periodMaxLength: {
     status: "app_choice",
     sources: [],
-    note: "Dogear refuses an OPT period longer than 18 months or a STEM OPT period longer than 30 (12 or 24 months plus room for a cap-gap extension): \"That's longer than any OPT period we know of. Check the dates on your EAD card.\" Not a government rule.",
+    note: "Dogear refuses an OPT period longer than 24 months or a STEM OPT period longer than 36 (12 or 24 months plus room for a cap-gap extension, which can add up to roughly a year, until April 1 of the following year): \"That's longer than any OPT period we know of. Check the dates on your EAD card.\" Not a government rule.",
   },
   prefillEndDate: {
     status: "app_choice",
@@ -326,10 +342,11 @@ export const RULE_BASIS = {
 export const PERIOD_LENGTH_MONTHS = { opt: 12, stem_opt: 24 } as const;
 
 // App choice, not a government rule: the longest period Dogear accepts at
-// all (a firm limit, 422 period_too_long). OPT is 12 months; 18 leaves room
-// for a cap-gap extension. STEM OPT is 24 months; 30 leaves the same room.
-// Between 12 and 18 (or 24 and 30) months the form only warns.
-export const PERIOD_MAX_MONTHS = { opt: 18, stem_opt: 30 } as const;
+// all (a firm limit, 422 period_too_long). OPT is 12 months and STEM OPT 24,
+// but a cap-gap extension can carry either to April 1 of the following year
+// (RULE_BASIS.capGapExtension), roughly a year more. So 24 and 36 months.
+// Between 12 and 24 (or 24 and 36) months the form only warns.
+export const PERIOD_MAX_MONTHS = { opt: 24, stem_opt: 36 } as const;
 
 // App choice: mention STEM OPT's 150-day total only when it is relevant, that
 // is when a STEM OPT period exists or the OPT ends within this many days.
