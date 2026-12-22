@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { rulesAge, setupStage, typeInSentence, type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
+import { fullTimeCpt, rulesAge, setupStage, typeInSentence, type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
 import { PageHeader } from "../layout/PageHeader";
 import { useAuthorization, useSaveSetup } from "../lib/authorization";
 import { useSetAuthorizationEnabled } from "../lib/me";
@@ -298,6 +298,10 @@ export function AuthorizationPage() {
   const current = currentPeriod(periods, today, ["opt", "stem_opt"]);
   const timeline = buildTimeline(periods, today);
   const hasCpt = periods.some((p) => p.type === "cpt");
+  // The full-time total shows once there is full-time CPT, or a CPT row with
+  // no schedule (it may be full-time; the card says it is not included).
+  const cptTotal = fullTimeCpt(periods, today);
+  const showCptTotal = cptTotal.hasFullTime || cptTotal.notIncluded > 0;
   const hasPre = periods.some((p) => p.type === "pre_completion_opt");
   // From the setup answers, for "Program ends" and the soft notes.
   const programEnd = data.setup?.programEndDate ?? null;
@@ -343,17 +347,23 @@ export function AuthorizationPage() {
           several types at once. */}
       {(hasCpt || hasPre) &&
         (current ? (
-          <div className="auth-summary">
-            {hasCpt && <CptTotalCard periods={periods} today={today} />}
-            {hasPre && <PreCompletionSummaryCard periods={periods} today={today} />}
-          </div>
+          (showCptTotal || hasPre) && (
+            <div className="auth-summary">
+              {showCptTotal && <CptTotalCard periods={periods} today={today} />}
+              {hasPre && <PreCompletionSummaryCard periods={periods} today={today} />}
+            </div>
+          )
         ) : (
           <>
             <div className="auth-summary">
-              {hasCpt ? <CptTotalCard periods={periods} today={today} /> : <PreCompletionSummaryCard periods={periods} today={today} />}
+              {showCptTotal ? (
+                <CptTotalCard periods={periods} today={today} />
+              ) : (
+                hasPre && <PreCompletionSummaryCard periods={periods} today={today} />
+              )}
               <ScheduleStandingCard periods={periods} today={today} programEnd={programEnd} />
             </div>
-            {hasCpt && hasPre && (
+            {showCptTotal && hasPre && (
               <div className="auth-summary">
                 <PreCompletionSummaryCard periods={periods} today={today} />
               </div>

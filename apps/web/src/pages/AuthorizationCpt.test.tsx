@@ -532,3 +532,19 @@ describe("rules dialog: the stage 3 rows", () => {
     }
   });
 });
+
+describe("'Full-time CPT so far' only when there is full-time CPT (or a row that may be)", () => {
+  it("part-time CPT only: no total card; 'Where things stand' still shows", async () => {
+    server.periods = [globex];
+    renderPage();
+    expect(await screen.findByRole("region", { name: "Where things stand" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Full-time CPT so far" })).toBeNull();
+  });
+
+  it("an old row with no schedule keeps the card, so its 'not included' line shows", async () => {
+    server.periods = [globex, oldCpt];
+    renderPage();
+    const card = await screen.findByRole("region", { name: "Full-time CPT so far" });
+    expect(within(card).getByText("1 CPT period without full-time or part-time is not included.")).toBeTruthy();
+  });
+});
