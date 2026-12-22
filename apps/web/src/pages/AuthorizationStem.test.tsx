@@ -113,19 +113,25 @@ const field = (dialog: HTMLElement, label: string) =>
 const stemCard = () => screen.getByRole("article", { name: "STEM OPT, Feb 1, 2027 – Jan 31, 2029" });
 const PRIOR_LABEL = "Unemployment days you had already used before this STEM period";
 
+// Option B (stage 3): "+ Add period" asks "What are you adding?" first.
+function pickType(type: string) {
+  const picker = screen.getByRole("dialog", { name: "What are you adding?" });
+  fireEvent.click(within(picker).getByRole("radio", { name: type }));
+  fireEvent.click(within(picker).getByRole("button", { name: "Continue" }));
+  return screen.getByRole("dialog", { name: "Add a period" });
+}
+
 describe("step 1: Add period form with STEM OPT", () => {
   async function openForm(periods: AuthorizationPeriodWithJobs[]) {
     server.periods = periods;
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: periods.length ? "+ Add period" : "+ Add a period" }));
-    const dialog = screen.getByRole("dialog", { name: "Add a period" });
-    fireEvent.click(within(dialog).getByRole("radio", { name: "STEM OPT" }));
-    return dialog;
+    return pickType("STEM OPT");
   }
 
   it("STEM OPT can be chosen; its limit reads 150 days in total", async () => {
     const dialog = await openForm([]);
-    expect((within(dialog).getByRole("radio", { name: "STEM OPT" }) as HTMLInputElement).disabled).toBe(false);
+    expect(within(dialog).getByText("STEM OPT", { selector: ".auth-type" })).toBeTruthy();
     const limit = field(dialog, "Unemployment limit");
     expect(limit.value).toBe("150 days in total");
     expect(limit.closest("label")!.querySelector(".field-help")!.textContent).toBe("Set from the type. Includes the days used on your OPT.");
@@ -166,8 +172,9 @@ describe("step 1: Add period form with STEM OPT", () => {
 
   it("is not asked for OPT", async () => {
     const dialog = await openForm([]);
-    fireEvent.click(within(dialog).getByRole("radio", { name: "OPT" }));
-    expect(within(dialog).queryByText(PRIOR_LABEL)).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change type" }));
+    const optForm = pickType("OPT");
+    expect(within(optForm).queryByText(PRIOR_LABEL)).toBeNull();
   });
 
   it("is replaced by the paired OPT's days when an OPT period comes right before (D-S10)", async () => {
@@ -235,7 +242,7 @@ describe("step 1: the STEM OPT period card", () => {
 
     fireEvent.click(within(before).getByRole("button", { name: "Add my OPT period" }));
     const add = screen.getByRole("dialog", { name: "Add a period" });
-    expect((within(add).getByRole("radio", { name: "OPT" }) as HTMLInputElement).checked).toBe(true);
+    expect(within(add).getByText("OPT", { selector: ".auth-type" })).toBeTruthy(); // skips step 1
   });
 
   it("when the OPT and the typed number differ, the OPT wins and a note says so", async () => {
@@ -375,7 +382,7 @@ describe("bug fixes from Chrome testing", () => {
     fireEvent.click(within(stemCard()).getByRole("button", { name: "Add my OPT period" }));
     const add = screen.getByRole("dialog", { name: "Add a period" });
     expect(screen.queryByRole("dialog", { name: "Edit period" })).toBeNull();
-    expect((within(add).getByRole("radio", { name: "OPT" }) as HTMLInputElement).checked).toBe(true);
+    expect(within(add).getByText("OPT", { selector: ".auth-type" })).toBeTruthy(); // skips step 1
     // Neither date is guessed; the hint says where the end usually falls.
     expect(field(add, "Start date").value).toBe("");
     expect(field(add, "End date").value).toBe("");
@@ -413,7 +420,7 @@ describe("bug fixes from Chrome testing", () => {
     server.periods = [];
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "+ Add a period" }));
-    const add = screen.getByRole("dialog", { name: "Add a period" });
+    const add = pickType("OPT");
     const OPT_WARNING = "OPT usually lasts 12 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.";
     const STEM_WARNING = "STEM OPT usually lasts 24 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.";
 
@@ -430,8 +437,7 @@ describe("bug fixes from Chrome testing", () => {
     mocked.createPeriod.mockClear();
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "+ Add a period" }));
-    const stemAdd = screen.getByRole("dialog", { name: "Add a period" });
-    fireEvent.click(within(stemAdd).getByRole("radio", { name: "STEM OPT" }));
+    const stemAdd = pickType("STEM OPT");
     fireEvent.change(field(stemAdd, "Start date"), { target: { value: "2027-02-01" } });
     fireEvent.change(field(stemAdd, "End date"), { target: { value: "2029-01-31" } }); // exactly 24 months
     expect(within(stemAdd).queryByText(STEM_WARNING)).toBeNull();
@@ -540,8 +546,7 @@ describe("step 3: 'Did you work during this period?' after adding a period (toda
   async function addPeriodThroughForm(type: "OPT" | "STEM OPT", start: string, end: string) {
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: server.periods.length ? "+ Add period" : "+ Add a period" }));
-    const dialog = screen.getByRole("dialog", { name: "Add a period" });
-    fireEvent.click(within(dialog).getByRole("radio", { name: type }));
+    const dialog = pickType(type);
     fireEvent.change(field(dialog, "Start date"), { target: { value: start } });
     fireEvent.change(field(dialog, "End date"), { target: { value: end } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save period" }));
@@ -695,9 +700,7 @@ describe("firm length limit in the form", () => {
     server.periods = [];
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "+ Add a period" }));
-    const add = screen.getByRole("dialog", { name: "Add a period" });
-    fireEvent.click(within(add).getByRole("radio", { name: type }));
-    return add;
+    return pickType(type);
   }
 
   it("OPT over 24 months: the message, nothing sent; exactly 24 months saves (with the soft warning)", async () => {
@@ -757,7 +760,7 @@ describe("item 2: the end date suggested for an OPT added before a STEM period (
     server.periods = [stemPeriod(null)];
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "+ Add period" }));
-    const add = screen.getByRole("dialog", { name: "Add a period" });
+    const add = pickType("OPT");
     fireEvent.change(field(add, "Start date"), { target: { value: "2026-03-01" } });
     expect(field(add, "End date").value).toBe("2027-01-31");
   });
@@ -806,7 +809,7 @@ describe("item 3: 'Related to my field of study' and why a job does not stop the
     });
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "+ Add a period" }));
-    const add = screen.getByRole("dialog", { name: "Add a period" });
+    const add = pickType("OPT");
     fireEvent.change(field(add, "Start date"), { target: { value: "2026-02-01" } });
     fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
     const step = await screen.findByRole("dialog", { name: "Did you work during this period?" });

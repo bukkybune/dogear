@@ -122,13 +122,15 @@ export function rightNowText(count: PeriodCount): string {
 
 // --- Timeline -------------------------------------------------------------------
 
-export type SegmentKind = "employed" | "unemployed" | "not_started" | "period";
+// CPT: full-time, part-time, and "unset" (no schedule saved, or the part
+// after today). Pre-completion OPT: its whole authorized period.
+export type SegmentKind = "employed" | "unemployed" | "not_started" | "period" | "cpt_full" | "cpt_part" | "unset" | "pre_completion";
 export type Segment = { kind: SegmentKind; start: CalendarDay; end: CalendarDay; left: number; width: number };
 export type Track = { type: AuthorizationType; label: string; segments: Segment[] };
 export type Tick = { day: CalendarDay; label: string; left: number };
 export type TimelineModel = { tracks: Track[]; ticks: Tick[]; today: number };
 
-const TRACK_ORDER: AuthorizationType[] = ["cpt", "opt", "stem_opt", "other"];
+const TRACK_ORDER: AuthorizationType[] = ["cpt", "pre_completion_opt", "opt", "stem_opt", "other"];
 
 // Positions are percentages of the width, from the earliest start to the
 // latest end (or today), with a little room on both sides.
@@ -155,6 +157,20 @@ export function buildTimeline(periods: AuthorizationPeriodWithJobs[], today: Cal
     const segments: Segment[] = [];
     for (const period of ofType) {
       const end = period.endDate ?? today;
+      if (period.type === "cpt") {
+        // Up to today in its schedule's color; what has not happened yet is
+        // "not set or not started", like a CPT row with no schedule.
+        const pastEnd = end < today ? end : today;
+        const kind: SegmentKind = period.workSchedule === "full_time" ? "cpt_full" : period.workSchedule === "part_time" ? "cpt_part" : "unset";
+        if (period.startDate <= pastEnd) segments.push(segment(kind, period.startDate, pastEnd));
+        const futureFrom = period.startDate > today ? period.startDate : addDays(today, 1);
+        if (futureFrom <= end) segments.push(segment("unset", futureFrom, end));
+        continue;
+      }
+      if (period.type === "pre_completion_opt") {
+        segments.push(segment("pre_completion", period.startDate, end));
+        continue;
+      }
       if (!hasCounter(period.type)) {
         segments.push(segment("period", period.startDate, end));
         continue;
@@ -189,9 +205,6 @@ export function buildTimeline(periods: AuthorizationPeriodWithJobs[], today: Cal
 export const stemLimitText = (leftWithStem: number) =>
   `With STEM OPT the limit becomes ${AUTHORIZATION_RULES.stemOpt.aggregateLimitDays} in total, which would leave ${leftWithStem}.`;
 
-// Types the forms offer. Stage 1 builds OPT; STEM OPT (stage 2) and CPT and
-// Other (stage 3) are added here as they are built.
-export const AVAILABLE_TYPES: AuthorizationType[] = ["opt", "stem_opt"];
 
 // "22 days left" for a date to act before; "today"; "passed" once it is gone.
 export function daysLeftText(date: CalendarDay, today: CalendarDay): string {
@@ -249,3 +262,11 @@ export const gapNote = (days: number) =>
   `These ${days} days between your OPT and STEM OPT aren't counted. If your OPT was extended while your STEM application was pending, extend your OPT end date so those days count. Ask your DSO.`;
 
 export const PRIOR_DAYS_LABEL = "Unemployment days you had already used before this STEM period";
+
+// "Active", "Not started", "Ended" for a period with no counter, by its dates
+// (an open end has not ended).
+export function periodStatus(period: { startDate: CalendarDay; endDate: CalendarDay | null }, today: CalendarDay): CounterStatus {
+  if (period.startDate > today) return "not_started";
+  if (period.endDate !== null && period.endDate < today) return "ended";
+  return "running";
+}

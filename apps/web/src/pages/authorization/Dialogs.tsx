@@ -1,10 +1,9 @@
-import { useEffect, useState, type SubmitEvent } from "react";
+import { useEffect, useId, useRef, useState, type SubmitEvent } from "react";
 import {
   AUTHORIZATION_DATE_MAX,
   AUTHORIZATION_DATE_MIN,
   AUTHORIZATION_RULES,
   addDays,
-  AUTHORIZATION_TYPES,
   countUnemployment,
   createJobSchema,
   createPeriodSchema,
@@ -35,6 +34,8 @@ import {
   type CalendarDay,
   type EmploymentRecord,
   type SourceKey,
+  type UpdatePeriodInput,
+  type WorkSchedule,
 } from "@dogear/shared";
 import { Dialog } from "../../components/Dialog";
 import { Field, toFieldErrors } from "../../components/Field";
@@ -48,9 +49,10 @@ import {
   useUpdateJob,
   useUpdatePeriod,
 } from "../../lib/authorization";
-import { AVAILABLE_TYPES, deleteAllSummary, formatLegalDay, PRIOR_DAYS_LABEL, TYPE_LABELS } from "../../lib/authorization-view";
+import { deleteAllSummary, formatLegalDay, PRIOR_DAYS_LABEL, TYPE_LABELS } from "../../lib/authorization-view";
 import { FormError } from "../FormError";
 import { JobsStepDialog, showsJobsStep } from "./JobsStep";
+import { TypePill } from "./parts";
 
 type FieldErrors = Partial<Record<string, string>>;
 
@@ -81,7 +83,9 @@ const LIMIT_TEXT: Record<AuthorizationType, { value: string; help: string }> = {
 // end date starts as the day before this STEM start (and nothing else is
 // guessed).
 export type PeriodDialogState =
-  | { mode: "add"; type: AuthorizationType; endBefore?: CalendarDay }
+  // No type: start with "What are you adding?" (step 1). A tile or a card
+  // link passes the type and skips it.
+  | { mode: "add"; type?: AuthorizationType; endBefore?: CalendarDay }
   | { mode: "edit"; period: AuthorizationPeriodWithJobs; focus?: "priorDays" };
 
 const LENGTH_WARNING = {
@@ -93,6 +97,85 @@ const LENGTH_WARNING = {
 } as const;
 
 const END_FROM_STEM_HINT = "Your OPT usually ends the day before STEM OPT starts. Check your EAD card.";
+const CPT_DSO_NOTE = "Your DSO must authorize CPT before you start. You cannot start before the start date on your I-20.";
+const OPT_AFTER_PRE_HINT =
+  "You had pre-completion OPT. If it was at the same degree level, your OPT is shorter than 12 months. Check your EAD card.";
+const SCHEDULE_HELP: Partial<Record<AuthorizationType, string>> = {
+  cpt: "Full-time is more than 20 hours a week. Your I-20 says which.",
+  pre_completion_opt: "Part-time while school is in session.",
+};
+const SCHEDULE_LABELS: Record<WorkSchedule, string> = { full_time: "Full-time", part_time: "Part-time" };
+
+// Step 1 (docs/mockups/Add period · type picker options, option B).
+const PICKER: { value: AuthorizationType; line: string }[] = [
+  { value: "opt", line: "After you graduate. Has the 90-day unemployment counter." },
+  { value: "pre_completion_opt", line: "OPT before you graduate. No counter." },
+  { value: "stem_opt", line: "The 24-month extension. 150 days in total." },
+  { value: "cpt", line: "Training your DSO put on your I-20. No counter." },
+  { value: "other", line: "A pending application, or anything else." },
+];
+
+function TypePicker({
+  choice,
+  onChoose,
+  onCancel,
+  onContinue,
+}: {
+  choice: AuthorizationType | null;
+  onChoose: (type: AuthorizationType) => void;
+  onCancel: () => void;
+  onContinue: () => void;
+}) {
+  const id = useId();
+  const listRef = useRef<HTMLFieldSetElement>(null);
+  // Back from the form ("Change type"): focus the type already chosen. On the
+  // dialog's first opening the Dialog focuses the first option itself.
+  useEffect(() => {
+    if (choice !== null) listRef.current?.querySelector<HTMLInputElement>("input:checked")?.focus();
+    // Only on mount.
+  }, []);
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (choice) onContinue();
+      }}
+    >
+      <fieldset ref={listRef} className="setup-options">
+        <legend className="visually-hidden">What are you adding?</legend>
+        {PICKER.map((option) => (
+          <label key={option.value} className={choice === option.value ? "setup-option setup-option--on" : "setup-option"}>
+            <input
+              type="radio"
+              name="period-kind"
+              value={option.value}
+              checked={choice === option.value}
+              aria-labelledby={`${id}-${option.value}-name`}
+              aria-describedby={`${id}-${option.value}-line`}
+              onChange={() => onChoose(option.value)}
+            />
+            <span className="setup-option-text">
+              <span id={`${id}-${option.value}-name`} className="setup-option-label">
+                {TYPE_LABELS[option.value]}
+              </span>
+              <span id={`${id}-${option.value}-line`} className="auth-small">
+                {option.line}
+              </span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="form-actions">
+        <button type="button" className="button-secondary" onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="submit" className="button-primary" disabled={!choice}>
+          Continue
+        </button>
+      </div>
+    </form>
+  );
+}
 
 export function PeriodDialog({
   state,
@@ -107,10 +190,24 @@ export function PeriodDialog({
 }) {
   // A newly saved OPT/STEM period that has started: step 2, "your jobs".
   const [saved, setSaved] = useState<AuthorizationPeriodWithJobs | null>(null);
-  useEffect(() => {
+  // Option B: "pick" (What are you adding?) or "form". The form stays
+  // mounted (hidden) while the picker shows, so "Change type" keeps
+  // everything already typed.
+  const [openedFor, setOpenedFor] = useState<PeriodDialogState | null>(null);
+  const [step, setStep] = useState<"pick" | "form">("form");
+  const [type, setType] = useState<AuthorizationType | null>(null);
+  const [choice, setChoice] = useState<AuthorizationType | null>(null);
+  if (state !== openedFor) {
+    // A new opening (or closing): start fresh from what the caller asked for.
+    setOpenedFor(state);
+    const initial = state === null ? null : state.mode === "edit" ? state.period.type : (state.type ?? null);
+    setType(initial);
+    setChoice(initial);
+    setStep(initial === null ? "pick" : "form");
     if (state === null) setSaved(null);
-  }, [state]);
+  }
 
+  const title = step === "pick" ? "What are you adding?" : state?.mode === "edit" ? "Edit period" : "Add a period";
   return (
     <>
       <Dialog
@@ -119,16 +216,39 @@ export function PeriodDialog({
         onClose={() => {
           if (!saved) onClose();
         }}
-        title={state?.mode === "edit" ? "Edit period" : "Add a period"}
+        title={title}
       >
-        {state && (
-          <PeriodForm
-            state={state}
-            periods={periods}
-            today={today}
-            onDone={onClose}
-            onCreated={(period) => (showsJobsStep(period, today) ? setSaved(period) : onClose())}
+        {state && step === "pick" && (
+          <TypePicker
+            choice={choice}
+            onChoose={setChoice}
+            onCancel={onClose}
+            onContinue={() => {
+              setType(choice);
+              setStep("form");
+            }}
           />
+        )}
+        {state && type !== null && (
+          <div hidden={step === "pick"}>
+            <PeriodForm
+              state={state}
+              type={type}
+              visible={step === "form"}
+              periods={periods}
+              today={today}
+              onChangeType={
+                state.mode === "add"
+                  ? () => {
+                      setChoice(type);
+                      setStep("pick");
+                    }
+                  : undefined
+              }
+              onDone={onClose}
+              onCreated={(period) => (showsJobsStep(period, today) ? setSaved(period) : onClose())}
+            />
+          </div>
         )}
       </Dialog>
       {saved && <JobsStepDialog open={state !== null} period={saved} periods={periods} today={today} onClose={onClose} />}
@@ -138,20 +258,28 @@ export function PeriodDialog({
 
 function PeriodForm({
   state,
+  type,
+  visible,
   periods,
   today,
+  onChangeType,
   onDone,
   onCreated,
 }: {
   state: PeriodDialogState;
+  // Chosen in step 1 (or the period's own type when editing).
+  type: AuthorizationType;
+  visible: boolean;
   periods: AuthorizationPeriodWithJobs[];
   today: string;
+  // Back to step 1, keeping what was typed (adding only).
+  onChangeType?: () => void;
   onDone: () => void;
   // After a new period is saved (instead of onDone).
   onCreated: (period: AuthorizationPeriodWithJobs) => void;
 }) {
   const editing = state.mode === "edit" ? state.period : null;
-  const [type, setType] = useState<AuthorizationType>(editing?.type ?? (state.mode === "add" ? state.type : "opt"));
+  const formRef = useRef<HTMLFormElement>(null);
   const [startDate, setStartDate] = useState(editing?.startDate ?? "");
   // Adding the OPT a STEM period extends: no date is guessed, but a hint
   // says where its end usually falls.
@@ -163,12 +291,35 @@ function PeriodForm({
   const [note, setNote] = useState(editing?.note ?? "");
   // STEM only: the days used before it, typed ("" = not known).
   const [priorDays, setPriorDays] = useState(editing?.priorUnemploymentDays?.toString() ?? "");
+  // CPT: the employer; CPT and pre-completion OPT: full-time or part-time.
+  // Kept across "Change type" like everything else.
+  const [employer, setEmployer] = useState(editing?.employer ?? "");
+  const [schedule, setSchedule] = useState<WorkSchedule | null>(editing?.workSchedule ?? null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const create = useCreatePeriod();
   const update = useUpdatePeriod();
   const remove = useDeletePeriod();
+
+  // A new type from step 1: suggest an end date for it if none was typed,
+  // and drop errors that belonged to the other type's fields.
+  const firstType = useRef(type);
+  useEffect(() => {
+    if (type === firstType.current) return;
+    firstType.current = type;
+    setFieldErrors({});
+    setFormError(null);
+    suggestEnd(type, startDate);
+    // Only when the type changes.
+  }, [type]);
+
+  // Shown again after step 1: focus the first field, as on opening.
+  const wasVisible = useRef(visible);
+  useEffect(() => {
+    if (visible && !wasVisible.current) formRef.current?.querySelector<HTMLElement>("input:not([readonly]), textarea")?.focus();
+    wasVisible.current = visible;
+  }, [visible]);
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -178,17 +329,24 @@ function PeriodForm({
     // paired (that one's days are used instead, so the number stays as is).
     const priorUnemploymentDays =
       type !== "stem_opt" || pairedOpt ? undefined : priorDays.trim() === "" ? null : Number(priorDays);
+    const takesEmployer = type === "cpt";
+    const takesSchedule = type === "cpt" || type === "pre_completion_opt";
     // An edit never sends the type: to change it, the period is deleted and
-    // a new one added (the type is shown as plain text when editing).
+    // a new one added (the type is shown as plain text when editing). An edit
+    // of a CPT row saved before stage 3 sends only what is filled in, so its
+    // missing employer, schedule or end date never block a note change.
     const input = {
       ...(!editing && { type }),
       startDate,
-      endDate: endDate || null,
+      ...(editing && takesEmployer && endDate === "" ? {} : { endDate: endDate || null }),
       note: note.trim() || null,
       ...(priorUnemploymentDays !== undefined && { priorUnemploymentDays }),
+      ...(takesEmployer && (!editing || employer.trim() !== "") && { employer: employer.trim() === "" ? null : employer.trim() }),
+      ...(takesSchedule && (!editing || schedule !== null) && { workSchedule: schedule }),
     };
-    // The firm length limit (the API checks too): longer than 18 months
-    // (OPT) or 30 (STEM OPT) is refused; between, the form only warns.
+    // The firm length limit (the API checks too): longer than 24 months
+    // (OPT, pre-completion OPT) or 36 (STEM OPT) is refused; between, the
+    // form only warns.
     if (periodTooLong(type, startDate, endDate || null)) {
       setFormError(periodTooLongMessage(type));
       return;
@@ -200,7 +358,9 @@ function PeriodForm({
     }
     try {
       if (editing) {
-        await update.mutateAsync({ id: editing.id, input });
+        // An edit sends only the keys the edit schema accepts (no null
+        // employer or schedule), and that schema just passed.
+        await update.mutateAsync({ id: editing.id, input: input as UpdatePeriodInput });
         onDone();
       } else {
         onCreated(await create.mutateAsync({ ...input, type }));
@@ -255,12 +415,15 @@ function PeriodForm({
     type === "stem_opt" && isCalendarDay(startDate) ? findBaseOpt({ type, startDate, endDate: endDate || null }, others) : null;
   const pairedOptDays = pairedOpt ? countUnemployment({ ...pairedOpt, type: "opt" }, pairedOpt.jobs, today).used : null;
   const secondOpt = type === "opt" && others.some((p) => p.type === "opt");
-  const typeHelp = "CPT and Other are coming soon.";
+  const afterPreCompletion = type === "opt" && others.some((p) => p.type === "pre_completion_opt");
   const limitHelp =
     LIMIT_TEXT[type].help + (type === "opt" && showStemTotal(others, endDate || null, today) ? STEM_TOTAL_HELP : "");
+  const startHelp = type === "cpt" ? "Use the start date on your I-20." : counted || type === "pre_completion_opt" ? "Use the start date on your EAD card." : undefined;
+  const endHelp = type === "cpt" ? "Use the end date on your I-20." : endSuggested && endDate ? "Check your EAD card. It can be shorter." : undefined;
+  const scheduleHelp = SCHEDULE_HELP[type];
 
   return (
-    <form className="form-grid" onSubmit={handleSubmit} noValidate>
+    <form ref={formRef} className="form-grid" onSubmit={handleSubmit} noValidate>
       {editing ? (
         <div className="form-wide auth-type-readonly-field">
           <span className="field-label">Type</span>
@@ -268,38 +431,24 @@ function PeriodForm({
           <span className="field-help">To change the type, delete this period and add a new one.</span>
         </div>
       ) : (
-        <fieldset className="form-wide auth-segmented">
-          <legend className="field-label">Type</legend>
-          <div className="auth-segmented-options">
-            {/* The four original types until the stage 3 type picker replaces this switch. */}
-            {AUTHORIZATION_TYPES.filter((t) => t !== "pre_completion_opt").map((t) => {
-              const available = AVAILABLE_TYPES.includes(t);
-              return (
-                <label key={t} className={type === t ? "auth-segment auth-segment--on" : "auth-segment"}>
-                  <input
-                    type="radio"
-                    name="period-type"
-                    value={t}
-                    checked={type === t}
-                    disabled={!available}
-                    onChange={() => {
-                      setType(t);
-                      suggestEnd(t, startDate);
-                    }}
-                  />
-                  {TYPE_LABELS[t]}
-                  {!available && <span className="visually-hidden"> (coming soon)</span>}
-                </label>
-              );
-            })}
-          </div>
-          <span className="field-help">{typeHelp}</span>
-          {secondOpt && <span className="field-help">OPT is normally one period per degree level.</span>}
-          {fieldErrors.type && <span className="field-error">{fieldErrors.type}</span>}
-        </fieldset>
+        <div className="form-wide auth-type-picked">
+          <TypePill type={type} />
+          {onChangeType && (
+            <button type="button" className="link-button" onClick={onChangeType}>
+              Change type
+            </button>
+          )}
+          {secondOpt && <span className="field-help auth-type-picked-help">OPT is normally one period per degree level.</span>}
+        </div>
       )}
 
-      <Field label="Start date" help={counted ? "Use the start date on your EAD card." : undefined} error={fieldErrors.startDate}>
+      {type === "cpt" && (
+        <Field label="Employer" error={fieldErrors.employer} wide>
+          <input type="text" placeholder="Company" maxLength={EMPLOYER_MAX} value={employer} onChange={(e) => setEmployer(e.target.value)} />
+        </Field>
+      )}
+
+      <Field label="Start date" help={startHelp} error={fieldErrors.startDate}>
         <input
           type="date"
           required
@@ -314,16 +463,17 @@ function PeriodForm({
       </Field>
       <Field
         label="End date"
-        hint="If known"
+        hint={type === "cpt" ? undefined : "If known"}
         warning={(() => {
           const warning = periodLengthWarning(type, startDate, endDate || null);
           return warning ? LENGTH_WARNING[warning] : undefined;
         })()}
-        help={endSuggested && endDate ? "Check your EAD card. It can be shorter." : undefined}
+        help={endHelp}
         error={fieldErrors.endDate}
       >
         <input
           type="date"
+          required={type === "cpt"}
           min={startDate || AUTHORIZATION_DATE_MIN}
           max={AUTHORIZATION_DATE_MAX}
           value={endDate}
@@ -336,9 +486,27 @@ function PeriodForm({
 
       {addingOptForStem && <p className="form-wide field-help">{END_FROM_STEM_HINT}</p>}
 
+      {scheduleHelp && (
+        <fieldset className={`form-wide auth-segmented auth-segmented--two${fieldErrors.workSchedule ? " field-invalid" : ""}`}>
+          <legend className="field-label">Full-time or part-time</legend>
+          <div className="auth-segmented-options">
+            {(["full_time", "part_time"] as const).map((value) => (
+              <label key={value} className={schedule === value ? "auth-segment auth-segment--on" : "auth-segment"}>
+                <input type="radio" name="work-schedule" value={value} checked={schedule === value} onChange={() => setSchedule(value)} />
+                {SCHEDULE_LABELS[value]}
+              </label>
+            ))}
+          </div>
+          {fieldErrors.workSchedule ? <span className="field-error">{fieldErrors.workSchedule}</span> : <span className="field-help">{scheduleHelp}</span>}
+        </fieldset>
+      )}
+
       <Field label="Unemployment limit" help={limitHelp} wide>
         <input readOnly className="auth-readonly" value={LIMIT_TEXT[type].value} />
       </Field>
+
+      {type === "cpt" && <p className="form-wide setup-note">{CPT_DSO_NOTE}</p>}
+      {afterPreCompletion && <p className="form-wide setup-note">{OPT_AFTER_PRE_HINT}</p>}
 
       {type === "stem_opt" &&
         (pairedOpt ? (
@@ -692,6 +860,20 @@ const RULE_TEXT: { key: keyof typeof RULE_BASIS; text: string }[] = [
     key: "capGapExtension",
     text: "With a pending H-1B, cap-gap can extend OPT or STEM OPT until April 1 of the following year. SEVIS prints a comment on page 2 of your I-20.",
   },
+  // Stage 3: CPT and pre-completion OPT (the D13 wording).
+  { key: "cptDsoBeforeStart", text: "Your DSO must authorize CPT before you start. You cannot start before the CPT start date on your I-20." },
+  { key: "cptOnI20", text: "CPT shows on your I-20 with the employer, the dates, and whether it is full-time or part-time." },
+  { key: "cptFullTimeDefinition", text: "Full-time CPT is more than 20 hours a week. Part-time is 20 hours or less." },
+  { key: "cptFullTimeYearEndsOpt", text: "One year or more of full-time CPT ends your eligibility for OPT at the same degree level." },
+  { key: "cptPartTimeNotAdded", text: "Dogear does not add part-time CPT to the full-time total. Ask your DSO if part-time CPT affects your OPT." },
+  { key: "cptYearDays", text: "Dogear counts a year of full-time CPT as 365 days, and says “Getting close” from 274 days." },
+  {
+    key: "preCompletionDeducted",
+    text: "At the same degree level, pre-completion OPT is taken off your 12 months of OPT. Your EAD card shows your real end date.",
+  },
+  { key: "preCompletionPartTimeHalf", text: "Part-time pre-completion OPT counts as half: a year of part-time uses 6 months." },
+  { key: "preCompletionPartTimeInSession", text: "Pre-completion OPT can be at most 20 hours a week while school is in session." },
+  { key: "optPeriodsNoOverlap", text: "OPT periods cannot overlap, including pre-completion OPT." },
   { key: "employerDataDecides", text: "SEVIS counts from the employer information reported for you, so report every job." },
 ];
 

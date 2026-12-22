@@ -29,7 +29,32 @@ const KIND_TEXT = {
   unemployed: "unemployed (counts)",
   not_started: "not started",
   period: "authorized",
+  cpt_full: "full-time CPT",
+  cpt_part: "part-time CPT",
+  unset: "not set or not started",
+  pre_completion: "pre-completion OPT",
 } as const;
+
+// The legend lists only what the tracks on screen use.
+const LEGENDS: { when: (types: string[]) => boolean; items: { kind: keyof typeof KIND_TEXT; text: string }[] }[] = [
+  {
+    when: (types) => types.includes("opt") || types.includes("stem_opt"),
+    items: [
+      { kind: "employed", text: "Employed" },
+      { kind: "unemployed", text: "Unemployed (counts)" },
+      { kind: "not_started", text: "Not started" },
+    ],
+  },
+  {
+    when: (types) => types.includes("cpt"),
+    items: [
+      { kind: "cpt_full", text: "Full-time CPT" },
+      { kind: "cpt_part", text: "Part-time CPT" },
+      { kind: "unset", text: "Not set or not started" },
+    ],
+  },
+  { when: (types) => types.includes("pre_completion_opt"), items: [{ kind: "pre_completion", text: "Pre-completion OPT" }] },
+];
 
 // Tracks of periods over time, with a Today marker. Drawn with SVG and
 // percentage positions; screen readers get the same facts as a list.
@@ -45,9 +70,14 @@ export function TimelineCard({ model }: { model: TimelineModel }) {
       <div className="auth-card-head">
         <h2 id="auth-timeline-title">Timeline</h2>
         <ul className="auth-legend" aria-hidden="true">
-          <li><span className="auth-swatch auth-swatch--employed" />Employed</li>
-          <li><span className="auth-swatch auth-swatch--unemployed" />Unemployed (counts)</li>
-          <li><span className="auth-swatch auth-swatch--not_started" />Not started</li>
+          {LEGENDS.filter((legend) => legend.when(model.tracks.map((t) => t.type))).flatMap((legend) =>
+            legend.items.map((item) => (
+              <li key={item.kind}>
+                <span className={`auth-swatch auth-swatch--${item.kind}`} />
+                {item.text}
+              </li>
+            )),
+          )}
         </ul>
       </div>
       <div className="auth-timeline-body">

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
-import { rulesAge, setupStage, type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
+import { rulesAge, setupStage, typeInSentence, type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
 import { PageHeader } from "../layout/PageHeader";
 import { useAuthorization, useSaveSetup } from "../lib/authorization";
 import { useSetAuthorizationEnabled } from "../lib/me";
-import { AVAILABLE_TYPES, buildTimeline, currentPeriod, formatLegalDay, TYPE_LABELS } from "../lib/authorization-view";
+import { buildTimeline, currentPeriod, formatLegalDay, TYPE_LABELS } from "../lib/authorization-view";
 import { localDay } from "../lib/dates";
 import { useToast } from "../lib/toast";
 import { useNow } from "../lib/use-now";
@@ -16,7 +16,15 @@ import {
   type JobDialogState,
   type PeriodDialogState,
 } from "./authorization/Dialogs";
-import { BasicPeriodCard, beforeBlockId, OptPeriodCard, StemPeriodCard } from "./authorization/PeriodCards";
+import {
+  BasicPeriodCard,
+  beforeBlockId,
+  CptPeriodCard,
+  OptPeriodCard,
+  PreCompletionPeriodCard,
+  StemPeriodCard,
+} from "./authorization/PeriodCards";
+import { CptTotalCard, PreCompletionSummaryCard, ScheduleStandingCard } from "./authorization/ScheduleSummaryCards";
 import { SetupFlow } from "./authorization/SetupFlow";
 import { SetupSummary } from "./authorization/SetupSummary";
 import { StemSummaryCards, SummaryCards } from "./authorization/SummaryCards";
@@ -52,15 +60,22 @@ function NoteBar({ today }: { today: string }) {
   );
 }
 
+// Stage 3: five tiles. Cap-gap is recorded by extending the OPT or STEM OPT
+// end date (RULE_BASIS.capGapInsideLimit), so the Other tile no longer
+// mentions it.
 const TILES: { type: AuthorizationType; text: string }[] = [
-  { type: "opt", text: "Post-completion OPT. Tracks your 90 days of unemployment from your EAD start date." },
+  { type: "opt", text: "Post-completion OPT, after you graduate. Tracks your 90 days of unemployment from your EAD start date." },
   { type: "stem_opt", text: "The 24-month extension. Carries over unused OPT days and adds 60, 150 in total." },
-  { type: "cpt", text: "Curricular practical training. Dates, employer and hours, with no unemployment counter." },
   {
-    type: "other",
-    text: "A pending application, or anything else you want on your timeline. For cap-gap, extend your OPT end date instead, so those days are counted.",
+    type: "pre_completion_opt",
+    text: "OPT before you graduate. No unemployment counter. At the same degree level, it is taken off your 12 months of OPT.",
   },
+  { type: "cpt", text: "Curricular practical training. Your DSO authorizes it on your I-20 before you start. No unemployment counter." },
+  { type: "other", text: "A pending application, or anything else you want on your timeline." },
 ];
+
+// "Add pre-completion OPT", "Add other": the name as it reads in a sentence.
+const addLabel = (type: AuthorizationType) => `Add ${type === "other" ? "other" : typeInSentence(type)}`;
 
 export function AuthorizationPage() {
   const { data, isPending, isError, error, refetch, isFetching } = useAuthorization();
@@ -112,7 +127,9 @@ export function AuthorizationPage() {
     }
   }
 
-  const addPeriod = (type: AuthorizationType = "opt") => setPeriodDialog({ mode: "add", type });
+  // No type: the dialog starts with "What are you adding?" (option B). A
+  // tile passes its type and skips that step.
+  const addPeriod = (type?: AuthorizationType) => setPeriodDialog(type ? { mode: "add", type } : { mode: "add" });
 
   // "Add your OPT days" in the summary: bring the STEM card's "Before STEM
   // OPT" block (which holds both ways to add them) into view, and focus it.
@@ -266,13 +283,9 @@ export function AuthorizationPage() {
             <li key={tile.type} className="panel auth-tile">
               <span className={`auth-type auth-type--${tile.type}`}>{TYPE_LABELS[tile.type]}</span>
               <p className="auth-tile-text">{tile.text}</p>
-              {AVAILABLE_TYPES.includes(tile.type) ? (
-                <button type="button" className="link-button" onClick={() => addPeriod(tile.type)}>
-                  Add {TYPE_LABELS[tile.type]}
-                </button>
-              ) : (
-                <span className="auth-small">Coming soon</span>
-              )}
+              <button type="button" className="link-button" onClick={() => addPeriod(tile.type)}>
+                {addLabel(tile.type)}
+              </button>
             </li>
           ))}
         </ul>
@@ -284,6 +297,10 @@ export function AuthorizationPage() {
   // today (else the next one, else the latest ended).
   const current = currentPeriod(periods, today, ["opt", "stem_opt"]);
   const timeline = buildTimeline(periods, today);
+  const hasCpt = periods.some((p) => p.type === "cpt");
+  const hasPre = periods.some((p) => p.type === "pre_completion_opt");
+  // From the setup answers, for "Program ends" and the soft notes.
+  const programEnd = data.setup?.programEndDate ?? null;
   const cardActions = {
     onEditPeriod: (period: AuthorizationPeriodWithJobs) => setPeriodDialog({ mode: "edit", period }),
     onAddJob: (period: AuthorizationPeriodWithJobs) => setJobDialog({ period }),
@@ -320,6 +337,29 @@ export function AuthorizationPage() {
           onAddJobs={() => setJobDialog({ period: current })}
         />
       )}
+      {/* CPT and pre-completion OPT (stage 3). With a counted period above,
+          they come after its two cards, in the same grid; without one, the
+          first gets "Where things stand" beside it. Not mocked up for
+          several types at once. */}
+      {(hasCpt || hasPre) &&
+        (current ? (
+          <div className="auth-summary">
+            {hasCpt && <CptTotalCard periods={periods} today={today} />}
+            {hasPre && <PreCompletionSummaryCard periods={periods} today={today} />}
+          </div>
+        ) : (
+          <>
+            <div className="auth-summary">
+              {hasCpt ? <CptTotalCard periods={periods} today={today} /> : <PreCompletionSummaryCard periods={periods} today={today} />}
+              <ScheduleStandingCard periods={periods} today={today} programEnd={programEnd} />
+            </div>
+            {hasCpt && hasPre && (
+              <div className="auth-summary">
+                <PreCompletionSummaryCard periods={periods} today={today} />
+              </div>
+            )}
+          </>
+        ))}
       {timeline && <TimelineCard model={timeline} />}
       <div className="auth-periods">
         {ordered.map((period) =>
@@ -333,8 +373,12 @@ export function AuthorizationPage() {
               today={today}
               {...cardActions}
             />
+          ) : period.type === "cpt" ? (
+            <CptPeriodCard key={period.id} period={period} periods={periods} today={today} programEnd={programEnd} {...cardActions} />
+          ) : period.type === "pre_completion_opt" ? (
+            <PreCompletionPeriodCard key={period.id} period={period} periods={periods} today={today} programEnd={programEnd} {...cardActions} />
           ) : (
-            <BasicPeriodCard key={period.id} period={period} onEditPeriod={cardActions.onEditPeriod} />
+            <BasicPeriodCard key={period.id} period={period} onEditPeriod={cardActions.onEditPeriod} onEditJob={cardActions.onEditJob} />
           ),
         )}
       </div>

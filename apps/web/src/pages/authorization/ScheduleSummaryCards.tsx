@@ -1,0 +1,116 @@
+import {
+  CPT_YEAR_DAYS,
+  formatMonths,
+  fullTimeCpt,
+  preCompletionUsed,
+  type AuthorizationPeriodWithJobs,
+  type CalendarDay,
+} from "@dogear/shared";
+import { formatLegalDay, periodStatus } from "../../lib/authorization-view";
+import { Meter, ToneTag } from "./parts";
+import { PRE_COMPLETION_TEXT, SCHEDULE_TEXT } from "./PeriodCards";
+
+// Stage 3 summary cards (docs/mockups/Authorization · with CPT, · with
+// pre-completion OPT). Neither is an unemployment count: the CPT total
+// counts toward the one-year rule, the months come off the 12 months of OPT.
+// Both are estimates, and say so.
+
+const LEVEL_TAG = {
+  none: null,
+  getting_close: { text: "Getting close", tone: "straw" },
+  one_year: { text: "One year reached", tone: "clay" },
+} as const;
+
+export function CptTotalCard({ periods, today }: { periods: AuthorizationPeriodWithJobs[]; today: CalendarDay }) {
+  const total = fullTimeCpt(periods, today);
+  const tag = LEVEL_TAG[total.level];
+  return (
+    <section className="panel auth-days" aria-labelledby="auth-cpt-title">
+      <div className="auth-card-head">
+        <h2 id="auth-cpt-title">Full-time CPT so far</h2>
+        {tag && <ToneTag tone={tag.tone}>{tag.text}</ToneTag>}
+      </div>
+      <div className="auth-days-figure">
+        <p>
+          <span className="auth-big-number">{total.days}</span> days of full-time CPT
+        </p>
+        <ToneTag tone="neutral">estimate, confirm with your DSO</ToneTag>
+      </div>
+      <Meter value={total.days} max={CPT_YEAR_DAYS} label={`${total.days} of ${CPT_YEAR_DAYS} days of full-time CPT`} variant="during" />
+      <p className="auth-small">About {formatMonths(total.tenths)} months. Dogear counts a year as 365 days.</p>
+      {total.level === "one_year" && (
+        <p className="auth-small">
+          Your entries show a year or more of full-time CPT. If it was at the same degree level as your OPT, talk to your DSO.
+        </p>
+      )}
+      <p className="auth-small">One year or more of full-time CPT ends your eligibility for OPT at the same degree level. Ask your DSO.</p>
+      {total.hasPartTime && <p className="auth-small">Part-time CPT is not added here. Ask your DSO if part-time CPT affects your OPT.</p>}
+      {total.notIncluded > 0 && (
+        <p className="auth-small">
+          {total.notIncluded === 1
+            ? "1 CPT period without full-time or part-time is not included."
+            : `${total.notIncluded} CPT periods without full-time or part-time are not included.`}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function PreCompletionSummaryCard({ periods, today }: { periods: AuthorizationPeriodWithJobs[]; today: CalendarDay }) {
+  const used = preCompletionUsed(periods, today);
+  return (
+    <section className="panel auth-days" aria-labelledby="auth-pre-title">
+      <h2 id="auth-pre-title">Pre-completion OPT</h2>
+      <p className="auth-pre-figure">
+        <span className="auth-big-number">About {formatMonths(used?.tenths ?? 0)} months</span> of your 12
+      </p>
+      <p className="auth-pre-tag">
+        <ToneTag tone="neutral">estimate, your EAD card decides</ToneTag>
+      </p>
+      <p className="auth-small">{PRE_COMPLETION_TEXT}</p>
+    </section>
+  );
+}
+
+// "Where things stand" when no OPT or STEM OPT period is counted.
+export function ScheduleStandingCard({
+  periods,
+  today,
+  programEnd,
+}: {
+  periods: AuthorizationPeriodWithJobs[];
+  today: CalendarDay;
+  programEnd: CalendarDay | null;
+}) {
+  const active = (type: string) => periods.find((p) => p.type === type && periodStatus(p, today) === "running");
+  const cpt = active("cpt");
+  const pre = active("pre_completion_opt");
+  const schedule = (p: AuthorizationPeriodWithJobs) => (p.workSchedule ? SCHEDULE_TEXT[p.workSchedule].toLowerCase() : null);
+  let rightNow = "No active period";
+  if (cpt) rightNow = [cpt.employer ? `On CPT: ${cpt.employer}` : "On CPT", schedule(cpt)].filter(Boolean).join(", ");
+  else if (pre) rightNow = ["On pre-completion OPT", schedule(pre)].filter(Boolean).join(", ");
+  const hasCpt = periods.some((p) => p.type === "cpt");
+  const hasPre = periods.some((p) => p.type === "pre_completion_opt");
+  const counter = hasCpt && hasPre ? "None for CPT or pre-completion OPT" : hasCpt ? "None for CPT" : "None for pre-completion OPT";
+  return (
+    <section className="panel auth-standing" aria-labelledby="auth-standing-title">
+      <h2 id="auth-standing-title">Where things stand</h2>
+      <dl className="auth-rows">
+        <div>
+          <dt>Right now</dt>
+          <dd>{rightNow}</dd>
+        </div>
+        <div>
+          <dt>Unemployment counter</dt>
+          <dd>{counter}</dd>
+        </div>
+        {programEnd && (
+          <div>
+            <dt>Program ends</dt>
+            <dd>{formatLegalDay(programEnd)}</dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+}

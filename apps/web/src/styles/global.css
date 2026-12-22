@@ -1831,7 +1831,9 @@ td > .tag:first-child {
 
 .auth-timeline-body {
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
+  /* Wide enough for "Pre-completion OPT" on one line (stage 3). */
+  grid-template-columns: minmax(84px, max-content) minmax(0, 1fr);
+  column-gap: 16px;
 }
 
 .auth-timeline-labels {
@@ -1898,7 +1900,9 @@ td > .tag:first-child {
 /* Period cards */
 .auth-periods {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  /* Two cards a row on a wide screen, as in the mockups (Edit stays on the
+     date line). */
+  grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
   gap: 16px;
   align-items: start;
   margin-bottom: 16px;
@@ -2528,4 +2532,122 @@ p.field-warning {
 
 .jobs-step-actions {
   margin-top: 16px;
+}
+
+/* --- Stage 3: CPT, pre-completion OPT (docs/mockups/Authorization · with CPT,
+   · with pre-completion OPT, Add period · type picker options B) --- */
+:root {
+  /* Timeline fills for CPT (non-text; the legend says it in words). */
+  --cpt-full: #d9c8a0;
+  --cpt-part: #efe5cd;
+}
+
+.auth-timeline-label {
+  white-space: nowrap;
+}
+
+.auth-type--pre_completion_opt {
+  color: var(--sage-text);
+  background: var(--sage);
+  border: 1px dashed var(--sage-text);
+}
+
+.auth-swatch--cpt_full,
+.auth-seg--cpt_full {
+  background: var(--cpt-full);
+  fill: var(--cpt-full);
+  stroke: var(--bar-closed);
+}
+
+.auth-swatch--cpt_full {
+  border: 1px solid var(--bar-closed);
+}
+
+.auth-swatch--cpt_part,
+.auth-seg--cpt_part {
+  background: var(--cpt-part);
+  fill: var(--cpt-part);
+  stroke: var(--border);
+}
+
+.auth-swatch--cpt_part {
+  border: 1px solid var(--border);
+}
+
+.auth-swatch--unset {
+  border: 1px dashed var(--bar-closed);
+}
+
+.auth-seg--unset {
+  fill: var(--card);
+  stroke: var(--bar-closed);
+  stroke-dasharray: 4 3;
+}
+
+.auth-swatch--pre_completion,
+.auth-seg--pre_completion {
+  background: var(--sage);
+  fill: var(--sage);
+  stroke: var(--sage-text);
+  stroke-dasharray: 4 3;
+}
+
+.auth-swatch--pre_completion {
+  border: 1px dashed var(--sage-text);
+}
+
+/* The step 2 type tag with "Change type" (no type switch any more). */
+.auth-type-picked {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.auth-type-picked-help {
+  flex-basis: 100%;
+}
+
+.auth-segmented--two .auth-segmented-options {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.auth-segmented.field-invalid .auth-segmented-options {
+  border-color: var(--error-border);
+}
+
+.auth-cpt-employer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 14px 0 0;
+}
+
+.auth-cpt-employer strong {
+  font-size: 1.0625rem;
+}
+
+.auth-pre-figure {
+  margin: 0;
+  font-size: 1.125rem;
+  color: var(--text-muted);
+}
+
+.auth-pre-tag {
+  margin: 8px 0 12px;
+  text-align: right;
+}
+
+.auth-cpt-missing {
+  margin: 14px 0 0;
+}
+
+.auth-cpt-employer:empty {
+  display: none;
+}
+
+/* Tile links wrap ("Add pre-completion OPT"): keep them flush left. */
+.auth-tile .link-button {
+  text-align: left;
 }

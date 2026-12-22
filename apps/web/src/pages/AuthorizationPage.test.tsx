@@ -114,8 +114,16 @@ function renderPage(queryClient = new QueryClient({ defaultOptions: { queries: {
 const field = (dialog: HTMLElement, label: string) =>
   within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input, select, textarea")!;
 
+// Option B (stage 3): "+ Add period" asks "What are you adding?" first.
+function pickType(type: string) {
+  const picker = screen.getByRole("dialog", { name: "What are you adding?" });
+  fireEvent.click(within(picker).getByRole("radio", { name: type }));
+  fireEvent.click(within(picker).getByRole("button", { name: "Continue" }));
+  return screen.getByRole("dialog", { name: "Add a period" });
+}
+
 describe("empty state", () => {
-  it("shows the estimate note, the invitation and the four tiles", async () => {
+  it("shows the estimate note, the invitation and the five tiles", async () => {
     renderPage();
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByText(ESTIMATE_NOTE)).toBeTruthy();
@@ -123,10 +131,11 @@ describe("empty state", () => {
     expect(screen.getAllByRole("listitem").map((li) => li.querySelector(".auth-type")?.textContent)).toEqual([
       "OPT",
       "STEM OPT",
+      "Pre-completion OPT",
       "CPT",
       "Other",
     ]);
-    expect(screen.getByText(/For cap-gap, extend your OPT end date instead/)).toBeTruthy();
+    expect(screen.queryByText(/cap-gap/i)).toBeNull(); // cap-gap is an OPT or STEM OPT end date, not Other
   });
 
   it("'This does not apply to me' hides the module, goes to the Tracker, and Undo turns it back on", async () => {
@@ -256,7 +265,7 @@ describe("Add a period form: end date suggestion and hints", () => {
     server = { enabled: true, setup: SKIPPED, periods };
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: periods.length ? "+ Add period" : "+ Add a period" }));
-    return screen.getByRole("dialog", { name: "Add a period" });
+    return pickType("OPT");
   }
   const HINT = "Check your EAD card. It can be shorter.";
 
@@ -330,22 +339,27 @@ describe("Add a period form: end date suggestion and hints", () => {
 });
 
 describe("Add a period form", () => {
-  it("offers OPT and STEM OPT, shows the limit read-only, and shows an overlap from the API", async () => {
+  it("offers every type in step 1, shows the limit read-only, and shows an overlap from the API", async () => {
     server = { enabled: true, setup: SKIPPED, periods: [mockupOpt] };
     mocked.createPeriod.mockRejectedValue(
-      new ApiRequestError(409, "period_overlap", "These dates overlap your OPT period (Oct 1, 2026 to Sep 30, 2027). OPT and STEM OPT periods cannot overlap."),
+      new ApiRequestError(
+        409,
+        "period_overlap",
+        "These dates overlap your OPT period (Oct 1, 2026 to Sep 30, 2027). OPT periods cannot overlap, including pre-completion OPT and STEM OPT.",
+      ),
     );
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "+ Add period" }));
-    const dialog = screen.getByRole("dialog", { name: "Add a period" });
-
-    const radios = within(dialog).getAllByRole("radio") as HTMLInputElement[];
-    expect(radios.map((r) => [r.value, r.checked, r.disabled])).toEqual([
-      ["opt", true, false],
-      ["stem_opt", false, false], // enabled in stage 2
-      ["cpt", false, true],
-      ["other", false, true],
+    // Every type can be chosen in step 1 (stage 3).
+    const radios = within(screen.getByRole("dialog", { name: "What are you adding?" })).getAllByRole("radio") as HTMLInputElement[];
+    expect(radios.map((r) => [r.value, r.disabled])).toEqual([
+      ["opt", false],
+      ["pre_completion_opt", false],
+      ["stem_opt", false],
+      ["cpt", false],
+      ["other", false],
     ]);
+    const dialog = pickType("OPT");
     const limit = field(dialog, "Unemployment limit") as HTMLInputElement;
     expect([limit.value, limit.readOnly]).toEqual(["90 days", true]);
 
