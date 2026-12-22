@@ -5,6 +5,7 @@ import {
   addDays,
   addMonths,
   countUnemployment,
+  fromDayNumber,
   countingJobs,
   formatMonths,
   fullTimeCpt,
@@ -153,6 +154,8 @@ export type TimelineModel = {
   hiddenAfter: AuthorizationPeriodWithJobs[];
   // A CPT period on screen has no full-time or part-time saved.
   unsetCpt: boolean;
+  // Some period touches the "Around today" window (else the toggle is hidden).
+  aroundPossible: boolean;
 };
 
 // Rows in a fixed order (stage 3 follow-up): CPT, pre-completion OPT, OPT, STEM OPT, then Other.
@@ -164,8 +167,16 @@ const MIN_BAR_PERCENT = 1;
 
 type RawSegment = { kind: SegmentKind; start: CalendarDay; end: CalendarDay };
 
-function periodSegments(period: AuthorizationPeriodWithJobs, periods: AuthorizationPeriodWithJobs[], today: CalendarDay): RawSegment[] {
-  const end = period.endDate ?? today;
+// `openTo`: where an open end is drawn to when the period has not started
+// yet (the axis end), so it still gets a bar.
+function periodSegments(
+  period: AuthorizationPeriodWithJobs,
+  periods: AuthorizationPeriodWithJobs[],
+  today: CalendarDay,
+  openTo: CalendarDay,
+): RawSegment[] {
+  const notStartedOpen = period.endDate === null && period.startDate > today;
+  const end = period.endDate ?? (notStartedOpen ? openTo : today);
   const out: RawSegment[] = [];
   if (period.type === "cpt") {
     // Up to today in its schedule's color; what has not happened yet is
@@ -185,7 +196,8 @@ function periodSegments(period: AuthorizationPeriodWithJobs, periods: Authorizat
   for (const r of count.unemployedRanges) out.push({ kind: "unemployed", start: r.start, end: r.end });
   // What has not happened yet: the whole period, or the part after today.
   const futureFrom = count.status === "not_started" ? period.startDate : addDays(today, 1);
-  if (period.endDate !== null && futureFrom <= period.endDate) out.push({ kind: "not_started", start: futureFrom, end: period.endDate });
+  const futureTo = period.endDate ?? (notStartedOpen ? openTo : null);
+  if (futureTo !== null && futureFrom <= futureTo) out.push({ kind: "not_started", start: futureFrom, end: futureTo });
   return out;
 }
 
@@ -198,11 +210,12 @@ export function buildTimeline(
   mode: TimelineMode = "all",
 ): TimelineModel | null {
   if (periods.length === 0) return null;
-  const window =
-    mode === "around"
-      ? { start: addMonths(today, -TIMELINE_MONTHS_BACK), end: addMonths(today, TIMELINE_MONTHS_FORWARD) }
-      : null;
-  const endOf = (period: AuthorizationPeriodWithJobs) => period.endDate ?? today;
+  const endOf = (period: AuthorizationPeriodWithJobs) => period.endDate ?? (period.startDate > today ? period.startDate : today);
+  const around = { start: addMonths(today, -TIMELINE_MONTHS_BACK), end: addMonths(today, TIMELINE_MONTHS_FORWARD) };
+  // "Around today" only when some period touches that window; otherwise
+  // everything (never a blank timeline).
+  const touches = periods.some((p) => endOf(p) >= around.start && p.startDate <= around.end);
+  const window = mode === "around" && touches ? around : null;
   const byRecentEnd = (a: AuthorizationPeriodWithJobs, b: AuthorizationPeriodWithJobs) => (endOf(a) < endOf(b) ? 1 : -1);
   const hiddenBefore = window ? periods.filter((p) => endOf(p) < window.start).sort(byRecentEnd) : [];
   const hiddenAfter = window ? periods.filter((p) => p.startDate > window.end).sort((a, b) => (a.startDate < b.startDate ? -1 : 1)) : [];
@@ -215,7 +228,7 @@ export function buildTimeline(
     span = dayNumber(window.end) + 1 - axisStart;
   } else {
     const firstDay = Math.min(dayNumber(today), ...periods.map((p) => dayNumber(p.startDate)));
-    const lastDay = Math.max(dayNumber(today), ...periods.map((p) => dayNumber(p.endDate ?? today)));
+    const lastDay = Math.max(dayNumber(today), ...periods.map((p) => dayNumber(endOf(p))));
     const pad = Math.max(15, Math.round((lastDay - firstDay) * 0.03));
     axisStart = firstDay - pad;
     span = lastDay + 1 + pad - axisStart; // days on the axis
@@ -248,7 +261,7 @@ export function buildTimeline(
   for (const type of TRACK_ORDER) {
     const segments = shown
       .filter((p) => p.type === type)
-      .flatMap((p) => periodSegments(p, periods, today))
+      .flatMap((p) => periodSegments(p, periods, today, fromDayNumber(axisStart + span - 1)))
       .map(place)
       .filter((s): s is Segment => s !== null)
       .sort((a, b) => a.left - b.left);
@@ -268,7 +281,7 @@ export function buildTimeline(
   }
 
   const unsetCpt = shown.some((p) => p.type === "cpt" && p.workSchedule === null);
-  return { tracks, ticks, today: x(today) + (0.5 / span) * 100, window, hiddenBefore, hiddenAfter, unsetCpt };
+  return { tracks, ticks, today: x(today) + (0.5 / span) * 100, window, hiddenBefore, hiddenAfter, unsetCpt, aroundPossible: touches };
 }
 
 // "Dec 2025".

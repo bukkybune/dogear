@@ -69,3 +69,25 @@ describe(`property (g): the ordering rule (seed ${SEED}, ${RUNS} runs)`, () => {
     );
   });
 });
+
+import { buildTimeline } from "./authorization-view";
+
+describe(`property: the timeline is never blank (seed ${SEED}, ${RUNS} runs)`, () => {
+  it("with at least one period, at least one bar is drawn, in both modes, and every bar stays inside the chart", async () => {
+    await fc.assert(
+      fc.property(userArb, ({ periods, today }) => {
+        if (periods.length === 0) return;
+        for (const mode of ["around", "all"] as const) {
+          const model = buildTimeline(periods, today, mode)!;
+          const bars = model.tracks.flatMap((t) => t.segments);
+          expect(bars.length, mode).toBeGreaterThan(0);
+          for (const s of bars) {
+            expect(s.left).toBeGreaterThanOrEqual(-0.0001);
+            expect(s.left + s.width).toBeLessThanOrEqual(100.0001);
+          }
+        }
+      }),
+      { seed: SEED, numRuns: RUNS },
+    );
+  });
+});

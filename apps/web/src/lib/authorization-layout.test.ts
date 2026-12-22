@@ -224,3 +224,40 @@ describe("ties never depend on the order periods were added (found by the orderi
     expect(rows([a, b])).toEqual(rows([b, a]));
   });
 });
+
+describe("fix 1: the timeline is never blank while periods exist", () => {
+  const bars = (m: ReturnType<typeof buildTimeline>) => m!.tracks.flatMap((t) => t.segments).length;
+
+  it("only an old CPT (2025): shows everything by default, with no 'not shown' note", () => {
+    const model = buildTimeline([p("old", "cpt", "2025-05-19", "2025-08-08")], "2026-12-21", "around")!;
+    expect(model.window).toBeNull();
+    expect(model.aroundPossible).toBe(false); // no toggle: nothing near today to zoom into
+    expect(bars(model)).toBeGreaterThan(0);
+    expect(timelineNote(model)).toBeNull();
+  });
+
+  it("only a far-future period (2030): the same", () => {
+    const model = buildTimeline([p("far", "opt", "2030-06-01", "2031-05-31")], "2026-12-21", "around")!;
+    expect(model.window).toBeNull();
+    expect(bars(model)).toBeGreaterThan(0);
+  });
+
+  it("one in the window and one far away: the window, and the far one is named", () => {
+    const model = buildTimeline([p("near", "opt", "2027-02-01", "2028-01-31"), p("old", "cpt", "2023-05-01", "2023-08-01")], "2026-12-21", "around")!;
+    expect(model.window).not.toBeNull();
+    expect(timelineNote(model)).toContain("1 earlier period is not shown (CPT 2023)");
+  });
+
+  it("an open-ended period that has not started yet gets a bar, in both modes", () => {
+    for (const mode of ["around", "all"] as const) {
+      for (const type of ["opt", "cpt", "pre_completion_opt", "other"] as const) {
+        const model = buildTimeline([p("x", type, "2027-03-01", null)], "2026-12-21", mode)!;
+        expect(bars(model), `${type} ${mode}`).toBeGreaterThan(0);
+        for (const s of model.tracks.flatMap((t) => t.segments)) {
+          expect(s.left).toBeGreaterThanOrEqual(0);
+          expect(s.left + s.width).toBeLessThanOrEqual(100.0001);
+        }
+      }
+    }
+  });
+});

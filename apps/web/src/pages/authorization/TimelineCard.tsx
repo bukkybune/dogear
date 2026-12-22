@@ -1,6 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { TimelineMode, TimelineModel } from "../../lib/authorization-view";
-import { formatRange, placeAxisLabels, timelineNote, TYPE_LABELS } from "../../lib/authorization-view";
+import {
+  formatRange,
+  placeAxisLabels,
+  timelineNote,
+  TYPE_LABELS,
+} from "../../lib/authorization-view";
 
 // The chart's width in pixels, kept up to date as the window resizes, so the
 // axis labels can be placed inside it. 600 until it is measured (and in
@@ -43,37 +48,74 @@ function legendItems(model: TimelineModel): { kind: string; text: string }[] {
   const types = model.tracks.map((t) => t.type);
   const items: { kind: string; text: string }[] = [];
   if (types.includes("opt") || types.includes("stem_opt")) {
-    items.push({ kind: "employed", text: "Employed" }, { kind: "unemployed", text: "Unemployed (counts)" });
+    items.push(
+      { kind: "employed", text: "Employed" },
+      { kind: "unemployed", text: "Unemployed (counts)" },
+    );
   }
-  if (types.includes("cpt")) items.push({ kind: "cpt_full", text: "Full-time CPT" }, { kind: "cpt_part", text: "Part-time CPT" });
-  if (types.includes("pre_completion_opt")) items.push({ kind: "pre_completion", text: "Pre-completion OPT" });
+  if (types.includes("cpt"))
+    items.push(
+      { kind: "cpt_full", text: "Full-time CPT" },
+      { kind: "cpt_part", text: "Part-time CPT" },
+    );
+  if (types.includes("pre_completion_opt"))
+    items.push({ kind: "pre_completion", text: "Pre-completion OPT" });
   if (types.some((t) => t === "opt" || t === "stem_opt" || t === "cpt")) {
-    items.push({ kind: "not_started", text: model.unsetCpt ? "Not set or not started" : "Not started" });
+    items.push({
+      kind: "not_started",
+      text: model.unsetCpt ? "Not set or not started" : "Not started",
+    });
   }
   return items;
 }
 
 // Tracks of periods over time, with a Today marker. Drawn with SVG and
 // percentage positions; screen readers get the same facts as a list.
-export function TimelineCard({ model, mode, onMode }: { model: TimelineModel; mode: TimelineMode; onMode: (mode: TimelineMode) => void }) {
+export function TimelineCard({
+  model,
+  mode,
+  onMode,
+}: {
+  model: TimelineModel;
+  mode: TimelineMode;
+  onMode: (mode: TimelineMode) => void;
+}) {
   const rowHeight = 40;
   const top = 26;
   const height = top + model.tracks.length * rowHeight + 28;
   const [chartRef, width] = useWidth<SVGSVGElement>();
-  const ticks = placeAxisLabels(model.ticks.map((t) => t.left), width);
+  const ticks = placeAxisLabels(
+    model.ticks.map((t) => t.left),
+    width,
+  );
   const [todayLabel] = placeAxisLabels([model.today], width, 44);
   return (
-    <section className="panel auth-timeline" aria-labelledby="auth-timeline-title">
+    <section
+      className="panel auth-timeline"
+      aria-labelledby="auth-timeline-title"
+    >
       <div className="auth-card-head">
         <h2 id="auth-timeline-title">Timeline</h2>
-        <div className="auth-window" role="group" aria-label="Timeline range">
-          <button type="button" className="auth-window-option" aria-pressed={mode === "around"} onClick={() => onMode("around")}>
-            Around today
-          </button>
-          <button type="button" className="auth-window-option" aria-pressed={mode === "all"} onClick={() => onMode("all")}>
-            Show everything
-          </button>
-        </div>
+        {model.aroundPossible && (
+          <div className="auth-window" role="group" aria-label="Timeline range">
+            <button
+              type="button"
+              className="auth-window-option"
+              aria-pressed={mode === "around"}
+              onClick={() => onMode("around")}
+            >
+              Around today
+            </button>
+            <button
+              type="button"
+              className="auth-window-option"
+              aria-pressed={mode === "all"}
+              onClick={() => onMode("all")}
+            >
+              Show everything
+            </button>
+          </div>
+        )}
       </div>
       <ul className="auth-legend" aria-hidden="true">
         {legendItems(model).map((item) => (
@@ -86,28 +128,61 @@ export function TimelineCard({ model, mode, onMode }: { model: TimelineModel; mo
       <div className="auth-timeline-body">
         <ul className="auth-timeline-labels" aria-hidden="true">
           {model.tracks.map((track, i) => (
-            <li key={track.type} className={`auth-timeline-label auth-timeline-label--${i}`}>
+            <li
+              key={track.type}
+              className={`auth-timeline-label auth-timeline-label--${i}`}
+            >
               {track.label}
             </li>
           ))}
         </ul>
-        <svg ref={chartRef} className="auth-timeline-chart" width="100%" height={height} aria-hidden="true">
+        <svg
+          ref={chartRef}
+          className="auth-timeline-chart"
+          width="100%"
+          height={height}
+          aria-hidden="true"
+        >
           {model.tracks.map((track, i) => {
             const y = top + i * rowHeight;
             return (
               <g key={track.type}>
-                <line className="auth-timeline-rule" x1="0" x2="100%" y1={y + rowHeight - 6} y2={y + rowHeight - 6} />
+                <line
+                  className="auth-timeline-rule"
+                  x1="0"
+                  x2="100%"
+                  y1={y + rowHeight - 6}
+                  y2={y + rowHeight - 6}
+                />
                 {track.segments.map((s) => (
                   <g key={`${s.kind}-${s.start}`}>
-                    <rect className={`auth-seg auth-seg--${s.kind}`} x={`${s.left}%`} y={y + 4} width={`${s.width}%`} height={22} rx={8} />
+                    <rect
+                      className={`auth-seg auth-seg--${s.kind}`}
+                      x={`${s.left}%`}
+                      y={y + 4}
+                      width={`${s.width}%`}
+                      height={22}
+                      rx={8}
+                    />
                     {/* Cut off by the window: it goes on past this edge. */}
                     {s.cutEnd && (
-                      <text className="auth-cut" x={`${s.left + s.width}%`} dx={-8} y={y + 20} textAnchor="end">
+                      <text
+                        className="auth-cut"
+                        x={`${s.left + s.width}%`}
+                        dx={-8}
+                        y={y + 20}
+                        textAnchor="end"
+                      >
                         ›
                       </text>
                     )}
                     {s.cutStart && (
-                      <text className="auth-cut" x={`${s.left}%`} dx={8} y={y + 20}>
+                      <text
+                        className="auth-cut"
+                        x={`${s.left}%`}
+                        dx={8}
+                        y={y + 20}
+                      >
                         ‹
                       </text>
                     )}
@@ -116,15 +191,32 @@ export function TimelineCard({ model, mode, onMode }: { model: TimelineModel; mo
               </g>
             );
           })}
-          <line className="auth-today" x1={`${model.today}%`} x2={`${model.today}%`} y1={top - 6} y2={height - 26} />
+          <line
+            className="auth-today"
+            x1={`${model.today}%`}
+            x2={`${model.today}%`}
+            y1={top - 6}
+            y2={height - 26}
+          />
           {todayLabel!.visible && (
-            <text className="auth-today-label" x={`${model.today}%`} y={top - 10} textAnchor={todayLabel!.anchor}>
+            <text
+              className="auth-today-label"
+              x={`${model.today}%`}
+              y={top - 10}
+              textAnchor={todayLabel!.anchor}
+            >
               Today
             </text>
           )}
           {model.ticks.map((t, i) =>
             ticks[i]!.visible ? (
-              <text key={t.day} className="auth-tick" x={`${t.left}%`} y={height - 6} textAnchor={ticks[i]!.anchor}>
+              <text
+                key={t.day}
+                className="auth-tick"
+                x={`${t.left}%`}
+                y={height - 6}
+                textAnchor={ticks[i]!.anchor}
+              >
                 {t.label}
               </text>
             ) : null,
@@ -137,7 +229,11 @@ export function TimelineCard({ model, mode, onMode }: { model: TimelineModel; mo
           {(model.hiddenBefore.length > 0 || model.hiddenAfter.length > 0) && (
             <>
               {" "}
-              <button type="button" className="link-button" onClick={() => onMode("all")}>
+              <button
+                type="button"
+                className="link-button"
+                onClick={() => onMode("all")}
+              >
                 Show everything
               </button>
             </>
@@ -148,8 +244,11 @@ export function TimelineCard({ model, mode, onMode }: { model: TimelineModel; mo
         {model.tracks.flatMap((track) =>
           track.segments.map((s) => (
             <li key={`${track.type}-${s.kind}-${s.start}`}>
-              {TYPE_LABELS[track.type]}: {formatRange(s.start, s.end)}, {KIND_TEXT[s.kind]}
-              {s.cutStart || s.cutEnd ? ", continues outside the range shown" : ""}
+              {TYPE_LABELS[track.type]}: {formatRange(s.start, s.end)},{" "}
+              {KIND_TEXT[s.kind]}
+              {s.cutStart || s.cutEnd
+                ? ", continues outside the range shown"
+                : ""}
             </li>
           )),
         )}
