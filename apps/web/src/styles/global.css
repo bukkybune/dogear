@@ -2656,3 +2656,225 @@ p.field-warning {
 .auth-card-warning {
   margin-top: 12px;
 }
+
+/* --- Stage 3 follow-up: page order, full-size cards, Other periods
+   (docs/mockups/Authorization · all types, tidier layout, · section order,
+   · collapsed rows option C) --- */
+:root {
+  /* The pre-completion bar: a deeper sage than the tag, visible on the track. */
+  --pre-bar: #9aae84;
+}
+
+.auth-meter-pre {
+  fill: var(--pre-bar);
+}
+
+.auth-big-words {
+  font-family: var(--font-heading);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+/* Row 2: equal halves; a card alone takes the full width. */
+.auth-summary--even {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.auth-summary--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Status tags: Active (sage), Coming up (dashed), Ended (quiet). */
+.auth-status {
+  display: inline-block;
+  padding: 2px 10px;
+  font-size: 0.75rem;
+  border-radius: var(--board-pill-radius);
+}
+
+.auth-status--running {
+  color: var(--sage-text);
+  background: var(--sage);
+  font-weight: 700;
+}
+
+.auth-status--not_started {
+  color: var(--text-muted);
+  border: 1px dashed var(--chip-dashed-border);
+}
+
+.auth-status--ended {
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.auth-period-head .auth-edit {
+  margin-left: auto;
+}
+
+.auth-period-when {
+  margin: 14px 0 0;
+}
+
+.auth-cpt-when {
+  margin: 2px 0 0;
+}
+
+/* The full-size row: two equal cards of equal height; one takes it all. */
+.auth-full {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.auth-full--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.auth-full .auth-period {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Jobs sit at the bottom of an OPT or STEM card. */
+.auth-card-bottom {
+  margin-top: auto;
+}
+
+/* Timeline range toggle and the note under it. */
+.auth-window {
+  display: flex;
+  gap: 6px;
+}
+
+.auth-window-option {
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 0.8125rem;
+  color: var(--text);
+  background: transparent;
+  border: 1px dashed var(--chip-dashed-border);
+  border-radius: var(--board-pill-radius);
+  cursor: pointer;
+}
+
+.auth-window-option[aria-pressed="true"] {
+  color: var(--toggle-active-fg);
+  background: var(--toggle-active-bg);
+  border: 1px solid var(--toggle-active-bg);
+  font-weight: 700;
+}
+
+.auth-timeline .auth-legend {
+  flex-wrap: wrap;
+  margin: 4px 0 8px;
+}
+
+.auth-timeline-note {
+  margin: 8px 0 0;
+}
+
+.auth-cut {
+  font-size: 14px;
+  font-weight: 700;
+  fill: var(--text-muted);
+}
+
+/* "Other periods" (option C). */
+.auth-others {
+  margin-bottom: 16px;
+}
+
+.auth-others-head {
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.auth-others-head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+.auth-group {
+  border-bottom: 1px dashed var(--border);
+}
+
+.auth-group:last-child {
+  border-bottom: 0;
+}
+
+.auth-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 4px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.auth-caret {
+  width: 12px;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.auth-group-tag {
+  margin-left: auto;
+}
+
+.auth-group-rows {
+  margin: 0;
+  padding: 0 0 6px 26px;
+  list-style: none;
+}
+
+.auth-group-row {
+  border-top: 1px dashed var(--border);
+}
+
+.auth-group-line {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 4px;
+}
+
+.auth-row-name {
+  min-width: 120px;
+}
+
+.auth-row-fill {
+  flex: 1;
+}
+
+.auth-row-note {
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-group-jobs {
+  padding: 0 4px 12px;
+}
+
+.auth-old-jobs h3 {
+  margin: 4px 0 0;
+  font-size: 1rem;
+}
+
+@media (max-width: 900px) {
+  .auth-summary--even,
+  .auth-full {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

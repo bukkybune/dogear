@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { TimelineModel } from "../../lib/authorization-view";
-import { formatRange, placeAxisLabels, TYPE_LABELS } from "../../lib/authorization-view";
+import type { TimelineMode, TimelineModel } from "../../lib/authorization-view";
+import { formatRange, placeAxisLabels, timelineNote, TYPE_LABELS } from "../../lib/authorization-view";
 
 // The chart's width in pixels, kept up to date as the window resizes, so the
 // axis labels can be placed inside it. 600 until it is measured (and in
@@ -35,30 +35,27 @@ const KIND_TEXT = {
   pre_completion: "pre-completion OPT",
 } as const;
 
-// The legend lists only what the tracks on screen use.
-const LEGENDS: { when: (types: string[]) => boolean; items: { kind: keyof typeof KIND_TEXT; text: string }[] }[] = [
-  {
-    when: (types) => types.includes("opt") || types.includes("stem_opt"),
-    items: [
-      { kind: "employed", text: "Employed" },
-      { kind: "unemployed", text: "Unemployed (counts)" },
-      { kind: "not_started", text: "Not started" },
-    ],
-  },
-  {
-    when: (types) => types.includes("cpt"),
-    items: [
-      { kind: "cpt_full", text: "Full-time CPT" },
-      { kind: "cpt_part", text: "Part-time CPT" },
-      { kind: "unset", text: "Not set or not started" },
-    ],
-  },
-  { when: (types) => types.includes("pre_completion_opt"), items: [{ kind: "pre_completion", text: "Pre-completion OPT" }] },
-];
+// The legend lists only what the tracks on screen use, in one line under
+// the title (docs/mockups/Authorization · all types, tidier layout). One
+// dashed "Not started" swatch covers OPT and CPT; it reads "Not set or not
+// started" when a CPT row has no schedule.
+function legendItems(model: TimelineModel): { kind: string; text: string }[] {
+  const types = model.tracks.map((t) => t.type);
+  const items: { kind: string; text: string }[] = [];
+  if (types.includes("opt") || types.includes("stem_opt")) {
+    items.push({ kind: "employed", text: "Employed" }, { kind: "unemployed", text: "Unemployed (counts)" });
+  }
+  if (types.includes("cpt")) items.push({ kind: "cpt_full", text: "Full-time CPT" }, { kind: "cpt_part", text: "Part-time CPT" });
+  if (types.includes("pre_completion_opt")) items.push({ kind: "pre_completion", text: "Pre-completion OPT" });
+  if (types.some((t) => t === "opt" || t === "stem_opt" || t === "cpt")) {
+    items.push({ kind: "not_started", text: model.unsetCpt ? "Not set or not started" : "Not started" });
+  }
+  return items;
+}
 
 // Tracks of periods over time, with a Today marker. Drawn with SVG and
 // percentage positions; screen readers get the same facts as a list.
-export function TimelineCard({ model }: { model: TimelineModel }) {
+export function TimelineCard({ model, mode, onMode }: { model: TimelineModel; mode: TimelineMode; onMode: (mode: TimelineMode) => void }) {
   const rowHeight = 40;
   const top = 26;
   const height = top + model.tracks.length * rowHeight + 28;
@@ -69,17 +66,23 @@ export function TimelineCard({ model }: { model: TimelineModel }) {
     <section className="panel auth-timeline" aria-labelledby="auth-timeline-title">
       <div className="auth-card-head">
         <h2 id="auth-timeline-title">Timeline</h2>
-        <ul className="auth-legend" aria-hidden="true">
-          {LEGENDS.filter((legend) => legend.when(model.tracks.map((t) => t.type))).flatMap((legend) =>
-            legend.items.map((item) => (
-              <li key={item.kind}>
-                <span className={`auth-swatch auth-swatch--${item.kind}`} />
-                {item.text}
-              </li>
-            )),
-          )}
-        </ul>
+        <div className="auth-window" role="group" aria-label="Timeline range">
+          <button type="button" className="auth-window-option" aria-pressed={mode === "around"} onClick={() => onMode("around")}>
+            Around today
+          </button>
+          <button type="button" className="auth-window-option" aria-pressed={mode === "all"} onClick={() => onMode("all")}>
+            Show everything
+          </button>
+        </div>
       </div>
+      <ul className="auth-legend" aria-hidden="true">
+        {legendItems(model).map((item) => (
+          <li key={item.kind}>
+            <span className={`auth-swatch auth-swatch--${item.kind}`} />
+            {item.text}
+          </li>
+        ))}
+      </ul>
       <div className="auth-timeline-body">
         <ul className="auth-timeline-labels" aria-hidden="true">
           {model.tracks.map((track, i) => (
@@ -95,15 +98,20 @@ export function TimelineCard({ model }: { model: TimelineModel }) {
               <g key={track.type}>
                 <line className="auth-timeline-rule" x1="0" x2="100%" y1={y + rowHeight - 6} y2={y + rowHeight - 6} />
                 {track.segments.map((s) => (
-                  <rect
-                    key={`${s.kind}-${s.start}`}
-                    className={`auth-seg auth-seg--${s.kind}`}
-                    x={`${s.left}%`}
-                    y={y + 4}
-                    width={`${Math.max(s.width, 0.3)}%`}
-                    height={22}
-                    rx={8}
-                  />
+                  <g key={`${s.kind}-${s.start}`}>
+                    <rect className={`auth-seg auth-seg--${s.kind}`} x={`${s.left}%`} y={y + 4} width={`${s.width}%`} height={22} rx={8} />
+                    {/* Cut off by the window: it goes on past this edge. */}
+                    {s.cutEnd && (
+                      <text className="auth-cut" x={`${s.left + s.width}%`} dx={-8} y={y + 20} textAnchor="end">
+                        ›
+                      </text>
+                    )}
+                    {s.cutStart && (
+                      <text className="auth-cut" x={`${s.left}%`} dx={8} y={y + 20}>
+                        ‹
+                      </text>
+                    )}
+                  </g>
                 ))}
               </g>
             );
@@ -123,11 +131,25 @@ export function TimelineCard({ model }: { model: TimelineModel }) {
           )}
         </svg>
       </div>
+      {mode === "around" && (
+        <p className="auth-small auth-timeline-note">
+          {timelineNote(model)}
+          {(model.hiddenBefore.length > 0 || model.hiddenAfter.length > 0) && (
+            <>
+              {" "}
+              <button type="button" className="link-button" onClick={() => onMode("all")}>
+                Show everything
+              </button>
+            </>
+          )}
+        </p>
+      )}
       <ul className="visually-hidden">
         {model.tracks.flatMap((track) =>
           track.segments.map((s) => (
             <li key={`${track.type}-${s.kind}-${s.start}`}>
               {TYPE_LABELS[track.type]}: {formatRange(s.start, s.end)}, {KIND_TEXT[s.kind]}
+              {s.cutStart || s.cutEnd ? ", continues outside the range shown" : ""}
             </li>
           )),
         )}

@@ -4,6 +4,7 @@ import {
   cptNotes,
   explainJob,
   formatMonths,
+  fullTimeCpt,
   optMonthsLeftNote,
   preCompletionNotes,
   preCompletionUsed,
@@ -13,6 +14,7 @@ import {
   type AuthorizationPeriodWithJobs,
   type CalendarDay,
   type CountedType,
+  type CounterStatus,
   type EmploymentRecord,
   type PeriodCount,
   type ScheduleNote,
@@ -44,27 +46,33 @@ export type StemActions = {
   onAddOpt: (stem: AuthorizationPeriodWithJobs) => void;
 };
 
-function CardHead({
-  period,
-  status,
-  extra,
-  onEdit,
-}: {
-  period: AuthorizationPeriodWithJobs;
-  status?: string;
-  extra?: ReactNode;
-  onEdit: () => void;
-}) {
+// Active (sage), Coming up (dashed), Ended (quiet). Words, never color alone.
+export const STATUS_TAG: Record<CounterStatus, string> = { running: "Active", not_started: "Coming up", ended: "Ended" };
+
+export function StatusTag({ status }: { status: CounterStatus }) {
+  return <span className={`auth-status auth-status--${status}`}>{STATUS_TAG[status]}</span>;
+}
+
+// docs/mockups/Authorization · all types, tidier layout: the type, its
+// status and Edit on top; the dates on their own line below.
+function CardHead({ period, status, onEdit }: { period: AuthorizationPeriodWithJobs; status?: CounterStatus; onEdit: () => void }) {
   return (
     <div className="auth-period-head">
       <TypePill type={period.type} />
-      <span className="auth-period-dates">{formatRange(period.startDate, period.endDate)}</span>
-      {status && <ToneTag tone={status === "Active" ? "sage" : "neutral"}>{status}</ToneTag>}
-      {extra}
+      {status && <StatusTag status={status} />}
       <button type="button" className="link-button auth-edit" onClick={onEdit}>
         Edit<span className="visually-hidden"> {formatRange(period.startDate, period.endDate)} period</span>
       </button>
     </div>
+  );
+}
+
+function DatesLine({ period, extra }: { period: AuthorizationPeriodWithJobs; extra?: ReactNode }) {
+  return (
+    <p className="auth-period-when">
+      <strong>{formatRange(period.startDate, period.endDate)}</strong>
+      {extra}
+    </p>
   );
 }
 
@@ -88,7 +96,7 @@ function DaysWithoutAJob({ count, title }: { count: PeriodCount; title: string }
   );
 }
 
-function JobsSection({
+export function JobsSection({
   period,
   type,
   today,
@@ -168,7 +176,8 @@ export function OptPeriodCard({
 
   return (
     <article className="panel auth-period" aria-label={`OPT, ${formatRange(period.startDate, period.endDate)}`}>
-      <CardHead period={period} status={STATUS_TEXT[count.status]} onEdit={() => onEditPeriod(period)} />
+      <CardHead period={period} status={count.status} onEdit={() => onEditPeriod(period)} />
+      <DatesLine period={period} />
       {monthsLeftNote && <p className="setup-note auth-card-warning">{optMonthsLeftText(monthsLeftNote)}</p>}
 
       <p className="auth-period-count">
@@ -180,8 +189,12 @@ export function OptPeriodCard({
       <Meter value={summary.used} max={summary.limit} label={`${summary.used} of ${summary.limit} days used`} />
       {period.note && <p className="auth-small auth-note">{period.note}</p>}
 
-      <DaysWithoutAJob count={count} title="Days without a job" />
-      <JobsSection period={period} type="opt" today={today} onAddJob={onAddJob} onEditJob={onEditJob} />
+      {/* Nothing to list before the period starts (the mockup's coming-up card). */}
+      {count.status !== "not_started" && <DaysWithoutAJob count={count} title="Days without a job" />}
+      {/* Pinned to the bottom, so two cards side by side line up. */}
+      <div className="auth-card-bottom">
+        <JobsSection period={period} type="opt" today={today} onAddJob={onAddJob} onEditJob={onEditJob} />
+      </div>
     </article>
   );
 }
@@ -215,7 +228,8 @@ export function StemPeriodCard({
 
   return (
     <article className="panel auth-period" aria-label={`STEM OPT, ${formatRange(period.startDate, period.endDate)}`}>
-      <CardHead period={period} status={STATUS_TEXT[count.status]} onEdit={() => onEditPeriod(period)} />
+      <CardHead period={period} status={count.status} onEdit={() => onEditPeriod(period)} />
+      <DatesLine period={period} />
 
       {summary.total !== null ? (
         <>
@@ -282,9 +296,11 @@ export function StemPeriodCard({
         {summary.notes.includes("gap") && <p className="auth-small auth-note">{gapNote(summary.gapDays)}</p>}
       </section>
 
-      <DaysWithoutAJob count={count} title="Days without a job on STEM OPT" />
-      <JobsSection period={period} type="stem_opt" today={today} onAddJob={onAddJob} onEditJob={onEditJob} />
-      <p className="auth-small auth-stem-rule">{STEM_JOB_RULE}</p>
+      {count.status !== "not_started" && <DaysWithoutAJob count={count} title="Days without a job on STEM OPT" />}
+      <div className="auth-card-bottom">
+        <JobsSection period={period} type="stem_opt" today={today} onAddJob={onAddJob} onEditJob={onEditJob} />
+        <p className="auth-small auth-stem-rule">{STEM_JOB_RULE}</p>
+      </div>
     </article>
   );
 }
@@ -293,34 +309,9 @@ export function StemPeriodCard({
 
 export const SCHEDULE_TEXT: Record<WorkSchedule, string> = { full_time: "Full-time", part_time: "Part-time" };
 
-// Jobs saved on a CPT or Other period before jobs were limited to OPT and STEM
-// OPT. Kept, shown and removable (Edit opens the job, which has Delete); never
-// counted.
-function OldJobs({ period, onEditJob }: { period: AuthorizationPeriodWithJobs; onEditJob: Actions["onEditJob"] }) {
-  if (period.jobs.length === 0) return null;
-  return (
-    <>
-      <h3>Jobs</h3>
-      <p className="auth-small auth-note">Saved before jobs were only for OPT and STEM OPT. Not counted.</p>
-      <ul className="auth-list auth-jobs">
-        {period.jobs.map((job) => (
-          <li key={job.id} className="auth-job">
-            <p>
-              <strong>{job.employer}</strong>
-              {job.jobTitle && <span className="auth-muted"> · {job.jobTitle}</span>}
-            </p>
-            <p className="auth-small">
-              {formatRange(job.startDate, job.endDate, "present")} · {job.hoursPerWeek} hours a week
-            </p>
-            <button type="button" className="link-button auth-job-edit" onClick={() => onEditJob(period, job)}>
-              Edit<span className="visually-hidden"> {job.employer}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
+// Jobs saved on a CPT or Other period before jobs were limited to OPT and
+// STEM OPT: kept and shown in that period's Edit dialog, never counted.
+export const OLD_JOBS_NOTE = "Saved before jobs were only for OPT and STEM OPT. Not counted.";
 
 const dayOrOpen = (day: CalendarDay | null) => (day === null ? "no end date" : formatLegalDay(day));
 
@@ -347,28 +338,35 @@ type NoCounterProps = {
   periods: AuthorizationPeriodWithJobs[];
   today: CalendarDay;
   programEnd: CalendarDay | null;
-} & Pick<Actions, "onEditPeriod" | "onEditJob">;
+} & Pick<Actions, "onEditPeriod">;
 
-// docs/mockups/Authorization · with CPT. No counter, ever: the employer and
-// whether it is full-time or part-time, as on the I-20.
-export function CptPeriodCard({ period, periods, today, programEnd, onEditPeriod, onEditJob }: NoCounterProps) {
+export const CPT_NO_COUNTER = "CPT has no unemployment counter. Its days count toward your full-time CPT total above.";
+export const CPT_PART_TIME_NOT_IN_TOTAL = "CPT has no unemployment counter. Part-time CPT is not in your full-time CPT total.";
+export const CPT_SCHEDULE_NOT_SET = "CPT has no unemployment counter. Without full-time or part-time, this period is not in your full-time CPT total.";
+
+// docs/mockups/Authorization · all types, tidier layout (the CPT card). No
+// counter, ever: the employer and schedule as on the I-20, and the days of
+// full-time CPT this period adds to the total (through today).
+export function CptPeriodCard({ period, periods, today, programEnd, onEditPeriod }: NoCounterProps) {
   const range = formatRange(period.startDate, period.endDate);
+  const days = fullTimeCpt([period], today).days;
   return (
     <article className="panel auth-period" aria-label={`CPT, ${range}`}>
-      <CardHead period={period} status={STATUS_TEXT[periodStatus(period, today)]} onEdit={() => onEditPeriod(period)} />
-      <p className="auth-cpt-employer">
-        {period.employer ? <strong>{period.employer}</strong> : period.workSchedule && <span>Employer not added</span>}
-        {period.workSchedule && <ToneTag tone="neutral">{SCHEDULE_TEXT[period.workSchedule]}</ToneTag>}
+      <CardHead period={period} status={periodStatus(period, today)} onEdit={() => onEditPeriod(period)} />
+      <p className="auth-cpt-employer">{period.employer ? <strong>{period.employer}</strong> : <span>Employer not added</span>}</p>
+      <p className="auth-small auth-cpt-when">
+        {range} · {period.workSchedule ? SCHEDULE_TEXT[period.workSchedule] : "Full-time or part-time: not set"}
       </p>
-      {/* Saved before stage 3: say what is missing, on one line. */}
-      {!period.workSchedule && (
-        <p className="auth-cpt-missing">
-          {period.employer ? "Full-time or part-time: not set" : "Employer not added · Full-time or part-time: not set"}
+      {period.workSchedule === "full_time" && (
+        <p className="auth-period-count">
+          <span className="auth-mid-number">{pluralDays(days)}</span> <span className="auth-small">of full-time CPT in this period</span>
         </p>
       )}
+      <p className="auth-small">
+        {period.workSchedule === "full_time" ? CPT_NO_COUNTER : period.workSchedule === "part_time" ? CPT_PART_TIME_NOT_IN_TOTAL : CPT_SCHEDULE_NOT_SET}
+      </p>
       {period.note && <p className="auth-small auth-note">{period.note}</p>}
       <ScheduleNotes notes={cptNotes(period, periods, programEnd)} type="cpt" />
-      <OldJobs period={period} onEditJob={onEditJob} />
     </article>
   );
 }
@@ -376,17 +374,16 @@ export function CptPeriodCard({ period, periods, today, programEnd, onEditPeriod
 export const PRE_COMPLETION_TEXT =
   "At the same degree level, pre-completion OPT is taken off your 12 months of OPT. Part-time counts as half. Your EAD card shows your real end date.";
 
-// docs/mockups/Authorization · with pre-completion OPT. The months this
-// period takes from the 12 (its whole authorized time), never a counter.
-export function PreCompletionPeriodCard({ period, today, programEnd, onEditPeriod, onEditJob }: NoCounterProps) {
+// Pre-completion OPT, full size: dates, schedule, the months this period
+// takes from the 12 (its whole authorized time), never a counter.
+export function PreCompletionPeriodCard({ period, today, programEnd, onEditPeriod }: NoCounterProps) {
   const used = preCompletionUsed([period], today);
   return (
     <article className="panel auth-period" aria-label={`Pre-completion OPT, ${formatRange(period.startDate, period.endDate)}`}>
-      <CardHead
+      <CardHead period={period} status={periodStatus(period, today)} onEdit={() => onEditPeriod(period)} />
+      <DatesLine
         period={period}
-        status={STATUS_TEXT[periodStatus(period, today)]}
-        extra={period.workSchedule && <ToneTag tone="neutral">{SCHEDULE_TEXT[period.workSchedule]}</ToneTag>}
-        onEdit={() => onEditPeriod(period)}
+        extra={period.workSchedule && <span className="auth-small"> · {SCHEDULE_TEXT[period.workSchedule]}</span>}
       />
       <p className="auth-period-count">
         <span className="auth-mid-number">About {formatMonths(used?.tenths ?? 0)} months of your 12</span>{" "}
@@ -395,26 +392,6 @@ export function PreCompletionPeriodCard({ period, today, programEnd, onEditPerio
       <p className="auth-small">{PRE_COMPLETION_TEXT}</p>
       {period.note && <p className="auth-small auth-note">{period.note}</p>}
       <ScheduleNotes notes={preCompletionNotes(period, programEnd)} type="pre_completion_opt" />
-      <OldJobs period={period} onEditJob={onEditJob} />
-    </article>
-  );
-}
-
-// Other: dates and the note (plus any old jobs).
-export function BasicPeriodCard({
-  period,
-  onEditPeriod,
-  onEditJob,
-}: {
-  period: AuthorizationPeriodWithJobs;
-  onEditPeriod: Actions["onEditPeriod"];
-  onEditJob: Actions["onEditJob"];
-}) {
-  return (
-    <article className="panel auth-period" aria-label={`Other, ${formatRange(period.startDate, period.endDate)}`}>
-      <CardHead period={period} onEdit={() => onEditPeriod(period)} />
-      {period.note && <p className="auth-small auth-note">{period.note}</p>}
-      <OldJobs period={period} onEditJob={onEditJob} />
     </article>
   );
 }

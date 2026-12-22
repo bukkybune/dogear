@@ -325,22 +325,27 @@ describe("the CPT page (mockup: Authorization · with CPT)", () => {
     expect(row("Program ends")).toBe("May 8, 2026");
   });
 
-  it("CPT cards: current first, employer and schedule, status; the old row with its Edit link", async () => {
+  it("the active CPT is full size (alone: nothing comes next); the others are in 'Other periods'", async () => {
     renderPage();
     const cards = await screen.findAllByRole("article");
-    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual([
-      "CPT, Jan 12 – Apr 30, 2026",
-      "CPT, Sep 2 – Dec 12, 2025",
-      "CPT, Jun 2 – Aug 22, 2025",
-      "CPT, Mar 3 – Mar 28, 2025",
-    ]);
-    expect(cards[0]!.textContent).toContain("Acme Co");
-    expect(within(cards[0]!).getByText("Full-time")).toBeTruthy();
-    expect(within(cards[0]!).getByText("Active")).toBeTruthy();
-    expect(within(cards[1]!).getByText("Part-time")).toBeTruthy();
-    expect(within(cards[1]!).getByText("Ended")).toBeTruthy();
-    expect(cards[3]!.textContent).toContain("Employer not added · Full-time or part-time: not set");
-    fireEvent.click(within(cards[3]!).getByRole("button", { name: /^Edit/ }));
+    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["CPT, Jan 12 – Apr 30, 2026"]);
+    expect(cards[0]!.closest(".auth-full")!.className).toContain("auth-full--single");
+    const card = cards[0]!;
+    expect(within(card).getByText("Acme Co", { selector: "strong" })).toBeTruthy();
+    expect(card.textContent).toContain("Jan 12 – Apr 30, 2026 · Full-time");
+    expect(within(card).getByText("Active")).toBeTruthy();
+    expect(card.textContent).toContain("49 days of full-time CPT in this period");
+    expect(within(card).getByText("CPT has no unemployment counter. Its days count toward your full-time CPT total above.")).toBeTruthy();
+
+    const others = screen.getByRole("region", { name: "Other periods" });
+    const toggle = within(others).getByRole("button", { name: /CPT/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true"); // the first group is open
+    expect(toggle.textContent).toContain("3 periods");
+    expect(toggle.textContent).toContain("82 days of full-time"); // Northwind only; Globex is part-time, the old row unset
+    const rows = within(others).getAllByRole("listitem");
+    expect(rows.map((r) => r.querySelector(".auth-row-name")?.textContent)).toEqual(["Globex", "Northwind Labs", "Employer not added"]);
+    expect(rows[2]!.textContent).toContain("Full-time or part-time: not set");
+    fireEvent.click(within(rows[2]!).getByRole("button", { name: /^Edit/ }));
     expect(screen.getByRole("dialog", { name: "Edit period" })).toBeTruthy();
   });
 
@@ -396,15 +401,15 @@ describe("the pre-completion page (mockup: Authorization · with pre-completion 
     server.periods = [preOpt];
   });
 
-  it("'About N months of your 12', the EAD tag and the explanation; where things stand", async () => {
+  it("'About 2.7 of 12 months', the EAD tag, the bar and the months left; where things stand", async () => {
     renderPage();
     const card = await screen.findByRole("region", { name: "Pre-completion OPT" });
-    expect(card.textContent).toContain("About 2.7 months");
-    expect(card.textContent).toContain("of your 12");
+    expect(within(card).getByText("About 2.7 of 12 months")).toBeTruthy();
     expect(within(card).getByText("estimate, your EAD card decides")).toBeTruthy();
-    expect(
-      within(card).getByText("At the same degree level, pre-completion OPT is taken off your 12 months of OPT. Part-time counts as half. Your EAD card shows your real end date."),
-    ).toBeTruthy();
+    expect(within(card).getByRole("img", { name: "About 2.7 of 12 months of OPT used" })).toBeTruthy();
+    expect(card.textContent).toContain(
+      "About 9.3 months of OPT are left at the same degree level. Part-time counts as half. Your EAD card shows your real end date.",
+    );
     const stand = screen.getByRole("region", { name: "Where things stand" });
     const row = (label: string) => within(stand).getByText(label).closest("div")!.querySelector("dd")!.textContent;
     expect(row("Right now")).toBe("No active period");
@@ -412,11 +417,11 @@ describe("the pre-completion page (mockup: Authorization · with pre-completion 
     expect(row("Program ends")).toBe("May 8, 2026");
   });
 
-  it("the period card and the timeline row", async () => {
+  it("the period card (the one that ended most recently) and the timeline row", async () => {
     renderPage();
     const card = await screen.findByRole("article", { name: "Pre-completion OPT, Jun 2 – Aug 22, 2025" });
     expect(within(card).getByText("Ended")).toBeTruthy();
-    expect(within(card).getByText("Full-time")).toBeTruthy();
+    expect(card.textContent).toContain("Jun 2 – Aug 22, 2025 · Full-time");
     expect(card.textContent).toContain("About 2.7 months of your 12");
     expect(card.querySelector(".auth-meter")).toBeNull();
     const facts = [...screen.getByRole("region", { name: "Timeline" }).querySelectorAll(".visually-hidden li")].map((li) => li.textContent);
@@ -455,7 +460,7 @@ describe("several types at once (not mocked up)", () => {
 });
 
 describe("jobs saved on CPT or Other before stage 3 stay visible and removable", () => {
-  it("lists them on the card, not counted, with Edit opening the job (which can be deleted)", async () => {
+  it("are listed in the period's Edit dialog, not counted, and each job's Edit can delete it", async () => {
     const oldJob: EmploymentRecord = {
       id: "job-old",
       employer: "Old Co",
@@ -473,17 +478,22 @@ describe("jobs saved on CPT or Other before stage 3 stay visible and removable",
       period("other-j", "other", "2024-01-01", "2024-03-31", { jobs: [{ ...oldJob, id: "job-old-2", employer: "Older Co" }] }),
     ];
     renderPage();
-    for (const [name, employer] of [
-      ["CPT, Jun 2 – Aug 22, 2025", "Old Co"],
-      ["Other, Jan 1 – Mar 31, 2024", "Older Co"],
+    // The CPT is full size (it ended most recently); Other is in "Other periods".
+    const cptCard = await screen.findByRole("article", { name: "CPT, Jun 2 – Aug 22, 2025" });
+    expect(cptCard.textContent).not.toContain("Old Co");
+    const otherRow = within(screen.getByRole("region", { name: "Other periods" })).getByText("Jan 1 – Mar 31, 2024").closest("li")!;
+    for (const [openEdit, employer] of [
+      [() => fireEvent.click(within(cptCard).getByRole("button", { name: /^Edit/ })), "Old Co"],
+      [() => fireEvent.click(within(otherRow).getByRole("button", { name: /^Edit/ })), "Older Co"],
     ] as const) {
-      const card = await screen.findByRole("article", { name });
-      expect(within(card).getByText(employer, { selector: "strong" })).toBeTruthy();
-      expect(within(card).getByText("Saved before jobs were only for OPT and STEM OPT. Not counted.")).toBeTruthy();
-      fireEvent.click(within(card).getByRole("button", { name: `Edit ${employer}` }));
-      const dialog = screen.getByRole("dialog", { name: "Edit job" });
-      expect(within(dialog).getByRole("button", { name: "Delete job" })).toBeTruthy();
-      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      openEdit();
+      const edit = screen.getByRole("dialog", { name: "Edit period" });
+      expect(within(edit).getByText(employer, { selector: "strong" })).toBeTruthy();
+      expect(within(edit).getByText("Saved before jobs were only for OPT and STEM OPT. Not counted.")).toBeTruthy();
+      fireEvent.click(within(edit).getByRole("button", { name: `Edit ${employer}` }));
+      const job = screen.getByRole("dialog", { name: "Edit job" });
+      expect(within(job).getByRole("button", { name: "Delete job" })).toBeTruthy();
+      fireEvent.click(within(job).getByRole("button", { name: "Cancel" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     }
   });

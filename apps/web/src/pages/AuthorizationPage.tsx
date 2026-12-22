@@ -4,7 +4,7 @@ import { fullTimeCpt, rulesAge, setupStage, typeInSentence, type AuthorizationPe
 import { PageHeader } from "../layout/PageHeader";
 import { useAuthorization, useSaveSetup } from "../lib/authorization";
 import { useSetAuthorizationEnabled } from "../lib/me";
-import { buildTimeline, currentPeriod, formatLegalDay, TYPE_LABELS } from "../lib/authorization-view";
+import { buildTimeline, currentPeriod, formatLegalDay, pickFullSize, TYPE_LABELS, type TimelineMode } from "../lib/authorization-view";
 import { localDay } from "../lib/dates";
 import { useToast } from "../lib/toast";
 import { useNow } from "../lib/use-now";
@@ -16,8 +16,8 @@ import {
   type JobDialogState,
   type PeriodDialogState,
 } from "./authorization/Dialogs";
+import { OtherPeriodsCard } from "./authorization/OtherPeriodsCard";
 import {
-  BasicPeriodCard,
   beforeBlockId,
   CptPeriodCard,
   OptPeriodCard,
@@ -89,6 +89,8 @@ export function AuthorizationPage() {
   const [periodDialog, setPeriodDialog] = useState<PeriodDialogState | null>(null);
   const [jobDialog, setJobDialog] = useState<JobDialogState | null>(null);
   const [showingRules, setShowingRules] = useState(false);
+  // The timeline starts "Around today" (12 months back, 24 forward).
+  const [timelineMode, setTimelineMode] = useState<TimelineMode>("around");
   const [toggleError, setToggleError] = useState<string | null>(null);
   // The setup dialog. A new key on each opening starts it fresh.
   const [setupOpen, setSetupOpen] = useState(false);
@@ -194,7 +196,17 @@ export function AuthorizationPage() {
   const periods = data.periods;
   const dialogs = (
     <>
-      <PeriodDialog state={periodDialog} periods={periods} today={today} onClose={() => setPeriodDialog(null)} />
+      <PeriodDialog
+        state={periodDialog}
+        periods={periods}
+        today={today}
+        onClose={() => setPeriodDialog(null)}
+        onEditJob={(period, job) => {
+          // An old job on a CPT or Other period, opened from its Edit dialog.
+          setPeriodDialog(null);
+          setJobDialog({ period, job });
+        }}
+      />
       <JobDialog state={jobDialog} onClose={() => setJobDialog(null)} />
       <RulesDialog open={showingRules} onClose={() => setShowingRules(false)} />
       {/* Rendered on every page state, so saving "I have my EAD card" (which
@@ -257,8 +269,8 @@ export function AuthorizationPage() {
         <section className="panel auth-empty" aria-labelledby="auth-empty-title">
           <h2 id="auth-empty-title">Nothing here yet.</h2>
           <p>
-            If you are on OPT, STEM OPT or CPT, add your period and Dogear keeps a running estimate of your unemployment
-            days, so you always know where you stand.
+            If you are on OPT or STEM OPT, Dogear keeps a running estimate of your unemployment days. You can track CPT and
+            pre-completion OPT here too.
           </p>
           <div className="auth-empty-actions">
             <button type="button" className="button-primary" onClick={() => addPeriod()}>
@@ -296,7 +308,10 @@ export function AuthorizationPage() {
   // The period the summary follows: OPT or STEM OPT, whichever includes
   // today (else the next one, else the latest ended).
   const current = currentPeriod(periods, today, ["opt", "stem_opt"]);
-  const timeline = buildTimeline(periods, today);
+  const timeline = buildTimeline(periods, today, timelineMode);
+  // At most two full-size cards (active or the latest ended, then the next);
+  // everything else goes in "Other periods" (docs/mockups/Authorization · section order).
+  const { full, others } = pickFullSize(periods, today);
   const hasCpt = periods.some((p) => p.type === "cpt");
   // The full-time total shows once there is full-time CPT, or a CPT row with
   // no schedule (it may be full-time; the card says it is not included).
@@ -313,13 +328,21 @@ export function AuthorizationPage() {
     onTypePriorDays: (period: AuthorizationPeriodWithJobs) => setPeriodDialog({ mode: "edit", period, focus: "priorDays" }),
     onAddOpt: (stem: AuthorizationPeriodWithJobs) => setPeriodDialog({ mode: "add", type: "opt", endBefore: stem.startDate }),
   };
-  // The current period's card first, then the rest, newest first.
-  const ordered = [...periods].sort((a, b) => {
-    if (a === current) return -1;
-    if (b === current) return 1;
-    return a.startDate < b.startDate ? 1 : -1;
-  });
+  const fullCard = (period: AuthorizationPeriodWithJobs) =>
+    period.type === "opt" ? (
+      <OptPeriodCard key={period.id} period={{ ...period, type: "opt" }} periods={periods} today={today} {...cardActions} />
+    ) : period.type === "stem_opt" ? (
+      <StemPeriodCard key={period.id} period={{ ...period, type: "stem_opt" }} periods={periods} today={today} {...cardActions} />
+    ) : period.type === "cpt" ? (
+      <CptPeriodCard key={period.id} period={period} periods={periods} today={today} programEnd={programEnd} onEditPeriod={cardActions.onEditPeriod} />
+    ) : (
+      <PreCompletionPeriodCard key={period.id} period={period} periods={periods} today={today} programEnd={programEnd} onEditPeriod={cardActions.onEditPeriod} />
+    );
 
+  // docs/mockups/Authorization · all types, tidier layout. Always in this
+  // order: (1) Unemployment days | Where things stand, (2) Full-time CPT so
+  // far | Pre-completion OPT (one alone takes the full width), (3) the
+  // timeline, (4) the full-size cards, (5) Other periods.
   return withDialogs(
     <>
       {header()}
@@ -341,57 +364,20 @@ export function AuthorizationPage() {
           onAddJobs={() => setJobDialog({ period: current })}
         />
       )}
-      {/* CPT and pre-completion OPT (stage 3). With a counted period above,
-          they come after its two cards, in the same grid; without one, the
-          first gets "Where things stand" beside it. Not mocked up for
-          several types at once. */}
-      {(hasCpt || hasPre) &&
-        (current ? (
-          (showCptTotal || hasPre) && (
-            <div className="auth-summary">
-              {showCptTotal && <CptTotalCard periods={periods} today={today} />}
-              {hasPre && <PreCompletionSummaryCard periods={periods} today={today} />}
-            </div>
-          )
-        ) : (
-          <>
-            <div className="auth-summary">
-              {showCptTotal ? (
-                <CptTotalCard periods={periods} today={today} />
-              ) : (
-                hasPre && <PreCompletionSummaryCard periods={periods} today={today} />
-              )}
-              <ScheduleStandingCard periods={periods} today={today} programEnd={programEnd} />
-            </div>
-            {showCptTotal && hasPre && (
-              <div className="auth-summary">
-                <PreCompletionSummaryCard periods={periods} today={today} />
-              </div>
-            )}
-          </>
-        ))}
-      {timeline && <TimelineCard model={timeline} />}
-      <div className="auth-periods">
-        {ordered.map((period) =>
-          period.type === "opt" ? (
-            <OptPeriodCard key={period.id} period={{ ...period, type: "opt" }} periods={periods} today={today} {...cardActions} />
-          ) : period.type === "stem_opt" ? (
-            <StemPeriodCard
-              key={period.id}
-              period={{ ...period, type: "stem_opt" }}
-              periods={periods}
-              today={today}
-              {...cardActions}
-            />
-          ) : period.type === "cpt" ? (
-            <CptPeriodCard key={period.id} period={period} periods={periods} today={today} programEnd={programEnd} {...cardActions} />
-          ) : period.type === "pre_completion_opt" ? (
-            <PreCompletionPeriodCard key={period.id} period={period} periods={periods} today={today} programEnd={programEnd} {...cardActions} />
-          ) : (
-            <BasicPeriodCard key={period.id} period={period} onEditPeriod={cardActions.onEditPeriod} onEditJob={cardActions.onEditJob} />
-          ),
-        )}
-      </div>
+      {!current && (hasCpt || hasPre) && (
+        <div className="auth-summary auth-summary--single">
+          <ScheduleStandingCard periods={periods} today={today} programEnd={programEnd} />
+        </div>
+      )}
+      {(showCptTotal || hasPre) && (
+        <div className={`auth-summary auth-summary--even${showCptTotal && hasPre ? "" : " auth-summary--single"}`}>
+          {showCptTotal && <CptTotalCard periods={periods} today={today} />}
+          {hasPre && <PreCompletionSummaryCard periods={periods} today={today} />}
+        </div>
+      )}
+      {timeline && <TimelineCard model={timeline} mode={timelineMode} onMode={setTimelineMode} />}
+      {full.length > 0 && <div className={`auth-full${full.length === 1 ? " auth-full--single" : ""}`}>{full.map(fullCard)}</div>}
+      <OtherPeriodsCard others={others} periods={periods} today={today} {...cardActions} />
       <section className="panel auth-info" aria-labelledby="auth-info-title">
         <h2 id="auth-info-title">Info and resources</h2>
         <ul className="auth-rows auth-info-rows">

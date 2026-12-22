@@ -2,13 +2,13 @@ import {
   CPT_YEAR_DAYS,
   formatMonths,
   fullTimeCpt,
-  preCompletionUsed,
+  optMonthsLeft,
   type AuthorizationPeriodWithJobs,
   type CalendarDay,
 } from "@dogear/shared";
 import { formatLegalDay, periodStatus } from "../../lib/authorization-view";
 import { Meter, ToneTag } from "./parts";
-import { PRE_COMPLETION_TEXT, SCHEDULE_TEXT } from "./PeriodCards";
+import { SCHEDULE_TEXT } from "./PeriodCards";
 
 // Stage 3 summary cards (docs/mockups/Authorization · with CPT, · with
 // pre-completion OPT). Neither is an unemployment count: the CPT total
@@ -56,18 +56,30 @@ export function CptTotalCard({ periods, today }: { periods: AuthorizationPeriodW
   );
 }
 
+// docs/mockups/Authorization · all types, tidier layout: "About 10 of 12
+// months", a sage bar, and how many OPT months are left at the same level.
 export function PreCompletionSummaryCard({ periods, today }: { periods: AuthorizationPeriodWithJobs[]; today: CalendarDay }) {
-  const used = preCompletionUsed(periods, today);
+  const left = optMonthsLeft(periods, today);
+  const used = left?.usedTenths ?? 0;
+  const leftText =
+    left === null || left.daysLeft === 0
+      ? "No OPT months are left"
+      : left.leftTenths === 10
+        ? "About 1 month of OPT is left"
+        : `About ${formatMonths(left.leftTenths)} months of OPT are left`;
   return (
     <section className="panel auth-days" aria-labelledby="auth-pre-title">
       <h2 id="auth-pre-title">Pre-completion OPT</h2>
-      <p className="auth-pre-figure">
-        <span className="auth-big-number">About {formatMonths(used?.tenths ?? 0)} months</span> of your 12
-      </p>
-      <p className="auth-pre-tag">
+      <div className="auth-days-figure">
+        <p>
+          <span className="auth-big-words">About {formatMonths(used)} of 12 months</span>
+        </p>
         <ToneTag tone="neutral">estimate, your EAD card decides</ToneTag>
+      </div>
+      <Meter value={used} max={120} label={`About ${formatMonths(used)} of 12 months of OPT used`} variant="pre" />
+      <p className="auth-small">
+        <strong>{leftText}</strong> at the same degree level. Part-time counts as half. Your EAD card shows your real end date.
       </p>
-      <p className="auth-small">{PRE_COMPLETION_TEXT}</p>
     </section>
   );
 }

@@ -3,7 +3,12 @@
 import {
   AUTHORIZATION_RULES,
   addDays,
+  addMonths,
   countUnemployment,
+  formatMonths,
+  fullTimeCpt,
+  preCompletionUsed,
+  typeInSentence,
   dayNumber,
   hasCounter,
   type AuthorizationPeriodWithJobs,
@@ -124,66 +129,125 @@ export function rightNowText(count: PeriodCount): string {
 
 // CPT: full-time, part-time, and "unset" (no schedule saved, or the part
 // after today). Pre-completion OPT: its whole authorized period.
+// CPT: full-time, part-time, and "unset" (no schedule saved, or the part
+// after today). Pre-completion OPT: its whole authorized period.
 export type SegmentKind = "employed" | "unemployed" | "not_started" | "period" | "cpt_full" | "cpt_part" | "unset" | "pre_completion";
-export type Segment = { kind: SegmentKind; start: CalendarDay; end: CalendarDay; left: number; width: number };
+// cutStart / cutEnd: the period goes on past the window's edge there.
+export type Segment = { kind: SegmentKind; start: CalendarDay; end: CalendarDay; left: number; width: number; cutStart?: boolean; cutEnd?: boolean };
 export type Track = { type: AuthorizationType; label: string; segments: Segment[] };
 export type Tick = { day: CalendarDay; label: string; left: number };
-export type TimelineModel = { tracks: Track[]; ticks: Tick[]; today: number };
+export type TimelineMode = "around" | "all";
+export type TimelineModel = {
+  tracks: Track[];
+  ticks: Tick[];
+  today: number;
+  // "Around today": 12 months back, 24 forward. Null when showing everything.
+  window: { start: CalendarDay; end: CalendarDay } | null;
+  // Periods wholly outside the window (most recent first): listed under the
+  // timeline, never dropped silently.
+  hiddenBefore: AuthorizationPeriodWithJobs[];
+  hiddenAfter: AuthorizationPeriodWithJobs[];
+  // A CPT period on screen has no full-time or part-time saved.
+  unsetCpt: boolean;
+};
 
+// Rows in a fixed order (stage 3 follow-up): CPT, pre-completion OPT, OPT, STEM OPT, then Other.
 const TRACK_ORDER: AuthorizationType[] = ["cpt", "pre_completion_opt", "opt", "stem_opt", "other"];
+export const TIMELINE_MONTHS_BACK = 12;
+export const TIMELINE_MONTHS_FORWARD = 24;
+// No bar narrower than this share of the width (readable, never a sliver).
+const MIN_BAR_PERCENT = 1;
 
-// Positions are percentages of the width, from the earliest start to the
-// latest end (or today), with a little room on both sides.
-export function buildTimeline(periods: AuthorizationPeriodWithJobs[], today: CalendarDay): TimelineModel | null {
+type RawSegment = { kind: SegmentKind; start: CalendarDay; end: CalendarDay };
+
+function periodSegments(period: AuthorizationPeriodWithJobs, today: CalendarDay): RawSegment[] {
+  const end = period.endDate ?? today;
+  const out: RawSegment[] = [];
+  if (period.type === "cpt") {
+    // Up to today in its schedule's color; what has not happened yet is
+    // "not set or not started", like a CPT row with no schedule.
+    const pastEnd = end < today ? end : today;
+    const kind: SegmentKind = period.workSchedule === "full_time" ? "cpt_full" : period.workSchedule === "part_time" ? "cpt_part" : "unset";
+    if (period.startDate <= pastEnd) out.push({ kind, start: period.startDate, end: pastEnd });
+    const futureFrom = period.startDate > today ? period.startDate : addDays(today, 1);
+    if (futureFrom <= end) out.push({ kind: "unset", start: futureFrom, end });
+    return out;
+  }
+  if (period.type === "pre_completion_opt") return [{ kind: "pre_completion", start: period.startDate, end }];
+  if (!hasCounter(period.type)) return [{ kind: "period", start: period.startDate, end }];
+  const count = countUnemployment({ ...period, type: period.type as CountedType }, period.jobs, today);
+  for (const r of count.employedRanges) out.push({ kind: "employed", start: r.start, end: r.end });
+  for (const r of count.unemployedRanges) out.push({ kind: "unemployed", start: r.start, end: r.end });
+  // What has not happened yet: the whole period, or the part after today.
+  const futureFrom = count.status === "not_started" ? period.startDate : addDays(today, 1);
+  if (period.endDate !== null && futureFrom <= period.endDate) out.push({ kind: "not_started", start: futureFrom, end: period.endDate });
+  return out;
+}
+
+// Positions are percentages of the width. Everything: from the earliest
+// start to the latest end (or today), with a little room on both sides.
+// Around today: exactly the window, with bars cut at its edges.
+export function buildTimeline(
+  periods: AuthorizationPeriodWithJobs[],
+  today: CalendarDay,
+  mode: TimelineMode = "all",
+): TimelineModel | null {
   if (periods.length === 0) return null;
-  const firstDay = Math.min(dayNumber(today), ...periods.map((p) => dayNumber(p.startDate)));
-  const lastDay = Math.max(dayNumber(today), ...periods.map((p) => dayNumber(p.endDate ?? today)));
-  const pad = Math.max(15, Math.round((lastDay - firstDay) * 0.03));
-  const axisStart = firstDay - pad;
-  const span = lastDay + 1 + pad - axisStart; // days on the axis
+  const window =
+    mode === "around"
+      ? { start: addMonths(today, -TIMELINE_MONTHS_BACK), end: addMonths(today, TIMELINE_MONTHS_FORWARD) }
+      : null;
+  const endOf = (period: AuthorizationPeriodWithJobs) => period.endDate ?? today;
+  const byRecentEnd = (a: AuthorizationPeriodWithJobs, b: AuthorizationPeriodWithJobs) => (endOf(a) < endOf(b) ? 1 : -1);
+  const hiddenBefore = window ? periods.filter((p) => endOf(p) < window.start).sort(byRecentEnd) : [];
+  const hiddenAfter = window ? periods.filter((p) => p.startDate > window.end).sort((a, b) => (a.startDate < b.startDate ? -1 : 1)) : [];
+  const shown = periods.filter((p) => !hiddenBefore.includes(p) && !hiddenAfter.includes(p));
+
+  let axisStart: number;
+  let span: number;
+  if (window) {
+    axisStart = dayNumber(window.start);
+    span = dayNumber(window.end) + 1 - axisStart;
+  } else {
+    const firstDay = Math.min(dayNumber(today), ...periods.map((p) => dayNumber(p.startDate)));
+    const lastDay = Math.max(dayNumber(today), ...periods.map((p) => dayNumber(p.endDate ?? today)));
+    const pad = Math.max(15, Math.round((lastDay - firstDay) * 0.03));
+    axisStart = firstDay - pad;
+    span = lastDay + 1 + pad - axisStart; // days on the axis
+  }
   const x = (day: CalendarDay) => ((dayNumber(day) - axisStart) / span) * 100;
-  const segment = (kind: SegmentKind, start: CalendarDay, end: CalendarDay): Segment => ({
-    kind,
-    start,
-    end,
-    left: x(start),
-    width: ((dayNumber(end) - dayNumber(start) + 1) / span) * 100,
-  });
+  const place = (raw: RawSegment): Segment | null => {
+    let { start, end } = raw;
+    let cutStart = false;
+    let cutEnd = false;
+    if (window) {
+      if (end < window.start || start > window.end) return null;
+      if (start < window.start) [start, cutStart] = [window.start, true];
+      if (end > window.end) [end, cutEnd] = [window.end, true];
+    }
+    const left = x(start);
+    const width = Math.max(MIN_BAR_PERCENT, ((dayNumber(end) - dayNumber(start) + 1) / span) * 100);
+    return {
+      kind: raw.kind,
+      start,
+      end,
+      // A minimum-width bar near the right edge moves left to stay inside.
+      left: Math.min(left, 100 - width),
+      width,
+      ...(cutStart && { cutStart }),
+      ...(cutEnd && { cutEnd }),
+    };
+  };
 
   const tracks: Track[] = [];
   for (const type of TRACK_ORDER) {
-    const ofType = periods.filter((p) => p.type === type);
-    if (ofType.length === 0) continue;
-    const segments: Segment[] = [];
-    for (const period of ofType) {
-      const end = period.endDate ?? today;
-      if (period.type === "cpt") {
-        // Up to today in its schedule's color; what has not happened yet is
-        // "not set or not started", like a CPT row with no schedule.
-        const pastEnd = end < today ? end : today;
-        const kind: SegmentKind = period.workSchedule === "full_time" ? "cpt_full" : period.workSchedule === "part_time" ? "cpt_part" : "unset";
-        if (period.startDate <= pastEnd) segments.push(segment(kind, period.startDate, pastEnd));
-        const futureFrom = period.startDate > today ? period.startDate : addDays(today, 1);
-        if (futureFrom <= end) segments.push(segment("unset", futureFrom, end));
-        continue;
-      }
-      if (period.type === "pre_completion_opt") {
-        segments.push(segment("pre_completion", period.startDate, end));
-        continue;
-      }
-      if (!hasCounter(period.type)) {
-        segments.push(segment("period", period.startDate, end));
-        continue;
-      }
-      const count = countUnemployment({ ...period, type: period.type as CountedType }, period.jobs, today);
-      for (const r of count.employedRanges) segments.push(segment("employed", r.start, r.end));
-      for (const r of count.unemployedRanges) segments.push(segment("unemployed", r.start, r.end));
-      // What has not happened yet: the whole period, or the part after today.
-      const futureFrom = count.status === "not_started" ? period.startDate : addDays(today, 1);
-      if (period.endDate !== null && futureFrom <= period.endDate) segments.push(segment("not_started", futureFrom, period.endDate));
-    }
-    segments.sort((a, b) => a.left - b.left);
-    tracks.push({ type, label: TYPE_LABELS[type], segments });
+    const segments = shown
+      .filter((p) => p.type === type)
+      .flatMap((p) => periodSegments(p, today))
+      .map(place)
+      .filter((s): s is Segment => s !== null)
+      .sort((a, b) => a.left - b.left);
+    if (segments.length > 0) tracks.push({ type, label: TYPE_LABELS[type], segments });
   }
 
   // A tick on Jan 1 and Jul 1 of each year on the axis.
@@ -198,7 +262,103 @@ export function buildTimeline(periods: AuthorizationPeriodWithJobs[], today: Cal
     }
   }
 
-  return { tracks, ticks, today: x(today) + 0.5 / span * 100 };
+  const unsetCpt = shown.some((p) => p.type === "cpt" && p.workSchedule === null);
+  return { tracks, ticks, today: x(today) + (0.5 / span) * 100, window, hiddenBefore, hiddenAfter, unsetCpt };
+}
+
+// "Dec 2025".
+export const formatMonthYear = (day: CalendarDay) => {
+  const [y, m] = parts(day);
+  return `${MONTHS[m - 1]} ${y}`;
+};
+
+// "CPT 2025, pre-completion OPT 2024": type and end year, once each.
+function periodNames(periods: AuthorizationPeriodWithJobs[]): string {
+  const names: string[] = [];
+  for (const period of periods) {
+    const name = `${typeInSentence(period.type)} ${(period.endDate ?? period.startDate).slice(0, 4)}`;
+    if (!names.includes(name)) names.push(name);
+  }
+  return names.join(", ");
+}
+
+// The line under the timeline while it shows "Around today".
+export function timelineNote(model: TimelineModel): string | null {
+  if (!model.window) return null;
+  const parts = [`Showing ${formatMonthYear(model.window.start)} to ${formatMonthYear(model.window.end)}.`];
+  const n = model.hiddenBefore.length;
+  if (n > 0) parts.push(`${n === 1 ? "1 earlier period is" : `${n} earlier periods are`} not shown (${periodNames(model.hiddenBefore)}).`);
+  const m = model.hiddenAfter.length;
+  if (m > 0) parts.push(`${m === 1 ? "1 later period is" : `${m} later periods are`} not shown (${periodNames(model.hiddenAfter)}).`);
+  return parts.join(" ");
+}
+
+// --- Full-size cards and "Other periods" (stage 3 follow-up) ------------------
+
+const FULL_SIZE_TYPES: AuthorizationType[] = ["cpt", "pre_completion_opt", "opt", "stem_opt"];
+
+// docs/mockups/Authorization · section order. At most two full-size cards,
+// LEFT then RIGHT (reading order): what is active now (else the period that
+// ended most recently), then the one coming up next (soonest start). Two
+// active at once are both full size and no previous card shows. Other
+// periods are never full size. Everything else is "Other periods".
+export function pickFullSize<P extends AuthorizationPeriodWithJobs>(periods: P[], today: CalendarDay): { full: P[]; others: P[] } {
+  const eligible = periods.filter((p) => FULL_SIZE_TYPES.includes(p.type));
+  const byStart = (a: P, b: P) => (a.startDate === b.startDate ? (a.id < b.id ? -1 : 1) : a.startDate < b.startDate ? -1 : 1);
+  const active = eligible.filter((p) => periodStatus(p, today) === "running").sort(byStart);
+  const upcoming = eligible.filter((p) => periodStatus(p, today) === "not_started").sort(byStart);
+  const ended = eligible
+    .filter((p) => periodStatus(p, today) === "ended")
+    .sort((a, b) => ((a.endDate ?? "") < (b.endDate ?? "") ? 1 : -1));
+  const full =
+    active.length >= 2
+      ? active.slice(0, 2)
+      : [active[0] ?? ended[0], upcoming[0]].filter((p): p is P => p !== undefined);
+  return { full, others: periods.filter((p) => !full.includes(p)) };
+}
+
+export type PeriodGroup<P extends AuthorizationPeriodWithJobs = AuthorizationPeriodWithJobs> = { type: AuthorizationType; periods: P[] };
+
+// "Other periods", option C: one group per type; groups with an active or
+// coming-up period first (soonest start), then all-ended groups (most
+// recent end first). Rows newest first.
+export function otherGroups<P extends AuthorizationPeriodWithJobs>(others: P[], today: CalendarDay): PeriodGroup<P>[] {
+  const groups = TRACK_ORDER.map((type) => ({
+    type,
+    periods: others.filter((p) => p.type === type).sort((a, b) => (a.startDate < b.startDate ? 1 : -1)),
+  })).filter((g) => g.periods.length > 0);
+  const live = (g: PeriodGroup<P>) => g.periods.filter((p) => periodStatus(p, today) !== "ended");
+  const soonest = (g: PeriodGroup<P>) => live(g).map((p) => p.startDate).sort()[0]!;
+  const latestEnd = (g: PeriodGroup<P>) => g.periods.map((p) => p.endDate ?? today).sort().at(-1)!;
+  return [
+    ...groups.filter((g) => live(g).length > 0).sort((a, b) => (soonest(a) < soonest(b) ? -1 : 1)),
+    ...groups.filter((g) => live(g).length === 0).sort((a, b) => (latestEnd(a) < latestEnd(b) ? 1 : -1)),
+  ];
+}
+
+export type GroupTag = "active" | "coming_up" | null;
+
+// One summary line per group: "1 period", a quiet sub text, and a tag only
+// for Active or Coming up (ended is quiet text, no tag).
+export function groupSummary(group: PeriodGroup, today: CalendarDay): { count: string; sub: string; tag: GroupTag } {
+  const n = group.periods.length;
+  const count = n === 1 ? "1 period" : `${n} periods`;
+  const statuses = group.periods.map((p) => periodStatus(p, today));
+  const tag: GroupTag = statuses.includes("running") ? "active" : statuses.includes("not_started") ? "coming_up" : null;
+  const coming = group.periods.filter((p) => periodStatus(p, today) === "not_started").map((p) => p.startDate).sort()[0];
+  const lastEnd = group.periods.map((p) => p.endDate ?? today).sort().at(-1)!;
+  const when = coming ? `Starts ${formatLegalDay(coming)}` : tag === "active" ? null : `Ended ${formatMonthYear(lastEnd)}`;
+  const bits: string[] = [];
+  if (group.type === "cpt") {
+    const days = fullTimeCpt(group.periods, today).days;
+    if (n === 1 && when) bits.push(when);
+    if (days > 0) bits.push(`${days} days of full-time`);
+  } else if (group.type === "pre_completion_opt") {
+    bits.push(`About ${formatMonths(preCompletionUsed(group.periods, today)?.tenths ?? 0)} of your 12 months`);
+  } else if (when) {
+    bits.push(when);
+  }
+  return { count, sub: bits.join(" · "), tag };
 }
 
 // The STEM line under the OPT counter (stage 1 wording; STEM itself comes in stage 2).

@@ -9,6 +9,7 @@ import {
   createPeriodSchema,
   EMPLOYER_MAX,
   findBaseOpt,
+  hasCounter,
   formatMonths,
   optEndTooLong,
   optMonthsLeft,
@@ -54,11 +55,11 @@ import {
   useUpdateJob,
   useUpdatePeriod,
 } from "../../lib/authorization";
-import { deleteAllSummary, formatLegalDay, PRIOR_DAYS_LABEL, TYPE_LABELS } from "../../lib/authorization-view";
+import { deleteAllSummary, formatLegalDay, formatRange, PRIOR_DAYS_LABEL, TYPE_LABELS } from "../../lib/authorization-view";
 import { FormError } from "../FormError";
 import { JobsStepDialog, showsJobsStep } from "./JobsStep";
 import { TypePill } from "./parts";
-import { ALL_OPT_MONTHS_USED } from "./PeriodCards";
+import { ALL_OPT_MONTHS_USED, OLD_JOBS_NOTE } from "./PeriodCards";
 
 type FieldErrors = Partial<Record<string, string>>;
 
@@ -193,11 +194,14 @@ export function PeriodDialog({
   onClose,
   periods,
   today,
+  onEditJob,
 }: {
   state: PeriodDialogState | null;
   onClose: () => void;
   periods: AuthorizationPeriodWithJobs[];
   today: string;
+  // An old job on a CPT or Other period (listed in its Edit dialog).
+  onEditJob?: (period: AuthorizationPeriodWithJobs, job: EmploymentRecord) => void;
 }) {
   // A newly saved OPT/STEM period that has started: step 2, "your jobs".
   const [saved, setSaved] = useState<AuthorizationPeriodWithJobs | null>(null);
@@ -257,6 +261,7 @@ export function PeriodDialog({
                   : undefined
               }
               onDone={onClose}
+              onEditJob={onEditJob}
               onCreated={(period) => (showsJobsStep(period, today) ? setSaved(period) : onClose())}
             />
           </div>
@@ -276,7 +281,9 @@ function PeriodForm({
   onChangeType,
   onDone,
   onCreated,
+  onEditJob,
 }: {
+  onEditJob?: (period: AuthorizationPeriodWithJobs, job: EmploymentRecord) => void;
   state: PeriodDialogState;
   // Chosen in step 1 (or the period's own type when editing).
   type: AuthorizationType;
@@ -566,6 +573,32 @@ function PeriodForm({
       <Field label="Note" hint="Optional" error={fieldErrors.note} wide>
         <textarea rows={3} maxLength={PERIOD_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
+
+      {/* Jobs saved on a CPT or Other period before jobs were limited to OPT
+          and STEM OPT: kept, never counted; Edit opens each (it can delete). */}
+      {editing && !hasCounter(editing.type) && editing.jobs.length > 0 && (
+        <section className="form-wide auth-old-jobs" aria-label="Jobs">
+          <h3>Jobs</h3>
+          <p className="auth-small auth-note">{OLD_JOBS_NOTE}</p>
+          <ul className="auth-list auth-jobs">
+            {editing.jobs.map((job) => (
+              <li key={job.id} className="auth-job">
+                <p>
+                  <strong>{job.employer}</strong>
+                </p>
+                <p className="auth-small">
+                  {formatRange(job.startDate, job.endDate, "present")} · {job.hoursPerWeek} hours a week
+                </p>
+                {onEditJob && (
+                  <button type="button" className="link-button auth-job-edit" onClick={() => onEditJob(editing, job)}>
+                    Edit<span className="visually-hidden"> {job.employer}</span>
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="form-wide">
         <FormError message={formError} />
