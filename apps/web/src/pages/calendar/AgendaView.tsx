@@ -1,6 +1,7 @@
 import { agendaRange, type CalendarDay } from "@dogear/shared";
 import {
   agendaDayLabel,
+  authorizationLabel,
   dayPanelTitle,
   formatWallTime,
   groupAgenda,
@@ -59,18 +60,14 @@ export function AgendaView({
                 >
                   <span className="cal-agenda-date">
                     {overdue ? overdueDayLabel(item.day) : agendaDayLabel(item.day, today)}
-                    {item.time && (
-                      <>
-                        {" · "}
-                        <br />
-                        {formatWallTime(item.time)}
-                      </>
-                    )}
+                    {item.time && <span className="cal-agenda-time">{formatWallTime(item.time)}</span>}
                   </span>
                   <span className="cal-tile-body">
                     <span className="cal-item-tagline">
                       <ItemTag item={item} overdue={overdue} />
-                      <span className="cal-item-title">{itemTitle(item)}</span>
+                      <span className="cal-item-title">
+                        {item.kind === "authorization" ? authorizationLabel(item.date, "short") : itemTitle(item)}
+                      </span>
                     </span>
                     {detail && <span className="cal-item-detail">{detail}</span>}
                   </span>
@@ -98,7 +95,7 @@ export function AgendaView({
     // No visible title (updated mockup): the card starts with its first
     // group; the region is named for screen readers. The range stays 60 days.
     <section className="panel cal-agenda" aria-label="Agenda">
-      {groups.overdue.length > 0 && section("cal-g-overdue", "Overdue", "Follow-ups you missed", groups.overdue, null, true)}
+      {groups.overdue.length > 0 && section("cal-g-overdue", "Overdue", "Missed follow-ups", groups.overdue, null, true)}
       {section("cal-g-today", "Today", dayPanelTitle(today), groups.today, "Nothing today.")}
       {range.thisWeek &&
         section("cal-g-week", "This week", rangeLabel(range.thisWeek.start, range.thisWeek.end), groups.thisWeek, "Nothing this week.")}

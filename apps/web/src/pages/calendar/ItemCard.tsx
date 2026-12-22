@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import type { InterviewType } from "@dogear/shared";
+import { BUILTIN_CATEGORY_NAMES, type InterviewType } from "@dogear/shared";
 import { authorizationLabel, cardDayLabel, formatWallTime, interviewWhen, type CalendarItem } from "../../lib/calendar-view";
 import { INTERVIEW_TYPE_LABELS, STATUS_LABELS } from "../../lib/labels";
 import { safeHttpUrl } from "../../lib/links";
@@ -179,6 +179,8 @@ export function ItemCard({
     if (item.event.note) fields.push({ term: "Note", value: item.event.note });
   } else {
     title = authorizationLabel(item.date, "long");
+    subtitle = BUILTIN_CATEGORY_NAMES.authorization;
+    fields.push({ term: "Note", value: "Estimate, confirm with your DSO" });
   }
 
   return (
@@ -200,7 +202,6 @@ export function ItemCard({
       </h2>
       {subtitle && <p className="cal-card-sub">{subtitle}</p>}
       <p className="cal-card-when">{when}</p>
-      {item.kind === "authorization" && <p className="cal-card-note">Estimate, confirm with your DSO</p>}
       {fields.length > 0 && (
         <dl className="cal-card-fields">
           {fields.map((f) => (
@@ -215,7 +216,7 @@ export function ItemCard({
         {item.kind === "follow_up" && (
           <button
             type="button"
-            className="button-secondary"
+            className="button-primary"
             aria-label={`Mark done: ${item.followUp.company} follow-up`}
             disabled={markingDone}
             onClick={() => {
@@ -227,12 +228,14 @@ export function ItemCard({
           </button>
         )}
         {(item.kind === "interview" || item.kind === "follow_up") && (
-          <Link className="button-secondary cal-card-link" to={`/tracker/${item.kind === "interview" ? item.interview.applicationId : item.followUp.applicationId}`}>
+          <Link
+            className={`${item.kind === "follow_up" ? "button-secondary" : "button-primary"} cal-card-link`}
+            to={`/tracker/${item.kind === "interview" ? item.interview.applicationId : item.followUp.applicationId}`}>
             Open in Tracker
           </Link>
         )}
         {item.kind === "authorization" && (
-          <Link className="button-secondary cal-card-link" to="/authorization">
+          <Link className="button-primary cal-card-link" to="/authorization">
             Open Authorization
           </Link>
         )}
@@ -257,7 +260,7 @@ export function ItemCard({
             <>
               <button
                 type="button"
-                className="button-secondary"
+                className="button-primary"
                 onClick={() => {
                   closeRef.current(true);
                   onEdit(item);

@@ -272,12 +272,14 @@ describe("agenda view", () => {
     const agenda = await screen.findByRole("region", { name: "Agenda" });
     await waitFor(() => expect(within(agenda).getByRole("region", { name: "Overdue" })).toBeTruthy());
     const overdue = within(agenda).getByRole("region", { name: "Overdue" });
-    expect(overdue.textContent).toContain("Follow-ups you missed");
+    expect(overdue.textContent).toContain("Missed follow-ups"); // mockup "agenda rows open a card"
     expect(within(overdue).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       expect.stringContaining("Dec 3"),
       expect.stringContaining("Dec 18"),
     ]);
-    expect(overdue.textContent).toContain("Backend engineer · 4 days ago");
+    // Rows show the role only; the rest is in the card.
+    expect(overdue.textContent).toContain("Backend engineer");
+    expect(overdue.textContent).not.toContain("days ago");
     expect(overdue.textContent).not.toContain("Hooli"); // a past interview is not overdue
 
     const today = within(agenda).getByRole("region", { name: "Today" });
@@ -288,7 +290,7 @@ describe("agenda view", () => {
     expect(week.textContent).toContain("Dec 23 – 27");
     expect(within(week).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
       expect.stringMatching(/^Wed 23.*Follow-up.*Initech.*Data engineer/),
-      expect.stringMatching(/^Thu 24 · 2:00 PM.*Interview.*Umbrella.*Software engineer · 45 min · Technical/),
+      expect.stringMatching(/^Thu 242:00 PMInterviewUmbrellaSoftware engineer$/),
       expect.stringMatching(/^Thu 24.*Follow-up.*Globex/),
     ]);
 
@@ -297,8 +299,8 @@ describe("agenda view", () => {
     const rows = within(later).getAllByRole("listitem");
     expect(rows.map((li) => li.textContent)).toEqual([
       expect.stringMatching(/^Mon 28.*Wayne/),
-      expect.stringMatching(/^Wed 30 · 11:00 AM.*Stark.*60 min · Onsite/),
-      expect.stringMatching(/^Fri Jan 1.*Authorization.*OPT period ends.*Estimate, confirm with your DSO/),
+      expect.stringMatching(/^Wed 3011:00 AMInterviewStarkSoftware engineer$/),
+      expect.stringMatching(/^Fri Jan 1AuthorizationOPT endsEstimate$/),
     ]);
     // Rows open a card; the links moved into it. Only follow-ups keep Mark done on the row.
     for (const row of rows) expect(within(row).queryByRole("link")).toBeNull();
@@ -618,12 +620,17 @@ describe("agenda: rows open a card", () => {
 
   it("authorization card: pill, title, full date, the estimate line, Open Authorization", async () => {
     await openAgenda();
-    fireEvent.click(tileButton("OPT period ends"));
+    fireEvent.click(tileButton("OPT ends"));
     const c = screen.getByRole("dialog", { name: "OPT period ends" });
     expect(c.textContent).toContain("Authorization");
     expect(c.textContent).toContain("Friday, Jan 1, 2027");
-    expect(c.textContent).toContain("Estimate, confirm with your DSO");
-    expect(within(c).getByRole("link", { name: "Open Authorization" }).getAttribute("href")).toBe("/authorization");
+    // Mockup: subtitle "Authorization dates", the estimate line as a Note row, Open Authorization as the main button.
+    expect(c.querySelector(".cal-card-sub")!.textContent).toBe("Authorization dates");
+    const note = [...c.querySelectorAll("dt")].find((dt) => dt.textContent === "Note")!.nextElementSibling!;
+    expect(note.textContent).toBe("Estimate, confirm with your DSO");
+    const open = within(c).getByRole("link", { name: "Open Authorization" });
+    expect(open.getAttribute("href")).toBe("/authorization");
+    expect(open.className).toContain("button-primary");
   });
 
   it("own event card keeps Edit and Delete", async () => {
@@ -706,5 +713,36 @@ describe("month view: chips open the same card", () => {
     // The day panel still works as before.
     fireEvent.click(dayButton(/^Thursday, December 24, 2026/));
     expect(within(dayPanel()).getAllByRole("link", { name: "Open in Tracker" })).toHaveLength(2);
+  });
+});
+
+describe("cards follow the mockup's buttons", () => {
+  const rowOf = (text: string) => screen.getAllByRole("listitem").find((li) => li.classList.contains("cal-tile") && li.textContent!.includes(text))!;
+  const tileButton = (text: string) => rowOf(text).querySelector<HTMLButtonElement>(".cal-tile-main")!;
+  async function openAgenda() {
+    mockupData();
+    renderPage("/calendar?view=agenda");
+    await screen.findByRole("region", { name: "Overdue" });
+  }
+
+  it("interview: Open in Tracker is the main (filled) button; × is a labelled bordered button", async () => {
+    await openAgenda();
+    fireEvent.click(tileButton("Umbrella"));
+    const c = screen.getByRole("dialog");
+    expect(within(c).getByRole("link", { name: "Open in Tracker" }).className).toContain("button-primary");
+    expect(within(c).getByRole("button", { name: "Close" }).className).toContain("cal-card-close");
+  });
+
+  it("follow-up: Mark done is the main button, Open in Tracker the second", async () => {
+    await openAgenda();
+    fireEvent.click(tileButton("Globex"));
+    const c = screen.getByRole("dialog");
+    expect(within(c).getByRole("button", { name: "Mark done: Globex follow-up" }).className).toContain("button-primary");
+    expect(within(c).getByRole("link", { name: "Open in Tracker" }).className).toContain("button-secondary");
+  });
+
+  it("the agenda row's time sits under its day, with no dot", async () => {
+    await openAgenda();
+    expect(rowOf("Umbrella").querySelector(".cal-agenda-date")!.textContent).toBe("Thu 242:00 PM");
   });
 });

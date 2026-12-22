@@ -32,6 +32,13 @@ export function itemTitle(item: CalendarItem): string {
 
 // The line under a row's title.
 export function itemDetail(item: CalendarItem, variant: "panel" | "agenda", today: CalendarDay, overdue: boolean): string | null {
+  // Agenda tiles (mockup "agenda rows open a card"): the role only, or
+  // "Estimate"; the rest is in the card.
+  if (variant === "agenda") {
+    if (item.kind === "interview") return item.interview.roleTitle;
+    if (item.kind === "follow_up") return item.followUp.roleTitle;
+    if (item.kind === "authorization") return "Estimate";
+  }
   switch (item.kind) {
     case "interview":
       return interviewDetail(item, variant === "agenda");
