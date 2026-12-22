@@ -10,7 +10,8 @@ import {
 } from "../../lib/calendar-view";
 import { ItemRow } from "./ItemRow";
 
-// Agenda (mockup "Calendar · agenda view"): Overdue (missed follow-ups only),
+// Agenda (mockup "Calendar · agenda view", updated: no title row, no
+// dividers, space only): Overdue (missed follow-ups only),
 // Today, This week (through Sunday), Later (through 60 days). Past interviews,
 // events and dates are not listed; they stay on the Month view.
 export function AgendaView({
@@ -68,11 +69,9 @@ export function AgendaView({
   );
 
   return (
-    <section className="panel cal-agenda" aria-labelledby="cal-agenda-title">
-      <div className="cal-agenda-top">
-        <h2 id="cal-agenda-title">Coming up</h2>
-        <span className="muted">Next 60 days</span>
-      </div>
+    // No visible title (updated mockup): the card starts with its first
+    // group; the region is named for screen readers. The range stays 60 days.
+    <section className="panel cal-agenda" aria-label="Agenda">
       {groups.overdue.length > 0 && section("cal-g-overdue", "Overdue", "Follow-ups you missed", groups.overdue, null, true)}
       {section("cal-g-today", "Today", dayPanelTitle(today), groups.today, "Nothing today.")}
       {range.thisWeek &&

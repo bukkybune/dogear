@@ -268,8 +268,7 @@ describe("agenda view", () => {
   it("Overdue (missed follow-ups only), Today, This week, Later, next 60 days (the mockup)", async () => {
     mockupData();
     renderPage("/calendar?view=agenda");
-    const agenda = await screen.findByRole("region", { name: "Coming up" });
-    expect(agenda.textContent).toContain("Next 60 days");
+    const agenda = await screen.findByRole("region", { name: "Agenda" });
     await waitFor(() => expect(within(agenda).getByRole("region", { name: "Overdue" })).toBeTruthy());
     const overdue = within(agenda).getByRole("region", { name: "Overdue" });
     expect(overdue.textContent).toContain("Follow-ups you missed");
@@ -305,9 +304,20 @@ describe("agenda view", () => {
     expect(within(rows[1]!).queryByRole("button", { name: /Mark done/ })).toBeNull();
   });
 
+  it("updated mockup: no 'Coming up' title and no 'Next 60 days' note; the card starts with the first group heading", async () => {
+    mockupData();
+    renderPage("/calendar?view=agenda");
+    const agenda = await screen.findByRole("region", { name: "Agenda" });
+    await waitFor(() => expect(within(agenda).getByRole("region", { name: "Overdue" })).toBeTruthy());
+    expect(agenda.textContent).not.toContain("Coming up");
+    expect(agenda.textContent).not.toContain("Next 60 days");
+    expect(within(agenda).queryByRole("heading", { level: 2 })).toBeNull();
+    expect(agenda.firstElementChild!.querySelector("h3")!.textContent).toBe("Overdue");
+  });
+
   it("asks for a range that ends 60 days ahead", async () => {
     renderPage("/calendar?view=agenda");
-    await screen.findByRole("region", { name: "Coming up" });
+    await screen.findByRole("region", { name: "Agenda" });
     await waitFor(() => expect(mocked.getCalendar).toHaveBeenCalledWith("2026-01-17", "2027-02-20"));
   });
 
@@ -325,7 +335,7 @@ describe("agenda view", () => {
     const toggle = screen.getByRole("group", { name: "View" });
     expect(within(toggle).getByRole("button", { name: "Month" }).getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(within(toggle).getByRole("button", { name: "Agenda" }));
-    expect(await screen.findByRole("region", { name: "Coming up" })).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Agenda" })).toBeTruthy();
     expect(screen.queryByRole("table")).toBeNull();
   });
 });

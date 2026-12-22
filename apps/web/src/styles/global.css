@@ -3456,24 +3456,15 @@ dialog {
 .cal-agenda {
   max-width: 920px;
 }
-.cal-agenda-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-.cal-agenda-top h2 {
-  margin: 0;
-}
-.cal-agenda-group {
-  margin-top: 18px;
+/* Space only between groups and rows: no lines (updated mockup). */
+.cal-agenda-group + .cal-agenda-group {
+  margin-top: 28px;
 }
 .cal-agenda-head {
   display: flex;
   align-items: baseline;
   gap: 10px;
-  padding-bottom: 4px;
-  border-bottom: 1px dashed var(--border);
+  padding-bottom: 2px;
 }
 .cal-agenda-head h3 {
   margin: 0;
@@ -3492,8 +3483,7 @@ dialog {
   display: grid;
   grid-template-columns: 90px minmax(0, 1fr);
   gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px dashed var(--border);
+  padding: 10px 0;
 }
 .cal-agenda-date {
   font-size: 0.875rem;
