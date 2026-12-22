@@ -1,0 +1,71 @@
+// Property (g): the ordering rule (full-size vs collapsed) is the same for
+// every shuffle of the same data, never shows a period twice, and every
+// period is shown exactly once (full size or in one "Other periods" group).
+// Seeded; PROP_RUNS / PROP_SEED as in packages/shared properties.test.ts.
+import * as fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import type { AuthorizationPeriodWithJobs, AuthorizationType } from "@dogear/shared";
+import { otherGroups, pickFullSize } from "./authorization-view";
+
+const SEED = Number(process.env.PROP_SEED ?? 20261222);
+const RUNS = Number(process.env.PROP_RUNS ?? 1500);
+const BASE = Math.round(Date.UTC(2023, 0, 1) / 86_400_000);
+const day = (offset: number) => new Date((BASE + offset) * 86_400_000).toISOString().slice(0, 10);
+const TYPES: AuthorizationType[] = ["opt", "stem_opt", "cpt", "pre_completion_opt", "other"];
+
+const userArb = fc
+  .record({
+    periods: fc.array(
+      fc.record({
+        type: fc.constantFrom(...TYPES),
+        start: fc.integer({ min: 0, max: 2900 }),
+        length: fc.option(fc.integer({ min: 0, max: 800 }), { freq: 4 }),
+      }),
+      { maxLength: 6 },
+    ),
+    today: fc.integer({ min: 0, max: 2900 }),
+  })
+  .map(({ periods, today }) => ({
+    periods: periods.map(
+      (p, i): AuthorizationPeriodWithJobs => ({
+        id: `p${i}`,
+        type: p.type,
+        startDate: day(p.start),
+        endDate: p.length === null ? null : day(p.start + p.length),
+        note: null,
+        priorUnemploymentDays: null,
+        employer: null,
+        workSchedule: p.type === "cpt" || p.type === "pre_completion_opt" ? "full_time" : null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        jobs: [],
+      }),
+    ),
+    today: day(today),
+  }));
+
+const layout = (periods: AuthorizationPeriodWithJobs[], today: string) => {
+  const { full, others } = pickFullSize(periods, today);
+  return { full: full.map((p) => p.id), groups: otherGroups(others, today).map((g) => ({ type: g.type, ids: g.periods.map((p) => p.id) })) };
+};
+
+describe(`property (g): the ordering rule (seed ${SEED}, ${RUNS} runs)`, () => {
+  it("is the same for every shuffle, shows each period exactly once, and at most two full size", async () => {
+    await fc.assert(
+      fc.property(userArb, fc.array(fc.nat(1000), { minLength: 1, maxLength: 8 }), ({ periods, today }, keys) => {
+        const before = layout(periods, today);
+        const shuffled = periods
+          .map((p, i) => ({ p, k: keys[i % keys.length]! + i / 1000 }))
+          .sort((a, b) => a.k - b.k)
+          .map((x) => x.p);
+        expect(layout(shuffled, today)).toEqual(before);
+        const shown = [...before.full, ...before.groups.flatMap((g) => g.ids)];
+        expect(new Set(shown).size).toBe(shown.length); // never twice
+        expect([...shown].sort()).toEqual(periods.map((p) => p.id).sort()); // never dropped
+        expect(before.full.length).toBeLessThanOrEqual(2);
+        expect(new Set(before.groups.map((g) => g.type)).size).toBe(before.groups.length); // one group per type
+      }),
+      { seed: SEED, numRuns: RUNS },
+    );
+  });
+});

@@ -297,6 +297,9 @@ export function timelineNote(model: TimelineModel): string | null {
 
 // --- Full-size cards and "Other periods" (stage 3 follow-up) ------------------
 
+// -1, 0 or 1, for sort chains.
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 const FULL_SIZE_TYPES: AuthorizationType[] = ["cpt", "pre_completion_opt", "opt", "stem_opt"];
 
 // docs/mockups/Authorization · section order. At most two full-size cards,
@@ -309,9 +312,11 @@ export function pickFullSize<P extends AuthorizationPeriodWithJobs>(periods: P[]
   const byStart = (a: P, b: P) => (a.startDate === b.startDate ? (a.id < b.id ? -1 : 1) : a.startDate < b.startDate ? -1 : 1);
   const active = eligible.filter((p) => periodStatus(p, today) === "running").sort(byStart);
   const upcoming = eligible.filter((p) => periodStatus(p, today) === "not_started").sort(byStart);
+  // The latest end first; on a tie the later start, then the id, so the
+  // choice never depends on the order the periods were added.
   const ended = eligible
     .filter((p) => periodStatus(p, today) === "ended")
-    .sort((a, b) => ((a.endDate ?? "") < (b.endDate ?? "") ? 1 : -1));
+    .sort((a, b) => cmp(b.endDate ?? "", a.endDate ?? "") || cmp(b.startDate, a.startDate) || cmp(a.id, b.id));
   const full =
     active.length >= 2
       ? active.slice(0, 2)
@@ -327,7 +332,10 @@ export type PeriodGroup<P extends AuthorizationPeriodWithJobs = AuthorizationPer
 export function otherGroups<P extends AuthorizationPeriodWithJobs>(others: P[], today: CalendarDay): PeriodGroup<P>[] {
   const groups = TRACK_ORDER.map((type) => ({
     type,
-    periods: others.filter((p) => p.type === type).sort((a, b) => (a.startDate < b.startDate ? 1 : -1)),
+    // Newest start first; ties by end date, then id (never by input order).
+    periods: others
+      .filter((p) => p.type === type)
+      .sort((a, b) => cmp(b.startDate, a.startDate) || cmp(b.endDate ?? "9999", a.endDate ?? "9999") || cmp(a.id, b.id)),
   })).filter((g) => g.periods.length > 0);
   const live = (g: PeriodGroup<P>) => g.periods.filter((p) => periodStatus(p, today) !== "ended");
   const soonest = (g: PeriodGroup<P>) => live(g).map((p) => p.startDate).sort()[0]!;

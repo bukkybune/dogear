@@ -207,3 +207,20 @@ describe("timeline window: around today (12 months back, 24 forward) or everythi
     expect(timelineNote(none)).toBe("Showing Dec 2025 to Dec 2028.");
   });
 });
+
+describe("ties never depend on the order periods were added (found by the ordering property)", () => {
+  it("two periods that ended the same day: the same one is full size either way", () => {
+    const a = p("a", "cpt", "2025-01-01", "2025-08-08");
+    const b = p("b", "cpt", "2025-05-19", "2025-08-08");
+    expect(ids(pickFullSize([a, b], TODAY).full)).toEqual(ids(pickFullSize([b, a], TODAY).full));
+    // The later start wins the tie (the more recent period).
+    expect(ids(pickFullSize([a, b], TODAY).full)).toEqual(["b"]);
+  });
+
+  it("rows with the same start date keep one order", () => {
+    const a = p("a", "cpt", "2030-08-26", null);
+    const b = p("b", "cpt", "2030-08-26", null);
+    const rows = (list: AuthorizationPeriodWithJobs[]) => otherGroups(list, TODAY).flatMap((g) => ids(g.periods));
+    expect(rows([a, b])).toEqual(rows([b, a]));
+  });
+});
