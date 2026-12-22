@@ -1,3 +1,9 @@
+/* Breakpoints (responsive slice 1), defined once; src/lib/breakpoints.ts has
+   the same numbers for JS. Media queries cannot read variables, so use:
+     phone   (max-width: 699px)                          under 700px
+     tablet  (min-width: 700px) and (max-width: 1100px)  700 to 1100px
+     desktop (min-width: 1101px)                         over 1100px
+   Older page-level queries (560, 600, 900) belong to their own slices. */
 /* Paper journal palette and type, from docs/design.md. */
 :root {
   --page: #f1e9da;
@@ -40,6 +46,11 @@
   --board-card-radius: 14px 18px 12px 20px;
   --board-pill-radius: 12px 16px 10px 18px;
   --rail-width: 60px;
+
+  /* The phone tab bar: 52px tabs + 4px padding above and below + the border. */
+  --tabbar-height: 61px;
+  /* The rail (tablet, folded desktop sidebar). */
+  --nav-rail-width: 84px;
 
   /* Status pills (text on background; Saved also has a border). */
   --status-saved-fg: #4a3c30;
@@ -314,11 +325,51 @@ a {
   border-right: 1px solid var(--border);
 }
 
+/* The name and, on desktop, the collapse button. */
+.sidebar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 28px 8px;
+}
+
 .sidebar-brand {
-  margin: 0 0 32px 8px;
+  margin: 0;
   font-family: var(--font-heading);
   font-size: 1.625rem;
   font-weight: 600;
+}
+
+.brand-short {
+  display: none;
+}
+
+/* « and »: fold the desktop sidebar into the rail and back. */
+.sidebar-collapse {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--text-muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
+  cursor: pointer;
+}
+
+.sidebar-collapse:hover {
+  color: var(--text);
+  background: var(--card);
+  border-color: var(--border);
+}
+
+/* Icons show in the rail and the phone tab bar, not in the open sidebar. */
+.nav-icon {
+  display: none;
+  flex: none;
 }
 
 .sidebar-nav {
@@ -366,6 +417,10 @@ a {
 }
 
 .sidebar-signout {
+  /* A 44px tap target; the text looks the same. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   padding: 0;
   font: inherit;
   font-size: 0.875rem;
@@ -421,54 +476,170 @@ a {
   border-top: 1px dashed var(--border);
 }
 
-/* Narrow screens: the sidebar becomes a bar across the top. */
-@media (max-width: 720px) {
+/* Settings' Account section (Sign out) is for phones only: elsewhere the
+   sidebar or rail has Sign out. */
+.settings-account {
+  display: none;
+}
+
+/* The rail: tablet (always) and the folded desktop sidebar. One set of rules
+   (the shell adds .app-shell--rail), so the two can never drift apart. */
+.app-shell--rail {
+  grid-template-columns: var(--nav-rail-width) minmax(0, 1fr);
+}
+
+.app-shell--rail .sidebar {
+  padding: 16px 6px;
+}
+
+.app-shell--rail .sidebar-top {
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 20px;
+}
+
+.app-shell--rail .brand-full {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.app-shell--rail .brand-short {
+  display: block;
+  font-size: 1.75rem;
+  text-align: center;
+}
+
+.app-shell--rail .sidebar-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 60px;
+  padding: 8px 2px;
+  text-align: center;
+}
+
+.app-shell--rail .nav-icon {
+  display: block;
+}
+
+.app-shell--rail .nav-label {
+  font-size: 0.625rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+/* Active item in the rail and the tab bar: a soft cream tile with a
+   clay-tinted border and a bold label. */
+.app-shell--rail .sidebar-link.active {
+  font-weight: 700;
+  border-color: color-mix(in srgb, var(--clay) 40%, var(--border));
+}
+
+.app-shell--rail .sidebar-footer {
+  padding: 12px 0 0;
+  text-align: center;
+}
+
+.app-shell--rail .sidebar-email {
+  display: none;
+}
+
+.app-shell--rail .sidebar-signout {
+  font-size: 0.75rem;
+}
+
+/* Phone: a slim top bar with the name, and the navigation as a tab bar
+   fixed to the bottom. Sign out lives in Settings (Account). */
+@media (max-width: 699px) {
   .app-shell {
-    /* minmax(0, ...): the column may shrink below its content's widest line
-       (the top bar was forcing every page to about 477px on a phone). */
+    /* minmax(0, ...): the column may shrink below its content's widest line. */
     grid-template-columns: minmax(0, 1fr);
+    /* The top bar keeps its height; a short page does not stretch it. */
+    grid-template-rows: auto 1fr;
   }
 
   .sidebar {
     position: static;
     height: auto;
+    min-height: 48px;
     flex-direction: row;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 16px;
-    padding: 12px 16px;
+    padding: 0 16px;
     border-right: none;
     border-bottom: 1px solid var(--border);
   }
 
-  .sidebar-brand {
+  .sidebar-top {
     margin: 0;
-    font-size: 1.25rem;
   }
 
-  /* The links wrap instead of widening the page (four links no longer fit
-     on one line at 390px). */
+  .sidebar-brand {
+    font-size: 1.25rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+
   .sidebar nav {
-    max-width: 100%;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
+    background: var(--sidebar);
+    border-top: 1px solid var(--border);
   }
 
   .sidebar-nav {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .sidebar-link {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: 52px;
+    padding: 4px 2px;
+    font-size: 0.75rem;
+    text-align: center;
+  }
+
+  .nav-icon {
+    display: block;
+  }
+
+  .sidebar-link.active {
+    font-weight: 700;
+    border-color: color-mix(in srgb, var(--clay) 40%, var(--border));
   }
 
   .sidebar-footer {
-    margin: 0 0 0 auto;
-    padding: 0;
-    border: none;
-  }
-
-  .sidebar-email {
     display: none;
   }
 
+  .settings-account {
+    display: block;
+  }
+
+  /* Content (and the toast) never sit under the tab bar. */
   .app-main {
     padding: 20px 16px 32px;
+    padding-bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 24px);
+  }
+
+  .toast-region {
+    bottom: calc(var(--tabbar-height) + env(safe-area-inset-bottom) + 12px);
   }
 }
 
@@ -596,8 +767,10 @@ td > .tag:first-child {
 }
 
 .dialog-close {
-  width: 32px;
-  height: 32px;
+  /* A 44px tap target (the × looks the same). */
+  flex: none;
+  width: 44px;
+  height: 44px;
   font-size: 1.5rem;
   line-height: 1;
   color: var(--text-muted);
@@ -711,7 +884,20 @@ td > .tag:first-child {
   justify-content: space-between;
 }
 
+/* Underlined text buttons keep their look and their place in the layout;
+   an invisible box around each makes the tap target at least 44px. */
+.link-button::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+
 .link-button {
+  position: relative;
   padding: 0;
   font: inherit;
   color: var(--clay-text);
@@ -1152,6 +1338,7 @@ td > .tag:first-child {
 }
 
 .view-toggle button {
+  min-height: 44px;
   padding: 8px 14px;
   font: inherit;
   font-size: 0.9375rem;
