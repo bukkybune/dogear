@@ -7,7 +7,7 @@ import { eq, inArray } from "drizzle-orm";
 import type { AuthorizationPeriodWithJobs, AuthorizationResponse } from "@dogear/shared";
 import { buildApp } from "../src/app";
 import { db, sql } from "../src/db/client";
-import { authorizationPeriods, authorizationSetup } from "../src/db/schema";
+import { authorizationPeriods, authorizationSetup, employmentRecords } from "../src/db/schema";
 import { loggerOptions } from "../src/logger";
 import { bearer, signInTwoUsers } from "./helpers";
 
@@ -313,6 +313,29 @@ describe("nothing from the new fields reaches the logs", () => {
     expect(text.length).toBeGreaterThan(0);
     for (const secret of [EMPLOYER, "Stark Fellowship", note, "full_time", "part_time", "workSchedule", "work_schedule", "2026-09-01", "2026-12-15", "2026-06-01", "Jun 1, 2026"]) {
       expect(text, secret).not.toContain(secret);
+    }
+  });
+});
+
+describe("jobs saved on CPT or Other before stage 3 are kept", () => {
+  it("still load, can be edited and deleted, and the period still loads", async () => {
+    for (const type of ["cpt", "other"] as const) {
+      const [period] = await db
+        .insert(authorizationPeriods)
+        .values({ userId: userA, type, startDate: "2025-06-02", endDate: "2025-08-22" })
+        .returning({ id: authorizationPeriods.id });
+      const [job] = await db
+        .insert(employmentRecords)
+        .values({ authorizationPeriodId: period!.id, employer: "Old Co", startDate: "2025-06-02", hoursPerWeek: 30, paid: true, relatedToField: true })
+        .returning({ id: employmentRecords.id });
+
+      const loaded = (await page()).periods.find((p) => p.id === period!.id);
+      expect(loaded?.jobs.map((j) => j.employer), type).toEqual(["Old Co"]);
+      const edited = await call({ method: "PATCH", url: `/authorization/periods/${period!.id}/jobs/${job!.id}`, body: { hoursPerWeek: 25 } });
+      expect(edited.statusCode, type).toBe(200);
+      const removed = await call({ method: "DELETE", url: `/authorization/periods/${period!.id}/jobs/${job!.id}` });
+      expect(removed.statusCode, type).toBe(204);
+      expect((await page()).periods.find((p) => p.id === period!.id)?.jobs).toEqual([]);
     }
   });
 });
