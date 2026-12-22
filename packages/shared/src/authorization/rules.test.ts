@@ -36,11 +36,20 @@ describe("authorization rules (checked 2026-12-19)", () => {
     });
     expect(PERIOD_LENGTH_MONTHS).toEqual({ opt: 12, stem_opt: 24 });
     expect(PERIOD_MAX_MONTHS).toEqual({ opt: 24, stem_opt: 36 });
+    // Confirmed 2026-12-21: the final rule (effective 2025-01-17) moved
+    // cap-gap to April 1, after the CFR 2025 edition (Jan 1, 2025) was cut.
     expect(RULE_BASIS.capGapExtension).toMatchObject({
-      status: "partly_confirmed",
-      quote: "Extend work authorization for any approved, post-completion OPT or STEM extension OPT that extends to or beyond April 1",
+      status: "confirmed",
+      quote: "will be automatically extended until April 1 of the fiscal year for which such H-1B status is being requested",
     });
-    expect(RULE_BASIS.capGapExtension.sources).toEqual(["capGapPage", "regulation"]);
+    expect(RULE_BASIS.capGapExtension.sources).toEqual(["capGapPage", "capGapFinalRule"]);
+    expect(RULE_BASIS.capGapExtension.note).not.toContain("until October 1 of the fiscal year"); // the old text is no longer quoted as a disagreement
+    expect(SOURCES.capGapFinalRule).toMatchObject({
+      url: "https://www.federalregister.gov/documents/2024/12/18/2024-29354/modernizing-h-1b-requirements-providing-flexibility-in-the-f-1-program-and-program-improvements",
+      checkUrl: "https://www.federalregister.gov/documents/full_text/text/2024/12/18/2024-29354.txt",
+      updated: "2025-01-17",
+    });
+    expect(SOURCES.capGapFinalRule.expect).toContain("This final rule is effective January 17, 2025.");
     expect(RULE_BASIS.capGapInsideLimit.note).toContain("STEM OPT");
     expect(SOURCES.capGapPage).toMatchObject({
       url: "https://studyinthestates.dhs.gov/sevis-help-hub/student-records/fm-status/f-1-cap-gap-extension",
@@ -65,7 +74,7 @@ describe("authorization rules (checked 2026-12-19)", () => {
   });
 
   it("link only to official https sources", () => {
-    const official = new Set(["www.ecfr.gov", "studyinthestates.dhs.gov", "www.uscis.gov", "www.ice.gov"]);
+    const official = new Set(["www.ecfr.gov", "studyinthestates.dhs.gov", "www.uscis.gov", "www.ice.gov", "www.federalregister.gov"]);
     for (const source of Object.values(SOURCES)) {
       const host = /^https:\/\/([^/]+)\//.exec(source.url)?.[1];
       expect(host && official.has(host), source.url).toBe(true);

@@ -114,6 +114,21 @@ export const SOURCES = {
       "Prints a comment on Page 2 of the Form I-20",
     ],
   },
+  // The rule that moved cap-gap from October 1 to April 1, read on the
+  // Federal Register (GPO text). It took effect after the CFR 2025 edition
+  // that `regulation` checks, so that copy still says October 1; govinfo had
+  // no 2026 edition of Title 8 on 2026-12-21 (its "most recent" is 2025).
+  capGapFinalRule: {
+    title: "Federal Register: Modernizing H-1B Requirements final rule (89 FR 103054), effective Jan 17, 2025",
+    url: "https://www.federalregister.gov/documents/2024/12/18/2024-29354/modernizing-h-1b-requirements-providing-flexibility-in-the-f-1-program-and-program-improvements",
+    checkUrl: "https://www.federalregister.gov/documents/full_text/text/2024/12/18/2024-29354.txt",
+    updated: "2025-01-17",
+    expect: [
+      "This final rule is effective January 17, 2025.",
+      "employment authorization granted under 8 CFR 274a.12(c)(3)(i)(B) or (C)",
+      "will be automatically extended until April 1 of the fiscal year for which such H-1B status is being requested",
+    ],
+  },
   optFeeProposal: {
     title: "Study in the States: DHS publishes proposed rule establishing fees for OPT",
     url: "https://studyinthestates.dhs.gov/2026/10/dhs-publishes-proposed-rule-establishing-fees-for-optional-practical-training",
@@ -201,10 +216,10 @@ export const RULE_BASIS = {
     note: "No official page read says so; kept as the user's rule. Cap-gap days are counted like any other day of the OPT or STEM OPT period: record cap-gap by extending that period's end date.",
   },
   capGapExtension: {
-    status: "partly_confirmed",
-    sources: ["capGapPage", "regulation"],
-    quote: "Extend work authorization for any approved, post-completion OPT or STEM extension OPT that extends to or beyond April 1",
-    note: "Read 2026-12-21. SEVIS Help Hub (updated Nov 27, 2026): \"SEVIS extends the F-1 status and any authorized OPT until April 1 of following year.\" and \"Prints a comment on Page 2 of the Form I-20.\" The regulation text read (8 CFR 214.2(f)(5)(vi)(A), CFR edition of Jan 1, 2025) still says \"until October 1 of the fiscal year for which such H-1B status is being requested\" and does not mention STEM; no page read explains the change. No page read says whether a new EAD is issued.",
+    status: "confirmed",
+    sources: ["capGapPage", "capGapFinalRule"],
+    quote: "will be automatically extended until April 1 of the fiscal year for which such H-1B status is being requested",
+    note: "Confirmed 2026-12-21. The final rule (89 FR 103054, published Dec 18, 2024, effective Jan 17, 2025) revised 8 CFR 214.2(f)(5)(vi)(A) to April 1, for \"employment authorization granted under 8 CFR 274a.12(c)(3)(i)(B) or (C)\" (post-completion OPT and the STEM OPT extension). The CFR 2025 edition (Jan 1, 2025) predates it, which is why it still said October 1; the later weighted-selection rule (90 FR 60864, effective Feb 27, 2026) does not touch (f)(5). SEVIS Help Hub (updated Nov 27, 2026) agrees: \"Extend work authorization for any approved, post-completion OPT or STEM extension OPT that extends to or beyond April 1\" and \"Prints a comment on Page 2 of the Form I-20.\" No page read says whether a new EAD is issued.",
   },
   relatedToField: {
     status: "confirmed",

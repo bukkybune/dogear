@@ -393,6 +393,23 @@ describe("rules age and the watch list", () => {
       expect(link.getAttribute("href")).toMatch(/^https:\/\//);
     }
   });
+
+  it("the cap-gap row is confirmed: no status note, sourced to the Help Hub and the final rule", async () => {
+    server = { enabled: true, setup: SKIPPED, periods: [mockupOpt] };
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    const dialog = screen.getByRole("dialog", { name: "What counts toward unemployment days" });
+    const row = within(dialog).getByText(/cap-gap can extend OPT or STEM OPT until April 1/).closest("li")!;
+    expect(row.textContent).not.toMatch(/Partly confirmed|Not confirmed/);
+    const links = within(row as HTMLElement).getAllByRole("link");
+    expect(links.map((a) => a.textContent)).toEqual([
+      "SEVIS Help Hub: F-1 Cap Gap Extension",
+      "Federal Register: Modernizing H-1B Requirements final rule (89 FR 103054), effective Jan 17, 2025",
+    ]);
+    expect(links[1]!.getAttribute("href")).toBe(
+      "https://www.federalregister.gov/documents/2024/12/18/2024-29354/modernizing-h-1b-requirements-providing-flexibility-in-the-f-1-program-and-program-improvements",
+    );
+  });
 });
 
 describe("first-visit setup flow (docs/mockups/Authorization · setup flow), today Dec 20, 2026", () => {
