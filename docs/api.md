@@ -38,6 +38,10 @@ Every error has one shape:
 | 409 | `period_overlap` | An OPT, STEM OPT or pre-completion OPT period (created or edited) would share a day with another period of those types |
 | 409 | `too_many_periods` | Adding a 21st authorization period |
 | 409 | `too_many_jobs` | Adding a 51st job to a period |
+| 409 | `too_many_events` | Adding a 501st calendar event |
+| 409 | `too_many_categories` | Adding an 11th own calendar category (built-ins not counted) |
+| 409 | `category_exists` | A calendar category name already used by the caller, ignoring case, including the built-in names (Interviews, Follow-ups, Authorization dates) |
+| 409 | `builtin_category` | Deleting a built-in calendar category |
 | 422 | `period_too_long` | An OPT or pre-completion OPT period longer than 24 months, or a STEM OPT period longer than 36 (calendar months; exactly 24 or 36 is fine), on create or edit. An app choice, not a government rule: "That's longer than any OPT period we know of. Check the dates on your EAD card." (with the real type, "pre-completion OPT" in lower case). CPT and Other have no length limit |
 | 422 | `job_outside_period` | A job (created or edited) shares no day with its period. The message names the period: "These dates are outside your OPT period (Dec 22, 2025 – Dec 21, 2026). Pick dates inside it." |
 | 500 | `internal` | Server bug. Details are logged, never returned |
@@ -200,6 +204,46 @@ Same fields, optional; `null` clears `jobTitle` and `endDate`. Empty body `400`.
 #### `DELETE /authorization/periods/:id/jobs/:jobId`
 `204`; `404` the second time.
 
+### Calendar
+Owner-only, like everything else: every read and write filters by the caller (interviews through their application, in the same statement); another user's, unknown or malformed ids are the same `404`. Titles, notes and category names are never logged. Authorization dates are not served here: the client derives them from `GET /authorization` with `authorizationDates` in `packages/shared` (estimates, never stored, nothing while the module is hidden, never a "limit reached" date).
+
+#### `GET /calendar?from=YYYY-MM-DD&to=YYYY-MM-DD`
+Everything dated in the range, both ends included. `to` on or after `from`, at most 400 days (`CALENDAR_RANGE_MAX_DAYS`); otherwise `400`. Unknown query keys are `400`.
+
+`200 { interviews, followUps, events }`:
+- `interviews`: `{ id, applicationId, company, roleTitle, scheduledAt, type, durationMinutes }`, by `scheduledAt`. Interviews are instants and the range is in the user's days, which the server does not know, so it sends every interview from 00:00 UTC the day before `from` to 00:00 UTC two days after `to`; the client keeps those whose local day is in range.
+- `followUps`: `{ applicationId, company, roleTitle, nextFollowUpOn }` for applications whose `nextFollowUpOn` is in range, by day. "Mark done" is `PATCH /applications/:id { nextFollowUpOn: null }`.
+- `events`: the caller's own `CalendarEvent`s in range, by day, all-day first, then by time.
+
+#### `POST /calendar/events`
+| Field | Rule |
+|---|---|
+| `title` | required, trimmed, 1–200 |
+| `date` | required, `YYYY-MM-DD` (2000–2100) |
+| `time` | optional or null (all day); `HH:MM`, 24-hour, a wall-clock time that is never converted |
+| `categoryId` | optional or null; one of the caller's own categories (a built-in, another user's or an unknown id is `400` on `categoryId`) |
+| `note` | optional or null; up to 1000; blank counts as none |
+
+`201` with the event. `409 too_many_events` past 500 per user (counted with the profile row locked).
+
+#### `PATCH /calendar/events/:id`
+Same fields, optional; `null` clears `time`, `categoryId` and `note`. Empty body `400`. `200` with the event.
+
+#### `DELETE /calendar/events/:id`
+`204`; `404` the second time.
+
+#### `GET /calendar/categories`
+`200 { categories: CalendarCategory[] }`: the three built-ins first (interviews, follow_ups, authorization; created with their default colors clay, straw, sage on first read), then own categories in creation order, each with `eventCount`.
+
+#### `POST /calendar/categories`
+`{ name, color }`: `name` trimmed, 1–40, unique per user ignoring case (`409 category_exists`); `color` one of `clay`, `straw`, `sage`, `blue`, `lilac`, `peach`, `rose`, `stone` (anything else, such as a hex value, is `400`). `201`. `409 too_many_categories` past 10 own categories.
+
+#### `PATCH /calendar/categories/:id`
+`{ name?, color? }`, at least one. Built-ins: `color` only (`name` is `400`). `200` with the category.
+
+#### `DELETE /calendar/categories/:id`
+`204`; its events stay, with no category (`ON DELETE SET NULL`). Built-ins: `409 builtin_category`.
+
 ## Types
 ```ts
 Application = { id, company, roleTitle, jobUrl, source, currentStatus, closedReason,
@@ -212,6 +256,11 @@ AuthorizationPeriod = { id, type, startDate, endDate, note, priorUnemploymentDay
 AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: EmploymentRecord[] }
 EmploymentRecord = { id, employer, jobTitle, startDate, endDate, hoursPerWeek, paid, relatedToField, createdAt, updatedAt }
 AuthorizationSetup = { situation, programEndDate, requestedStartDate, skippedAt, updatedAt }   // situation null when skipped
+CalendarResponse = { interviews: CalendarInterview[], followUps: CalendarFollowUp[], events: CalendarEvent[] }
+CalendarInterview = { id, applicationId, company, roleTitle, scheduledAt, type, durationMinutes }
+CalendarFollowUp = { applicationId, company, roleTitle, nextFollowUpOn }
+CalendarEvent = { id, title, date, time, categoryId, note, createdAt, updatedAt }   // time "HH:MM" or null; no userId
+CalendarCategory = { id, builtin, name, color, eventCount, createdAt }   // builtin null for own ones; name null for built-ins
 ```
 
 Clients show `linkOrLocation` as a link only when `new URL()` parses it with an `http:` or `https:` protocol (with `rel="noopener noreferrer"`); otherwise as plain text.
