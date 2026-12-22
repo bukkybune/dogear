@@ -452,6 +452,9 @@ export const WATCH: readonly WatchItem[] = [
 // (WATCH is: it lists pending rule changes for users, not chores for us).
 export const RULES_TODO: readonly { source: SourceKey; text: string }[] = [
   { source: "regulation", text: "Switch the regulation source to the 2026 Title 8 edition when govinfo publishes it." },
+  // Read 2026-12-21 (current as of Dec 18, 2026): "continues until October 1",
+  // against the amended regulation and the Help Hub (April 1). Kept confirmed.
+  { source: "uscisPolicyManual", text: "Recheck the USCIS Policy Manual cap-gap section (still says October 1)." },
 ];
 
 // --- How old the rules are ------------------------------------------------------

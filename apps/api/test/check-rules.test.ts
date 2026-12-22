@@ -98,9 +98,10 @@ describe("CFR edition watch (govinfo)", () => {
     expect(govinfoMostRecent("https://www.ecfr.gov/current/title-8")).toBeNull();
   });
 
-  it("keeps the to-do for the regulation source, which still checks the 2025 copy", () => {
+  it("keeps the to-dos: the regulation source (still the 2025 copy) and the Policy Manual's cap-gap section", () => {
     expect(RULES_TODO).toEqual([
       { source: "regulation", text: "Switch the regulation source to the 2026 Title 8 edition when govinfo publishes it." },
+      { source: "uscisPolicyManual", text: "Recheck the USCIS Policy Manual cap-gap section (still says October 1)." },
     ]);
     expect(cfrEdition(SOURCES.regulation.checkUrl)?.year).toBe(2025);
   });
