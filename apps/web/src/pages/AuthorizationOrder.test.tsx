@@ -291,3 +291,17 @@ describe("the empty state's intro", () => {
     ).toBeTruthy();
   });
 });
+
+describe("Other periods: the first group is open even when it appears later", () => {
+  it("a group that appears after the card first rendered starts open (until the user toggles it)", async () => {
+    const { OtherPeriodsCard } = await import("./authorization/OtherPeriodsCard");
+    const noop = () => {};
+    const optEnded = opt("o", "2025-02-03", "2026-02-01");
+    const { rerender } = render(<OtherPeriodsCard others={[]} periods={[]} today="2026-12-22" onEditPeriod={noop} onAddJob={noop} onEditJob={noop} />);
+    rerender(<OtherPeriodsCard others={[optEnded]} periods={[optEnded]} today="2026-12-22" onEditPeriod={noop} onAddJob={noop} onEditJob={noop} />);
+    const toggle = screen.getByRole("button", { name: /OPT/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+});

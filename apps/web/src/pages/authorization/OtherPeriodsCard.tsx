@@ -29,19 +29,17 @@ export function OtherPeriodsCard({
   ...actions
 }: Actions & { others: AuthorizationPeriodWithJobs[]; periods: AuthorizationPeriodWithJobs[]; today: CalendarDay }) {
   const groups = otherGroups(others, today);
-  const [open, setOpen] = useState<Set<string>>(() => new Set(groups[0] ? [groups[0].type] : []));
+  // What the user opened or closed; untouched groups follow the default
+  // (the first group open), even when the groups change later.
+  const [toggled, setToggled] = useState<Map<string, boolean>>(() => new Map());
+  const isOpenGroup = (type: string, index: number) => toggled.get(type) ?? index === 0;
   // "Show jobs" under an ended OPT or STEM row: one row at a time.
   const [jobsFor, setJobsFor] = useState<string | null>(null);
   const id = useId();
   if (groups.length === 0) return null;
 
-  const toggle = (type: string) =>
-    setOpen((current) => {
-      const next = new Set(current);
-      if (next.has(type)) next.delete(type);
-      else next.add(type);
-      return next;
-    });
+  const toggle = (type: string, index: number) =>
+    setToggled((current) => new Map(current).set(type, !isOpenGroup(type, index)));
 
   return (
     <section className="panel auth-others" aria-labelledby={`${id}-title`}>
@@ -49,9 +47,9 @@ export function OtherPeriodsCard({
         <h2 id={`${id}-title`}>Other periods</h2>
         <span className="auth-small">Previous and next-up periods are shown in full above</span>
       </div>
-      {groups.map((group) => {
+      {groups.map((group, index) => {
         const summary = groupSummary(group, today);
-        const isOpen = open.has(group.type);
+        const isOpen = isOpenGroup(group.type, index);
         const rowsId = `${id}-${group.type}`;
         return (
           <div key={group.type} className="auth-group">
@@ -60,7 +58,7 @@ export function OtherPeriodsCard({
               className="auth-group-toggle"
               aria-expanded={isOpen}
               aria-controls={rowsId}
-              onClick={() => toggle(group.type)}
+              onClick={() => toggle(group.type, index)}
             >
               <span className="auth-caret" aria-hidden="true">
                 {isOpen ? "▾" : "▸"}
