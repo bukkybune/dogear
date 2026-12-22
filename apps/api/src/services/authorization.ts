@@ -177,7 +177,7 @@ async function assertNoOverlap(
   );
 }
 
-// The firm length limit (an app choice: OPT 18 months, STEM OPT 30), on
+// The firm length limit (an app choice: OPT 24 months, STEM OPT 36; PERIOD_MAX_MONTHS), on
 // create and on edit, after ownership is checked.
 function assertNotTooLong(type: AuthorizationType, startDate: CalendarDay, endDate: CalendarDay | null) {
   if (periodTooLong(type, startDate, endDate)) throw new ApiError(422, "period_too_long", periodTooLongMessage(type));
