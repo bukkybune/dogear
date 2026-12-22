@@ -29,6 +29,7 @@ import {
   JOB_TITLE_MAX,
   PERIOD_NOTE_MAX,
   PRIOR_UNEMPLOYMENT_DAYS_MAX,
+  WORK_SCHEDULES,
 } from "@dogear/shared";
 
 // Enum values come from packages/shared, so the database, zod validation,
@@ -40,6 +41,7 @@ export const closeReason = pgEnum("close_reason", CLOSE_REASONS);
 export const interviewType = pgEnum("interview_type", INTERVIEW_TYPES);
 export const authorizationType = pgEnum("authorization_type", AUTHORIZATION_TYPES);
 export const authorizationSituation = pgEnum("authorization_situation", AUTHORIZATION_SITUATIONS);
+export const workSchedule = pgEnum("work_schedule", WORK_SCHEDULES);
 
 // Every timestamp is timestamptz: stored in UTC, converted on display.
 const createdAt = () =>
@@ -175,6 +177,11 @@ export const authorizationPeriods = pgTable(
     // STEM OPT only: the unemployment days used before it, as typed by the
     // user (null = not typed). Used only when no OPT period is paired.
     priorUnemploymentDays: integer("prior_unemployment_days"),
+    // CPT only: the employer on the I-20. Null on CPT rows saved before
+    // stage 3 (the API requires it on create).
+    employer: text("employer"),
+    // CPT and pre-completion OPT: full-time or part-time (null elsewhere).
+    workSchedule: workSchedule("work_schedule"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -188,6 +195,17 @@ export const authorizationPeriods = pgTable(
     // The API validates these too; the constraints make them hold for any writer.
     check("authorization_periods_dates_ordered", sql`${t.endDate} is null or ${t.endDate} >= ${t.startDate}`),
     check("authorization_periods_note_length", sql`${t.note} is null or char_length(${t.note}) <= ${n(PERIOD_NOTE_MAX)}`),
+    // Stage 3. Compared as text: Postgres will not use an enum value in the
+    // transaction that adds it (pre_completion_opt is added by 0007).
+    check("authorization_periods_employer_only_cpt", sql`${t.employer} is null or ${t.type}::text = 'cpt'`),
+    check(
+      "authorization_periods_employer_length",
+      sql`${t.employer} is null or char_length(${t.employer}) between 1 and ${n(EMPLOYER_MAX)}`,
+    ),
+    check(
+      "authorization_periods_schedule_only_scheduled",
+      sql`${t.workSchedule} is null or ${t.type}::text in ('cpt', 'pre_completion_opt')`,
+    ),
   ],
 ).enableRLS();
 

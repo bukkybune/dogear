@@ -4,8 +4,11 @@
 import { and, asc, count, eq, inArray, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
 import {
+  hasCounter,
   MAX_JOBS_PER_PERIOD,
   MAX_PERIODS_PER_USER,
+  takesSchedule,
+  typeInSentence,
   jobOutsidePeriodMessage,
   jobOverlapsPeriod,
   NON_OVERLAPPING_TYPES,
@@ -40,6 +43,8 @@ const periodColumns = {
   endDate: authorizationPeriods.endDate,
   note: authorizationPeriods.note,
   priorUnemploymentDays: authorizationPeriods.priorUnemploymentDays,
+  employer: authorizationPeriods.employer,
+  workSchedule: authorizationPeriods.workSchedule,
   createdAt: authorizationPeriods.createdAt,
   updatedAt: authorizationPeriods.updatedAt,
 };
@@ -119,22 +124,16 @@ async function lockProfile(tx: Tx, userId: string) {
   if (!row) throw notFoundPeriod();
 }
 
-const TYPE_LABELS: Record<AuthorizationType, string> = {
-  opt: "OPT",
-  stem_opt: "STEM OPT",
-  cpt: "CPT",
-  other: "Other",
-};
-
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const formatDay = (day: CalendarDay) => {
   const [y, m, d] = day.split("-").map(Number) as [number, number, number];
   return `${MONTHS[m - 1]} ${d}, ${y}`;
 };
 
-// OPT and STEM OPT periods may not overlap each other: the STEM carry-over
-// pairs a STEM period with the OPT right before it, which needs them in
-// order. CPT and Other may overlap anything. An open end runs forever.
+// OPT, STEM OPT and pre-completion OPT periods may not overlap each other
+// ("Periods of OPT cannot overlap", SEVP; and the STEM carry-over pairs a
+// STEM period with the OPT right before it). CPT and Other may overlap
+// anything. An open end runs forever.
 async function assertNoOverlap(
   tx: Tx,
   userId: string,
@@ -173,7 +172,7 @@ async function assertNoOverlap(
   throw new ApiError(
     409,
     "period_overlap",
-    `These dates overlap your ${TYPE_LABELS[clash.type]} period (${dates}). OPT and STEM OPT periods cannot overlap.${hint}`,
+    `These dates overlap your ${typeInSentence(clash.type)} period (${dates}). OPT periods cannot overlap, including pre-completion OPT and STEM OPT.${hint}`,
   );
 }
 
@@ -190,9 +189,14 @@ const toPeriod = (row: typeof authorizationPeriods.$inferSelect) => ({
   endDate: row.endDate,
   note: row.note,
   priorUnemploymentDays: row.priorUnemploymentDays,
+  employer: row.employer,
+  workSchedule: row.workSchedule,
   createdAt: row.createdAt.toISOString(),
   updatedAt: row.updatedAt.toISOString(),
 });
+
+const invalidFields = (fields: { path: string; message: string }[]) =>
+  new ApiError(400, "invalid_input", "Some fields are missing or invalid.", fields);
 
 export async function createPeriod(db: Db, userId: string, input: CreatePeriod) {
   return db.transaction(async (tx) => {
@@ -219,6 +223,8 @@ export async function createPeriod(db: Db, userId: string, input: CreatePeriod) 
         endDate,
         note: input.note ?? null,
         priorUnemploymentDays: input.priorUnemploymentDays ?? null,
+        employer: input.employer ?? null,
+        workSchedule: input.workSchedule ?? null,
       })
       .returning();
     if (!row) throw new Error("Insert returned no row");
@@ -268,6 +274,29 @@ export async function updatePeriod(db: Db, userId: string, periodId: string, inp
     }
     const clearPriorDays = current.type === "stem_opt" && next.type !== "stem_opt";
 
+    // Stage 3: the employer (CPT) and schedule (CPT, pre-completion OPT),
+    // judged on the type the period will have. Setting or changing them is
+    // fine; clearing them, or a CPT end date, is not. A period that becomes
+    // CPT or pre-completion OPT needs them like a new one; a CPT row saved
+    // before stage 3 keeps its nulls until they are set. A type change drops
+    // what the new type cannot have.
+    const problems: { path: string; message: string }[] = [];
+    if (input.employer !== undefined && next.type !== "cpt") problems.push({ path: "employer", message: "Only for CPT periods." });
+    if (input.workSchedule !== undefined && !takesSchedule(next.type)) {
+      problems.push({ path: "workSchedule", message: "Only for CPT and pre-completion OPT periods." });
+    }
+    const typeChanged = next.type !== current.type;
+    const nextEmployer = input.employer ?? (typeChanged ? null : current.employer);
+    const nextSchedule = input.workSchedule ?? (typeChanged ? null : current.workSchedule);
+    if (next.type === "cpt" && (input.endDate === null || (typeChanged && next.endDate === null))) {
+      problems.push({ path: "endDate", message: "Enter the end date." });
+    }
+    if (typeChanged && next.type === "cpt" && nextEmployer === null) problems.push({ path: "employer", message: "Enter the employer." });
+    if (typeChanged && takesSchedule(next.type) && nextSchedule === null) {
+      problems.push({ path: "workSchedule", message: "Choose full-time or part-time." });
+    }
+    if (problems.length > 0) throw invalidFields(problems);
+
     await assertNoOverlap(tx, userId, next, periodId);
 
     const [row] = await tx
@@ -279,6 +308,10 @@ export async function updatePeriod(db: Db, userId: string, periodId: string, inp
         ...(input.note !== undefined && { note: input.note }),
         ...(input.priorUnemploymentDays !== undefined && { priorUnemploymentDays: input.priorUnemploymentDays }),
         ...(clearPriorDays && { priorUnemploymentDays: null }),
+        ...(typeChanged && { employer: next.type === "cpt" ? nextEmployer : null }),
+        ...(typeChanged && { workSchedule: takesSchedule(next.type) ? nextSchedule : null }),
+        ...(!typeChanged && input.employer !== undefined && { employer: input.employer }),
+        ...(!typeChanged && input.workSchedule !== undefined && { workSchedule: input.workSchedule }),
       })
       .where(and(eq(authorizationPeriods.id, periodId), eq(authorizationPeriods.userId, userId)))
       .returning();
@@ -383,6 +416,9 @@ export async function createJob(db: Db, userId: string, periodId: string, input:
       .where(and(eq(authorizationPeriods.id, periodId), eq(authorizationPeriods.userId, userId)))
       .for("update");
     if (!period) throw notFoundPeriod();
+    // Only OPT and STEM OPT count days, so only they have jobs (stage 3). CPT
+    // keeps its one employer on the period itself.
+    if (!hasCounter(period.type)) throw new ApiError(400, "invalid_input", "Jobs can be added only to OPT and STEM OPT periods.");
     assertJobInsidePeriod({ startDate: input.startDate, endDate: input.endDate ?? null }, period);
 
     const [existing] = await tx

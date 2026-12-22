@@ -68,6 +68,7 @@ async function addJob(periodId: string, overrides: Record<string, unknown> = {},
 
 const OPT = { type: "opt", startDate: "2026-10-01", endDate: "2027-09-30" };
 const STEM = { type: "stem_opt", startDate: "2027-10-01", endDate: "2029-09-30" };
+const CPT = { type: "cpt", startDate: "2027-01-01", endDate: "2027-03-31", employer: "Initech", workSchedule: "part_time" };
 
 describe("GET /authorization", () => {
   it("starts empty and enabled", async () => {
@@ -126,12 +127,13 @@ describe("periods: create and edit", () => {
   });
 
   it("changes the type only while the period has no jobs", async () => {
-    const period = await addPeriod({ type: "cpt", startDate: "2025-06-02", endDate: "2025-08-22" });
-    const ok = await call({ method: "PATCH", url: `/authorization/periods/${period.id}`, body: { type: "other" } });
+    // Jobs belong to OPT and STEM OPT only (stage 3), so this uses those two.
+    const period = await addPeriod({ type: "opt", startDate: "2025-06-02", endDate: "2025-08-22" });
+    const ok = await call({ method: "PATCH", url: `/authorization/periods/${period.id}`, body: { type: "stem_opt" } });
     expect(ok.statusCode).toBe(200);
 
     await addJob(period.id, { startDate: "2025-06-02" });
-    const res = await call({ method: "PATCH", url: `/authorization/periods/${period.id}`, body: { type: "cpt" } });
+    const res = await call({ method: "PATCH", url: `/authorization/periods/${period.id}`, body: { type: "opt" } });
     expect(res.statusCode).toBe(400);
     expect(res.json().error.fields[0].path).toBe("type");
   });
@@ -148,7 +150,7 @@ describe("OPT and STEM OPT periods never overlap", () => {
     const res = await overlapOn({ ...STEM, startDate: "2027-09-30" });
     expect(res).toMatchObject({ status: 409, code: "period_overlap" });
     expect(res.message).toBe(
-      "These dates overlap your OPT period (Oct 1, 2026 to Sep 30, 2027). OPT and STEM OPT periods cannot overlap.",
+      "These dates overlap your OPT period (Oct 1, 2026 to Sep 30, 2027). OPT periods cannot overlap, including pre-completion OPT and STEM OPT.",
     );
     // The day after the OPT ends is fine.
     expect((await overlapOn(STEM)).status).toBe(201);
@@ -157,7 +159,7 @@ describe("OPT and STEM OPT periods never overlap", () => {
   it("rejects a second overlapping OPT, but lets CPT and Other overlap anything", async () => {
     await addPeriod(OPT);
     expect((await overlapOn({ type: "opt", startDate: "2027-01-01", endDate: "2027-12-31" })).status).toBe(409);
-    expect((await overlapOn({ type: "cpt", startDate: "2026-12-01", endDate: "2027-03-01" })).status).toBe(201);
+    expect((await overlapOn({ ...CPT, startDate: "2026-12-01", endDate: "2027-03-01" })).status).toBe(201);
     expect((await overlapOn({ type: "other", startDate: "2027-09-01", endDate: "2028-03-31" })).status).toBe(201);
     // Two OPT periods that do not overlap (bachelor's, then master's) are fine.
     expect((await overlapOn({ type: "opt", startDate: "2023-06-01", endDate: "2024-05-31" })).status).toBe(201);
@@ -186,14 +188,14 @@ describe("OPT and STEM OPT periods never overlap", () => {
     const inside = await overlapOn({ type: "opt", startDate: "2027-01-01" });
     expect(inside.status).toBe(409);
     expect(inside.message).toBe(
-      "These dates overlap your OPT period (Oct 1, 2026 to Sep 30, 2027). OPT and STEM OPT periods cannot overlap.",
+      "These dates overlap your OPT period (Oct 1, 2026 to Sep 30, 2027). OPT periods cannot overlap, including pre-completion OPT and STEM OPT.",
     );
   });
 
   it("rejects an edit that would create an overlap, and keeps the period as it was", async () => {
     const opt = await addPeriod(OPT);
     const stem = await addPeriod(STEM);
-    const cpt = await addPeriod({ type: "cpt", startDate: "2027-01-01", endDate: "2027-03-31" });
+    const cpt = await addPeriod({ ...CPT, startDate: "2027-01-01", endDate: "2027-03-31" });
 
     const edits: [string, Record<string, unknown>][] = [
       [stem.id, { startDate: "2027-09-15" }], // STEM moved back into the OPT
