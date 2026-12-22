@@ -331,3 +331,22 @@ describe("always two when possible (decided 2026-12-22)", () => {
     expect(fullCards()).toEqual(["Other, Jan 1, 2026 – end date not set", "OPT, Feb 1, 2027 – Jan 31, 2028"]);
   });
 });
+
+describe("copy audit: 'How Dogear counts' in Info and resources", () => {
+  it("lists the moved explanations, with the estimate wording", async () => {
+    server.periods = [opt("o", "2027-02-01", "2028-01-31")];
+    renderPage();
+    const info = await screen.findByRole("region", { name: "Info and resources" });
+    const how = within(info).getByRole("heading", { name: "How Dogear counts" }).parentElement!;
+    for (const line of [
+      "These are estimates. Confirm them with your DSO.",
+      "A period counts only the days inside its own dates, from its start date through today or its end date.",
+      "A job counts on every OPT and STEM OPT period its dates touch, whichever period you added it to, under that period's rules.",
+      "STEM OPT includes the days used on the OPT just before it, if that OPT ended no more than 180 days before STEM OPT starts. When your OPT period is on file, its days are used instead of a number you typed.",
+      "Months of OPT left: 12 months minus the pre-completion OPT that ended before that OPT starts. Part-time counts as half.",
+      "A year of full-time CPT is counted as 365 days.",
+    ]) {
+      expect(within(how).getByText(line)).toBeTruthy();
+    }
+  });
+});

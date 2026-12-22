@@ -666,7 +666,7 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     await choose("I've applied and I'm waiting for my EAD");
     expect(screen.getByRole("heading", { name: "Your dates so far" })).toBeTruthy();
     expect(screen.getByText("Not started yet")).toBeTruthy();
-    expect(screen.getByText(/Dogear won't count anything until it has a real date\./)).toBeTruthy();
+    expect(screen.queryByText(/Dogear won't count anything/)).toBeNull(); // copy audit
     fireEvent.click(screen.getByLabelText("I don't know it yet"));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Enter your program end date.")).toBeTruthy();

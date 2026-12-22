@@ -75,6 +75,16 @@ const TILES: { type: AuthorizationType; text: string }[] = [
   { type: "other", text: "A pending application, or anything else you want on your timeline." },
 ];
 
+// Info and resources: how the numbers are worked out, in plain words.
+const HOW_DOGEAR_COUNTS = [
+  "These are estimates. Confirm them with your DSO.",
+  "A period counts only the days inside its own dates, from its start date through today or its end date.",
+  "A job counts on every OPT and STEM OPT period its dates touch, whichever period you added it to, under that period's rules.",
+  "STEM OPT includes the days used on the OPT just before it, if that OPT ended no more than 180 days before STEM OPT starts. When your OPT period is on file, its days are used instead of a number you typed.",
+  "Months of OPT left: 12 months minus the pre-completion OPT that ended before that OPT starts. Part-time counts as half.",
+  "A year of full-time CPT is counted as 365 days.",
+];
+
 // "Add pre-completion OPT", "Add other": the name as it reads in a sentence.
 const addLabel = (type: AuthorizationType) => `Add ${type === "other" ? "other" : typeInSentence(type)}`;
 
@@ -391,6 +401,15 @@ export function AuthorizationPage() {
             </button>
           </li>
         </ul>
+        {/* The explanations moved out of the cards and dialogs (copy audit, 2026-12-22). */}
+        <div className="auth-how">
+          <h3>How Dogear counts</h3>
+          <ul className="auth-how-list">
+            {HOW_DOGEAR_COUNTS.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </div>
       </section>
     </>,
   );

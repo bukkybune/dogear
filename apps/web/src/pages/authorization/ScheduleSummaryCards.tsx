@@ -37,7 +37,7 @@ export function CptTotalCard({ periods, today }: { periods: AuthorizationPeriodW
         <ToneTag tone="neutral">estimate, confirm with your DSO</ToneTag>
       </div>
       <Meter value={total.days} max={CPT_YEAR_DAYS} label={`${total.days} of ${CPT_YEAR_DAYS} days of full-time CPT`} variant="during" />
-      <p className="auth-small">About {formatMonths(total.tenths)} months. Dogear counts a year as 365 days.</p>
+      <p className="auth-small">About {formatMonths(total.tenths)} months.</p>
       {total.level === "one_year" && (
         <p className="auth-small">
           Your entries show a year or more of full-time CPT. If it was at the same degree level as your OPT, talk to your DSO.

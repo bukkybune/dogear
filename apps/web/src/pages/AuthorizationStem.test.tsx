@@ -181,7 +181,8 @@ describe("step 1: Add period form with STEM OPT", () => {
     const dialog = await openForm([workedOpt]);
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
     expect(within(dialog).queryByText(PRIOR_LABEL)).toBeNull();
-    expect(within(dialog).getByText("Dogear uses your OPT period's days (43).")).toBeTruthy();
+    // Copy audit: no line explaining it; the field is simply not asked (How Dogear counts says why).
+    expect(within(dialog).queryByText(/Dogear uses your OPT period's days/)).toBeNull();
   });
 });
 
@@ -201,7 +202,8 @@ describe("step 1: the STEM OPT period card", () => {
     const before = within(card).getByRole("region", { name: "Before STEM OPT" });
     expect(before.textContent).toContain("43 days");
     expect(within(before).getByText("From your OPT period")).toBeTruthy();
-    expect(before.textContent).toContain("Feb 1, 2026 – Jan 31, 2027. Dogear uses your OPT period's days.");
+    expect(before.textContent).toContain("Feb 1, 2026 – Jan 31, 2027");
+    expect(before.textContent).not.toContain("Dogear uses"); // copy audit
 
     expect(within(card).getByRole("heading", { name: "Days without a job on STEM OPT" })).toBeTruthy();
     expect(within(card).getByText("Feb 1 – Mar 1, 2027")).toBeTruthy();
@@ -454,7 +456,7 @@ describe("job dates against the period (today Mar 1, 2027)", () => {
   const opt2026 = period("opt-26", "opt", "2025-12-22", "2026-12-21");
   const OUTSIDE = "These dates are outside your OPT period (Dec 22, 2025 – Dec 21, 2026). Pick dates inside it.";
   const BEFORE_WARNING =
-    "This job starts before your OPT start date (Dec 22, 2025). You can't work on OPT before the start date on your EAD card. If this is a typo, fix it. Dogear counts only the days inside the period.";
+    "This job starts before your OPT start date (Dec 22, 2025). You can't work on OPT before the start date on your EAD card. If this is a typo, fix it.";
 
   async function openJobForm(target: AuthorizationPeriodWithJobs, label: string) {
     server.periods = [target];
@@ -515,7 +517,7 @@ describe("job dates against the period (today Mar 1, 2027)", () => {
     server.periods = [{ ...opt2026, jobs: [job("early", "Micro", "2025-11-01", "2026-01-15", 40)] }];
     renderPage();
     const card = await screen.findByRole("article", { name: "OPT, Dec 22, 2025 – Dec 21, 2026" });
-    expect(within(card).getByText("Starts before this period. Only the days inside it count.")).toBeTruthy();
+    expect(within(card).queryByText(/Starts before this period/)).toBeNull(); // copy audit: no counting explanation
   });
 
   it("a period edited around an existing job keeps the job, marked as not counted", async () => {
@@ -569,7 +571,7 @@ describe("step 3: 'Did you work during this period?' after adding a period (toda
     const step = await jobsStep();
     expect(within(step).getByText("Period saved · OPT · Feb 1, 2026 – Jan 31, 2027")).toBeTruthy();
     expect(within(step).queryByText(/Step \d of \d/)).toBeNull(); // no step numbers here
-    expect(step.textContent).toContain("Days without a job count toward your 90 days. If you had a job, add it now so Dogear stops counting those days.");
+    expect(step.textContent).toContain("Days without a job count toward your 90 days. If you had a job, add it now.");
     const choices = within(step).getAllByRole("radio").map((r) => r.closest("label")!.textContent);
     expect(choices).toEqual([
       "Yes, I'll add my jobs nowOne at a time. You can add more later.",
@@ -615,7 +617,7 @@ describe("step 3: 'Did you work during this period?' after adding a period (toda
 
     const form = await screen.findByRole("dialog", { name: "Add a job" });
     expect(within(form).getByText("For your OPT · Feb 1, 2026 – Jan 31, 2027")).toBeTruthy();
-    expect(form.textContent).toContain("A job that started before the period, or goes on after it, is fine. Dogear counts only the days inside the period.");
+    expect(form.textContent).not.toContain("Dogear counts only the days inside the period"); // copy audit
     await addJobInStep("Acme Co", "2026-03-02", "2026-06-30", "40");
 
     let list = await screen.findByRole("dialog", { name: "Your jobs in this period" });

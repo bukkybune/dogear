@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import {
   AUTHORIZATION_RULES,
-  alsoCountedOn,
   countingJobs,
   cptNotes,
   explainJob,
@@ -11,7 +10,6 @@ import {
   optNotPaired,
   preCompletionNotes,
   preCompletionUsed,
-  typeInSentence,
   jobPlacement,
   optSummary,
   stemSummary,
@@ -148,14 +146,8 @@ export function JobsSection({
             const verdict = verdictLabel(explainJob(job, counted, today), job);
             const owner = ownerOf(job);
             const own = owner.id === period.id;
-            // Its own period: where it starts before, say if another period counts those days too.
-            const placementKind = jobPlacement(job, period);
-            const elsewhere = own && placementKind === "starts_before" ? alsoCountedOn(job, period, all) : null;
-            const placement = !own
-              ? null
-              : elsewhere
-                ? `Starts before this period. Counted on your ${typeInSentence(elsewhere.type)} period too.`
-                : PLACEMENT_NOTE[placementKind];
+            // Only a job wholly outside its own period gets a note (fix the dates).
+            const placement = own ? PLACEMENT_NOTE[jobPlacement(job, period)] : null;
             // Another period's job: only its days inside this period.
             const start = own ? job.startDate : later(job.startDate, period.startDate);
             // An ongoing job reads "present" while this period runs; once the
@@ -343,11 +335,10 @@ export function StemPeriodCard({
             </div>
             {before.source === "paired_opt" ? (
               <p className="auth-small">
-                {formatRange(before.opt.startDate, before.opt.endDate)}. Dogear uses your OPT period's days.
+                {formatRange(before.opt.startDate, before.opt.endDate)}
               </p>
             ) : (
               <p className="auth-small">
-                Dogear uses the number you entered. If you add your OPT period, its days are used instead.{" "}
                 <button type="button" className="link-button" onClick={() => onTypePriorDays(period)}>
                   Change
                 </button>
@@ -411,9 +402,6 @@ type NoCounterProps = {
   programEnd: CalendarDay | null;
 } & Pick<Actions, "onEditPeriod">;
 
-export const CPT_NO_COUNTER = "CPT has no unemployment counter. Its days count toward your full-time CPT total above.";
-export const CPT_PART_TIME_NOT_IN_TOTAL = "CPT has no unemployment counter. Part-time CPT is not in your full-time CPT total.";
-export const CPT_SCHEDULE_NOT_SET = "CPT has no unemployment counter. Without full-time or part-time, this period is not in your full-time CPT total.";
 
 // docs/mockups/Authorization · all types, tidier layout (the CPT card). No
 // counter, ever: the employer and schedule as on the I-20, and the days of
@@ -433,9 +421,6 @@ export function CptPeriodCard({ period, periods, today, programEnd, onEditPeriod
           <span className="auth-mid-number">{pluralDays(days)}</span> <span className="auth-small">of full-time CPT in this period</span>
         </p>
       )}
-      <p className="auth-small">
-        {period.workSchedule === "full_time" ? CPT_NO_COUNTER : period.workSchedule === "part_time" ? CPT_PART_TIME_NOT_IN_TOTAL : CPT_SCHEDULE_NOT_SET}
-      </p>
       {period.note && <p className="auth-small auth-note">{period.note}</p>}
       <ScheduleNotes notes={cptNotes(period, periods, programEnd)} type="cpt" />
     </article>

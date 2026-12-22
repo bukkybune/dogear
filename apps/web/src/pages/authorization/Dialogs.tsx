@@ -4,10 +4,6 @@ import {
   AUTHORIZATION_DATE_MIN,
   AUTHORIZATION_RULES,
   addDays,
-  alsoCountedOn,
-  countingJobs,
-  typeInSentence,
-  countUnemployment,
   createJobSchema,
   createPeriodSchema,
   EMPLOYER_MAX,
@@ -459,7 +455,6 @@ function PeriodForm({
   // The OPT period this STEM period would carry over from, if any (D-S10).
   const pairedOpt =
     type === "stem_opt" && isCalendarDay(startDate) ? findBaseOpt({ type, startDate, endDate: endDate || null }, others) : null;
-  const pairedOptDays = pairedOpt ? countUnemployment({ ...pairedOpt, type: "opt" }, countingJobs(pairedOpt, periods), today).used : null;
   const secondOpt = type === "opt" && others.some((p) => p.type === "opt");
   // Months of OPT left after pre-completion OPT (null without it, or not OPT).
   // Only pre-completion periods that end before this OPT starts (decided 2026-12-22).
@@ -576,9 +571,7 @@ function PeriodForm({
         ))}
 
       {type === "stem_opt" &&
-        (pairedOpt ? (
-          <p className="form-wide auth-small">Dogear uses your OPT period's days ({pairedOptDays}).</p>
-        ) : (
+        (pairedOpt ? null : (
           <Field label={PRIOR_DAYS_LABEL} hint="If known" help="Ask your DSO. They can see it in SEVIS." error={fieldErrors.priorUnemploymentDays} wide>
             <input
               type="number"
@@ -772,11 +765,6 @@ export function JobForm({
     isCalendarDay(startDate) &&
     jobStartsBeforeOpt({ startDate, endDate: stillThere || !isCalendarDay(endDate) ? null : endDate }, period);
 
-  // Starts before this period, and another OPT/STEM period covers those days:
-  // that period counts them too (shared jobs).
-  const countedElsewhere = isCalendarDay(startDate)
-    ? alsoCountedOn({ startDate, endDate: stillThere || !isCalendarDay(endDate) ? null : endDate }, period, periods)
-    : null;
 
   return (
     <form className="form-grid" onSubmit={handleSubmit} noValidate>
@@ -788,7 +776,6 @@ export function JobForm({
       </Field>
       <Field
         label="Start date"
-        help={countedElsewhere ? `Counted on your ${typeInSentence(countedElsewhere.type)} period too.` : undefined}
         error={fieldErrors.startDate}
       >
         <input
@@ -813,7 +800,7 @@ export function JobForm({
       {startsBeforeOpt && (
         <p className="form-wide field-warning" role="note">
           This job starts before your OPT start date ({formatLegalDay(period.startDate)}). You can't work on OPT before the
-          start date on your EAD card. If this is a typo, fix it. Dogear counts only the days inside the period.
+          start date on your EAD card. If this is a typo, fix it.
         </p>
       )}
       <label className="form-wide auth-check">

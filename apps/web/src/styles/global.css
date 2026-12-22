@@ -3036,3 +3036,26 @@ dialog {
 .auth-group-toggle .auth-type {
   white-space: nowrap;
 }
+
+/* Info and resources: "How Dogear counts". */
+.auth-how {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+
+.auth-how h3 {
+  margin: 0 0 8px;
+  font-size: 1rem;
+}
+
+.auth-how-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.auth-how-list li + li {
+  margin-top: 4px;
+}

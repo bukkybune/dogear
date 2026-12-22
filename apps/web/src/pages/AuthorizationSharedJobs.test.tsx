@@ -154,11 +154,11 @@ describe("the reported case: STEM first, the job logged under STEM a year earlie
     expect(item.textContent).toContain("Feb 3, 2025 – Feb 1, 2026 · 40 hours a week");
   });
 
-  it("on its own STEM card: 'Starts before this period. Counted on your OPT period too.'", async () => {
+  it("on its own STEM card: no counting note (copy audit; How Dogear counts explains it)", async () => {
     renderPage();
     const stemCard = await screen.findByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" });
     const item = within(stemCard).getByText("mm", { selector: "strong" }).closest("li")!;
-    expect(within(item).getByText("Starts before this period. Counted on your OPT period too.")).toBeTruthy();
+    expect(within(item).queryByText(/Starts before this period|Counted on your/)).toBeNull();
     expect(within(item).queryByText(/Logged under/)).toBeNull();
   });
 
@@ -223,7 +223,7 @@ describe("each period's own rules", () => {
 });
 
 describe("the Add job dialog", () => {
-  it("a STEM job starting before STEM, with an OPT covering those days: 'Counted on your OPT period too.'", async () => {
+  it("a STEM job starting before STEM: no 'Counted on your OPT period too.' (copy audit)", async () => {
     server.setup = SKIPPED;
     server.periods = [stemWith([]), optWith([])];
     renderPage();
@@ -231,7 +231,7 @@ describe("the Add job dialog", () => {
     fireEvent.click(within(stemCard).getByRole("button", { name: "+ Add job" }));
     const dialog = screen.getByRole("dialog", { name: "Add a job" });
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2025-02-03" } });
-    expect(within(dialog).getByText("Counted on your OPT period too.")).toBeTruthy();
+    expect(within(dialog).queryByText("Counted on your OPT period too.")).toBeNull();
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-03-01" } });
     expect(within(dialog).queryByText("Counted on your OPT period too.")).toBeNull();
   });

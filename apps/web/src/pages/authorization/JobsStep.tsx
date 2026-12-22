@@ -20,8 +20,6 @@ import { Meter, ToneTag } from "./parts";
 export const showsJobsStep = (period: { type: string; startDate: CalendarDay }, today: CalendarDay) =>
   (period.type === "opt" || period.type === "stem_opt") && period.startDate <= today;
 
-export const PERIOD_HINT_TEXT =
-  "A job that started before the period, or goes on after it, is fine. Dogear counts only the days inside the period.";
 
 type Choice = "yes" | "no" | "later";
 const CHOICES: { value: Choice; label: string; sub: string }[] = [
@@ -57,7 +55,6 @@ export function JobsStepDialog({
         <JobForm
           state={{ period: live }}
           periods={periods}
-          extraHelp={PERIOD_HINT_TEXT}
           onDone={() => setPhase("list")}
           onCancel={() => setPhase(live.jobs.length > 0 ? "list" : "choose")}
         />
@@ -130,8 +127,7 @@ export function JobsStepDialog({
         }}
       >
         <p className="auth-small setup-intro">
-          Days without a job count toward your {limit} days. If you had a job, add it now so Dogear stops counting those
-          days.
+          Days without a job count toward your {limit} days. If you had a job, add it now.
         </p>
         <fieldset className="setup-options">
           <legend className="visually-hidden">Did you work during this period?</legend>

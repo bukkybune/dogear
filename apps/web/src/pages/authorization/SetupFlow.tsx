@@ -64,7 +64,7 @@ export const WHY_TWO_DATES =
   "Why two dates? Under the usual rule you can apply up to 60 days after your program end date. A 2026 rule would have cut your grace period to 30 days. A court reportedly cancelled it in November, and an appeal is possible. So aim for the safer date, and talk to your DSO now.";
 
 export const WAITING_TEXT =
-  "Counting starts on the start date on your EAD card. Add it when your card arrives. If you're not sure of a date, check your I-20, your USCIS approval notice, or ask your DSO. Dogear won't count anything until it has a real date.";
+  "Counting starts on the start date on your EAD card. Add it when your card arrives. If you're not sure of a date, check your I-20, your USCIS approval notice, or ask your DSO.";
 
 // "When to apply for OPT (estimates)": card 2 of the mockup. The safer date is
 // the grace period under the reportedly vacated 2026 rule; it is never
@@ -945,8 +945,7 @@ export function SetupFlow({
     <>
       <form className="form-grid" onSubmit={handleStepTwo} noValidate>
         <p className="form-wide">
-          Your school's international office (your DSO) can tell you where you stand and which dates apply to you. Dogear
-          won't count anything until it has a real date.
+          Your school's international office (your DSO) can tell you where you stand and which dates apply to you.
         </p>
         <p className="form-wide">
           <button type="button" className="link-button" onClick={onShowRules}>

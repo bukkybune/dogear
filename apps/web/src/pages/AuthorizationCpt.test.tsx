@@ -309,7 +309,7 @@ describe("the CPT page (mockup: Authorization · with CPT)", () => {
     expect(card.textContent).toContain("days of full-time CPT");
     expect(within(card).getByText("estimate, confirm with your DSO")).toBeTruthy();
     expect(within(card).getByRole("img", { name: "131 of 365 days of full-time CPT" })).toBeTruthy();
-    expect(within(card).getByText("About 4.3 months. Dogear counts a year as 365 days.")).toBeTruthy();
+    expect(within(card).getByText("About 4.3 months.")).toBeTruthy();
     expect(within(card).getByText("One year or more of full-time CPT ends your eligibility for OPT at the same degree level. Ask your DSO.")).toBeTruthy();
     expect(within(card).getByText("Part-time CPT is not added here. Ask your DSO if part-time CPT affects your OPT.")).toBeTruthy();
     expect(within(card).getByText("1 CPT period without full-time or part-time is not included.")).toBeTruthy();
@@ -334,7 +334,7 @@ describe("the CPT page (mockup: Authorization · with CPT)", () => {
     expect(card.textContent).toContain("Jan 12 – Apr 30, 2026 · Full-time");
     expect(within(card).getByText("Active")).toBeTruthy();
     expect(card.textContent).toContain("49 days of full-time CPT in this period");
-    expect(within(card).getByText("CPT has no unemployment counter. Its days count toward your full-time CPT total above.")).toBeTruthy();
+    expect(card.textContent).not.toContain("CPT has no unemployment counter"); // copy audit
 
     const others = screen.getByRole("region", { name: "Other periods" });
     const toggle = within(others).getByRole("button", { name: /CPT/ });

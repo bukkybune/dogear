@@ -117,7 +117,7 @@ export function verdictLabel(verdict: JobExplanation, job?: { startDate: Calenda
 
 export const PLACEMENT_NOTE: Record<JobPlacement, string | null> = {
   inside: null,
-  starts_before: "Starts before this period. Only the days inside it count.",
+  starts_before: null,
   ends_after: null,
   outside: "Outside this period's dates: not counted here.",
 };
