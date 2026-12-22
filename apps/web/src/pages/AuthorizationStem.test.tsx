@@ -110,7 +110,7 @@ function renderPage() {
 
 const field = (dialog: HTMLElement, label: string) =>
   within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input, select, textarea")! as HTMLInputElement;
-const stemCard = () => screen.getByRole("article", { name: "STEM OPT, Feb 1, 2027 – Jan 31, 2029" });
+const stemCard = () => openJobs(screen.getByRole("article", { name: "STEM OPT, Feb 1, 2027 – Jan 31, 2029" }));
 const PRIOR_LABEL = "Unemployment days you had already used before this STEM period";
 
 // Option B (stage 3): "+ Add period" asks "What are you adding?" first.
@@ -119,6 +119,14 @@ function pickType(type: string) {
   fireEvent.click(within(picker).getByRole("radio", { name: type }));
   fireEvent.click(within(picker).getByRole("button", { name: "Continue" }));
   return screen.getByRole("dialog", { name: "Add a period" });
+}
+
+
+// Jobs fold inside full-size cards (closed by default): open a card's list.
+function openJobs(card: HTMLElement): HTMLElement {
+  const toggle = within(card).queryByRole("button", { name: /^Jobs\b/, expanded: false });
+  if (toggle) fireEvent.click(toggle);
+  return card;
 }
 
 describe("step 1: Add period form with STEM OPT", () => {
@@ -208,7 +216,10 @@ describe("step 1: the STEM OPT period card", () => {
     expect(within(card).getByRole("heading", { name: "Days without a job on STEM OPT" })).toBeTruthy();
     expect(within(card).getByText("Feb 1 – Mar 1, 2027")).toBeTruthy();
     expect(within(card).getByText("29 days")).toBeTruthy();
-    expect(card.textContent).toContain("On STEM OPT, each employer must give at least 20 hours a week, and unpaid work may not count. Ask your DSO.");
+    // Jobs fold: no jobs yet, so the row reads "Jobs None yet" and there is nothing to open. The STEM
+    // job rule lives inside the open fold (and in the Add job dialog's help), so it is not on this card.
+    expect(within(card).getByText("None yet")).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: /^Jobs\b/ })).toBeNull();
   });
 
   it("typed number, no OPT: 'You entered this', counted from the STEM start", async () => {
@@ -259,7 +270,7 @@ describe("step 1: the STEM OPT period card", () => {
     server.periods = [workedOpt, period("stem-1", "stem_opt", "2027-03-01", "2029-02-28")];
     renderPage();
     await screen.findByText("Before STEM OPT");
-    const card = screen.getByRole("article", { name: "STEM OPT, Mar 1, 2027 – Feb 28, 2029" });
+    const card = openJobs(screen.getByRole("article", { name: "STEM OPT, Mar 1, 2027 – Feb 28, 2029" }));
     expect(
       within(card).getByText(
         "These 28 days between your OPT and STEM OPT aren't counted. If your OPT was extended while your STEM application was pending, extend your OPT end date so those days count. Ask your DSO.",
@@ -461,7 +472,7 @@ describe("job dates against the period (today Mar 1, 2027)", () => {
   async function openJobForm(target: AuthorizationPeriodWithJobs, label: string) {
     server.periods = [target];
     renderPage();
-    const card = await screen.findByRole("article", { name: label });
+    const card = openJobs(await screen.findByRole("article", { name: label }));
     fireEvent.click(within(card).getByRole("button", { name: "+ Add job" }));
     return screen.getByRole("dialog", { name: "Add a job" });
   }
@@ -516,14 +527,14 @@ describe("job dates against the period (today Mar 1, 2027)", () => {
   it("after saving, a job that starts before the period says only the days inside it count", async () => {
     server.periods = [{ ...opt2026, jobs: [job("early", "Micro", "2025-11-01", "2026-01-15", 40)] }];
     renderPage();
-    const card = await screen.findByRole("article", { name: "OPT, Dec 22, 2025 – Dec 21, 2026" });
+    const card = openJobs(await screen.findByRole("article", { name: "OPT, Dec 22, 2025 – Dec 21, 2026" }));
     expect(within(card).queryByText(/Starts before this period/)).toBeNull(); // copy audit: no counting explanation
   });
 
   it("a period edited around an existing job keeps the job, marked as not counted", async () => {
     server.periods = [{ ...opt2026, startDate: "2026-07-01", jobs: [job("old", "Micro", "2026-03-01", "2026-06-30", 40)] }];
     renderPage();
-    const card = await screen.findByRole("article", { name: "OPT, Jul 1 – Dec 21, 2026" });
+    const card = openJobs(await screen.findByRole("article", { name: "OPT, Jul 1 – Dec 21, 2026" }));
     expect(within(card).getByText("Outside this period's dates: not counted here.")).toBeTruthy();
   });
 });
@@ -664,7 +675,8 @@ describe("step 3: 'No jobs added yet' (the mockup: OPT Feb 1, 2026 to Jan 31, 20
     const standing = screen.getByRole("region", { name: "Where things stand" });
     expect(within(standing).getByText("Over the limit")).toBeTruthy();
     expect(within(standing).getByText(NEW_RED)).toBeTruthy();
-    expect(within(screen.getByRole("article")).getByText("No jobs yet. Every day counts until you add the jobs you had.")).toBeTruthy();
+    // Jobs fold: the full-size card's empty row reads "Jobs None yet" (the summary block above says why it matters).
+    expect(within(screen.getByRole("article")).getByText("None yet")).toBeTruthy();
 
     fireEvent.click(within(block).getByRole("button", { name: "Add my jobs" }));
     const form = screen.getByRole("dialog", { name: "Add a job" });
@@ -686,12 +698,12 @@ describe("step 3: 'No jobs added yet' (the mockup: OPT Feb 1, 2026 to Jan 31, 20
     expect(within(days).queryByRole("region", { name: "No jobs added yet" })).toBeNull();
   });
 
-  it("also for a started STEM period with no jobs; the STEM card keeps its own empty-jobs text", async () => {
+  it("also for a started STEM period with no jobs; the STEM card's Jobs row reads 'None yet'", async () => {
     server.periods = [stemPeriod(null)];
     renderPage();
     const days = await screen.findByRole("region", { name: "Unemployment days" });
     expect(within(days).getByRole("region", { name: "No jobs added yet" })).toBeTruthy();
-    expect(within(stemCard()).getByText("No jobs yet. Add one to stop the count from its start date.")).toBeTruthy();
+    expect(within(stemCard()).getByText("None yet")).toBeTruthy();
   });
 });
 
@@ -775,7 +787,7 @@ describe("item 3: 'Related to my field of study' and why a job does not stop the
   it("is ticked by default in Add job; unticking shows the yellow line, and saving still works", async () => {
     server.periods = [opt26([])];
     renderPage();
-    const card = await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" });
+    const card = openJobs(await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" }));
     fireEvent.click(within(card).getByRole("button", { name: "+ Add job" }));
     const form = screen.getByRole("dialog", { name: "Add a job" });
     const related = within(form).getByLabelText("Related to my field of study") as HTMLInputElement;
@@ -796,7 +808,7 @@ describe("item 3: 'Related to my field of study' and why a job does not stop the
   it("an existing job keeps its stored value when edited", async () => {
     server.periods = [opt26([{ ...job("j", "Cafe", "2026-10-01", null, 30), relatedToField: false }])];
     renderPage();
-    const card = await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" });
+    const card = openJobs(await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" }));
     fireEvent.click(within(card).getByRole("button", { name: "Edit Cafe" }));
     const form = screen.getByRole("dialog", { name: "Edit job" });
     expect((within(form).getByLabelText("Related to my field of study") as HTMLInputElement).checked).toBe(false);
@@ -830,7 +842,7 @@ describe("item 3: 'Related to my field of study' and why a job does not stop the
   ] as const)("OPT row tag: %s", async (_label, jobs, tag) => {
     server.periods = [opt26([...jobs])];
     renderPage();
-    const card = await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" });
+    const card = openJobs(await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" }));
     const row = within(card).getByText("Acme", { selector: "strong" }).closest("li")!;
     expect(within(row).getByText(tag)).toBeTruthy();
   });

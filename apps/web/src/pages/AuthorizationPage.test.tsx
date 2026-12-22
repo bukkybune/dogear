@@ -130,6 +130,14 @@ function pickType(type: string) {
   return screen.getByRole("dialog", { name: "Add a period" });
 }
 
+
+// Jobs fold inside full-size cards (closed by default): open a card's list.
+function openJobs(card: HTMLElement): HTMLElement {
+  const toggle = within(card).queryByRole("button", { name: /^Jobs\b/, expanded: false });
+  if (toggle) fireEvent.click(toggle);
+  return card;
+}
+
 describe("empty state", () => {
   it("shows the estimate note, the invitation and the five tiles", async () => {
     renderPage();
@@ -187,7 +195,7 @@ describe("with the mockup's data (OPT Oct 1, 2026 to Sep 30, 2027; Globex from N
     expect(within(standing).getByText("Not at risk")).toBeTruthy();
     expect(within(standing).getByText("Sep 30, 2027")).toBeTruthy();
 
-    const card = screen.getByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" });
+    const card = openJobs(screen.getByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" }));
     expect(within(card).getByText("Active")).toBeTruthy();
     expect(within(card).getByText("Oct 1 – Nov 16, 2026")).toBeTruthy();
     expect(within(card).getByText("47 days")).toBeTruthy();

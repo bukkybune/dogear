@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   AUTHORIZATION_RULES,
   countingJobs,
@@ -109,6 +109,8 @@ export function JobsSection({
   type,
   today,
   periods = [],
+  fold = false,
+  after,
   onAddJob,
   onEditJob,
 }: Pick<Actions, "onAddJob" | "onEditJob"> & {
@@ -116,7 +118,15 @@ export function JobsSection({
   type: CountedType;
   today: CalendarDay;
   periods?: AuthorizationPeriodWithJobs[];
+  // Full-size cards (docs/mockups/Authorization · jobs fold inside
+  // full-size cards): the list folds behind a "Jobs <count>" row, closed by
+  // default. The "Show jobs" rows in Other periods pass false.
+  fold?: boolean;
+  // Shown under the list when it is open (the STEM job rule).
+  after?: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
   // Shared jobs: this period counts every OPT/STEM job that overlaps it,
   // whichever period it is logged under. Its own jobs first, then the
   // others, each still one record (Edit opens it under its own period).
@@ -130,18 +140,8 @@ export function JobsSection({
     type === "opt"
       ? "No jobs yet. Every day counts until you add the jobs you had."
       : "No jobs yet. Add one to stop the count from its start date.";
-  return (
-    <>
-      <div className="auth-jobs-head">
-        <h3>Jobs</h3>
-        <button type="button" className="link-button" onClick={() => onAddJob(period)}>
-          + Add job
-        </button>
-      </div>
-      {shown.length === 0 ? (
-        <p className="auth-small">{emptyText}</p>
-      ) : (
-        <ul className="auth-list auth-jobs">
+  const list = (
+    <ul className="auth-list auth-jobs">
           {shown.map((job) => {
             const verdict = verdictLabel(explainJob(job, counted, today), job);
             const owner = ownerOf(job);
@@ -182,8 +182,49 @@ export function JobsSection({
               </li>
             );
           })}
-        </ul>
-      )}
+    </ul>
+  );
+  const addJob = (
+    <button type="button" className="link-button" onClick={() => onAddJob(period)}>
+      + Add job
+    </button>
+  );
+  if (fold) {
+    return (
+      <>
+        <div className="auth-jobs-fold">
+          {shown.length > 0 ? (
+            <button type="button" className="auth-jobs-toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)}>
+              <span className="auth-caret" aria-hidden="true">
+                {open ? "▾" : "▸"}
+              </span>
+              <span className="auth-jobs-title">Jobs</span>
+              <span className="auth-count-pill">{shown.length}</span>
+            </button>
+          ) : (
+            <p className="auth-jobs-toggle auth-jobs-none">
+              <span className="auth-jobs-title">Jobs</span>
+              <span className="auth-small">None yet</span>
+            </p>
+          )}
+          {addJob}
+        </div>
+        {open && shown.length > 0 && (
+          <div id={listId} className="auth-jobs-open">
+            {list}
+            {after}
+          </div>
+        )}
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="auth-jobs-head">
+        <h3>Jobs</h3>
+        {addJob}
+      </div>
+      {shown.length === 0 ? <p className="auth-small">{emptyText}</p> : list}
     </>
   );
 }
@@ -240,10 +281,7 @@ export function OptPeriodCard({
 
       {/* Nothing to list before the period starts (the mockup's coming-up card). */}
       {count.status !== "not_started" && <DaysWithoutAJob count={count} title="Days without a job" />}
-      {/* Pinned to the bottom, so two cards side by side line up. */}
-      <div className="auth-card-bottom">
-        <JobsSection period={period} type="opt" today={today} periods={periods} onAddJob={onAddJob} onEditJob={onEditJob} />
-      </div>
+      <JobsSection period={period} type="opt" today={today} periods={periods} fold onAddJob={onAddJob} onEditJob={onEditJob} />
     </article>
   );
 }
@@ -353,10 +391,16 @@ export function StemPeriodCard({
       </section>
 
       {count.status !== "not_started" && <DaysWithoutAJob count={count} title="Days without a job on STEM OPT" />}
-      <div className="auth-card-bottom">
-        <JobsSection period={period} type="stem_opt" today={today} periods={periods} onAddJob={onAddJob} onEditJob={onEditJob} />
-        <p className="auth-small auth-stem-rule">{STEM_JOB_RULE}</p>
-      </div>
+      <JobsSection
+        period={period}
+        type="stem_opt"
+        today={today}
+        periods={periods}
+        fold
+        after={<p className="auth-small auth-stem-rule">{STEM_JOB_RULE}</p>}
+        onAddJob={onAddJob}
+        onEditJob={onEditJob}
+      />
     </article>
   );
 }

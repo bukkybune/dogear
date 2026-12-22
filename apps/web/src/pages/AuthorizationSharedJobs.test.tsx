@@ -126,7 +126,15 @@ const mm = job("job-mm", "mm", "2025-02-03", null);
 const stemWith = (jobs: EmploymentRecord[]) => period("stem", "stem_opt", "2026-02-02", "2028-02-01", { jobs });
 const optWith = (jobs: EmploymentRecord[]) => period("opt", "opt", "2025-02-03", "2026-02-01", { jobs });
 // With two periods both are full size (decided 2026-12-22): the OPT is a card.
-const optCard = () => screen.getByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" });
+const optCard = () => openJobs(screen.getByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" }));
+
+
+// Jobs fold inside full-size cards (closed by default): open a card's list.
+function openJobs(card: HTMLElement): HTMLElement {
+  const toggle = within(card).queryByRole("button", { name: /^Jobs\b/, expanded: false });
+  if (toggle) fireEvent.click(toggle);
+  return card;
+}
 
 describe("the reported case: STEM first, the job logged under STEM a year earlier, still working", () => {
   beforeEach(() => {
@@ -140,13 +148,13 @@ describe("the reported case: STEM first, the job logged under STEM a year earlie
     expect(within(days).getByText("0", { selector: ".auth-big-number" })).toBeTruthy();
     expect(within(days).getByText("150 left")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Over the limit|364/);
-    const stemCard = screen.getByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" });
+    const stemCard = openJobs(screen.getByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" }));
     expect(within(stemCard).getByText("0 days", { selector: ".auth-before-days" })).toBeTruthy();
   });
 
   it("the OPT counts it: 0 of 90, and its jobs list shows the job with 'Logged under STEM OPT', dates clipped", async () => {
     renderPage();
-    const card = await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" });
+    const card = openJobs(await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" }));
     expect(card.textContent).toContain("0 of 90 days");
     const item = within(card).getByText("mm", { selector: "strong" }).closest("li")!;
     expect(within(item).getByText("Counts as employed")).toBeTruthy();
@@ -156,7 +164,7 @@ describe("the reported case: STEM first, the job logged under STEM a year earlie
 
   it("on its own STEM card: no counting note (copy audit; How Dogear counts explains it)", async () => {
     renderPage();
-    const stemCard = await screen.findByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" });
+    const stemCard = openJobs(await screen.findByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" }));
     const item = within(stemCard).getByText("mm", { selector: "strong" }).closest("li")!;
     expect(within(item).queryByText(/Starts before this period|Counted on your/)).toBeNull();
     expect(within(item).queryByText(/Logged under/)).toBeNull();
@@ -174,7 +182,7 @@ describe("the reported case: STEM first, the job logged under STEM a year earlie
   it("Edit from the OPT's list opens the same record, saved under STEM", async () => {
     mocked.updateJob.mockResolvedValue({ ...mm, hoursPerWeek: 35 });
     renderPage();
-    await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" });
+    openJobs(await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" }));
     fireEvent.click(within(optCard()).getByRole("button", { name: "Edit mm" }));
     const dialog = screen.getByRole("dialog", { name: "Edit job" });
     fireEvent.change(field(dialog, "Hours a week"), { target: { value: "35" } });
@@ -184,7 +192,7 @@ describe("the reported case: STEM first, the job logged under STEM a year earlie
 
   it("deleting the job removes it from both periods", async () => {
     renderPage();
-    await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" });
+    openJobs(await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" }));
     server.periods = [stemWith([]), optWith([])]; // what the API returns after the delete
     mocked.deleteJob.mockResolvedValue(undefined);
     fireEvent.click(within(optCard()).getByRole("button", { name: "Edit mm" }));
@@ -204,7 +212,7 @@ describe("a job logged under OPT that runs into STEM", () => {
     renderPage();
     const days = await screen.findByRole("region", { name: "Unemployment days" });
     expect(within(days).getByText("0", { selector: ".auth-big-number" })).toBeTruthy();
-    const stemCard = screen.getByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" });
+    const stemCard = openJobs(screen.getByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" }));
     const item = within(stemCard).getByText("mm", { selector: "strong" }).closest("li")!;
     expect(within(item).getByText("Logged under OPT")).toBeTruthy();
     expect(item.textContent).toContain("Feb 2, 2026 – present · 40 hours a week");
@@ -216,7 +224,7 @@ describe("each period's own rules", () => {
     server.setup = SKIPPED;
     server.periods = [stemWith([job("job-pt", "mm", "2025-02-03", null, { hoursPerWeek: 15 })]), optWith([])];
     renderPage();
-    const card = await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" });
+    const card = openJobs(await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" }));
     expect(card.textContent).toContain("364 of 90 days");
     expect(within(card).getByText("Doesn't stop the count: under 20 hours a week")).toBeTruthy();
   });
@@ -227,7 +235,7 @@ describe("the Add job dialog", () => {
     server.setup = SKIPPED;
     server.periods = [stemWith([]), optWith([])];
     renderPage();
-    const stemCard = await screen.findByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" });
+    const stemCard = openJobs(await screen.findByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" }));
     fireEvent.click(within(stemCard).getByRole("button", { name: "+ Add job" }));
     const dialog = screen.getByRole("dialog", { name: "Add a job" });
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2025-02-03" } });
@@ -240,7 +248,7 @@ describe("the Add job dialog", () => {
     server.setup = SKIPPED;
     server.periods = [stemWith([])];
     renderPage();
-    const stemCard = await screen.findByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" });
+    const stemCard = openJobs(await screen.findByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" }));
     fireEvent.click(within(stemCard).getByRole("button", { name: "+ Add job" }));
     const dialog = screen.getByRole("dialog", { name: "Add a job" });
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2025-02-03" } });
@@ -256,7 +264,7 @@ describe("decisions of 2026-12-22 on the page", () => {
   it("1. an OPT that ended more than 180 days before STEM: not counted, with the quiet note on the STEM card", async () => {
     server.periods = [period("old", "opt", "2020-01-01", "2020-12-31"), stemWith([])];
     renderPage();
-    const stemCard = await screen.findByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" });
+    const stemCard = openJobs(await screen.findByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" }));
     expect(
       within(stemCard).getByText("Your OPT that ended Dec 2020 is not counted here because it ended more than 180 days before STEM OPT starts."),
     ).toBeTruthy();
@@ -275,7 +283,7 @@ describe("decisions of 2026-12-22 on the page", () => {
     cleanup();
     server.periods = [optOver];
     renderPage();
-    const card = await screen.findByRole("article", { name: "OPT, Jun 1, 2025 – May 31, 2026" });
+    const card = openJobs(await screen.findByRole("article", { name: "OPT, Jun 1, 2025 – May 31, 2026" }));
     expect(within(card).getByText(NOTE).className).toContain("auth-over");
   });
 
@@ -290,7 +298,7 @@ describe("decisions of 2026-12-22 on the page", () => {
   it("a job starting tomorrow: 'Starts Dec 23, 2026', never 'Counts as employed'", async () => {
     server.periods = [period("opt", "opt", "2026-10-01", "2027-09-30", { jobs: [job("j", "Acme", "2026-12-23", null)] })];
     renderPage();
-    const card = await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" });
+    const card = openJobs(await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" }));
     const item = within(card).getByText("Acme", { selector: "strong" }).closest("li")!;
     expect(within(item).getByText("Starts Dec 23, 2026")).toBeTruthy();
     expect(within(item).queryByText("Counts as employed")).toBeNull();
@@ -304,7 +312,7 @@ describe("decisions of 2026-12-22 on the page", () => {
     const summary = await screen.findByRole("region", { name: "Pre-completion OPT" });
     expect(summary.textContent).toContain("About 18 months, more than your 12");
     expect(summary.textContent).not.toContain("of 12 months");
-    const card = screen.getByRole("article", { name: "Pre-completion OPT, Jan 1, 2023 – Jun 29, 2024" });
+    const card = openJobs(screen.getByRole("article", { name: "Pre-completion OPT, Jan 1, 2023 – Jun 29, 2024" }));
     expect(card.textContent).toContain("About 18 months, more than your 12");
   });
 });

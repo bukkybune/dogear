@@ -2730,7 +2730,8 @@ p.field-warning {
 .auth-full {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: stretch;
+  /* Each card as tall as its own content, both from the top (no filler). */
+  align-items: start;
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -2744,10 +2745,6 @@ p.field-warning {
   flex-direction: column;
 }
 
-/* Jobs sit at the bottom of an OPT or STEM card. */
-.auth-card-bottom {
-  margin-top: auto;
-}
 
 /* Timeline range toggle and the note under it. */
 .auth-window {
@@ -3058,4 +3055,55 @@ dialog {
 
 .auth-how-list li + li {
   margin-top: 4px;
+}
+
+/* Jobs fold inside full-size cards (docs/mockups/Authorization · jobs fold
+   inside full-size cards). The row is the button (44px tall); + Add job
+   stays visible on the right. */
+.auth-jobs-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+  border-top: 1px dashed var(--border);
+}
+
+.auth-jobs-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 4px 0 0;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.auth-jobs-none {
+  cursor: default;
+}
+
+.auth-jobs-title {
+  font-family: var(--font-heading);
+  font-weight: 600;
+}
+
+.auth-count-pill {
+  display: inline-block;
+  min-width: 22px;
+  padding: 1px 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-align: center;
+  color: var(--tag-neutral-fg);
+  background: var(--tag-neutral-bg);
+  border-radius: 999px;
+}
+
+.auth-jobs-open {
+  padding-bottom: 4px;
 }
