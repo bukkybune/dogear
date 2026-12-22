@@ -113,3 +113,13 @@ describe("PERIODS: deleting the middle period", () => {
     expect(stemSummary(s, [bachelors, s], "2027-03-01").notes).toContain("gap");
   });
 });
+
+import { optMonthsLeftNote } from "./cpt";
+
+describe("PERIODS: months left reads every pre-completion period, whatever its date (today's behavior, see the report)", () => {
+  it("a pre-completion period that starts after a bachelor's OPT ended still shortens that OPT", () => {
+    const bachelorsOpt = { type: "opt" as const, startDate: "2022-06-01", endDate: "2023-05-31", workSchedule: null };
+    const mastersPre = { type: "pre_completion_opt" as const, startDate: "2025-06-01", endDate: "2026-03-31", workSchedule: "full_time" as const };
+    expect(optMonthsLeftNote(bachelorsOpt, [bachelorsOpt, mastersPre], "2026-12-22")).toMatchObject({ usedTenths: 100, leftTenths: 20 });
+  });
+});
