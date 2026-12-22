@@ -335,8 +335,12 @@ function PeriodForm({
     // Only when the type changes.
   }, [type]);
 
-  // Shown again after step 1: focus the first field, as on opening.
-  const wasVisible = useRef(visible);
+  // Shown after step 1 (the first time, or again after "Change type"):
+  // focus the first field, as on opening. Reached from the picker, the form
+  // is new but the picker that had focus is gone, so its first showing
+  // counts as "shown again" too.
+  const cameFromPicker = state.mode === "add" && state.type === undefined;
+  const wasVisible = useRef(cameFromPicker ? false : visible);
   useEffect(() => {
     if (visible && !wasVisible.current) formRef.current?.querySelector<HTMLElement>("input:not([readonly]), textarea")?.focus();
     wasVisible.current = visible;

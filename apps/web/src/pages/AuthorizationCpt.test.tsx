@@ -683,3 +683,12 @@ describe("audit: the OPT form's limit help once a STEM period exists", () => {
     expect(helpOf(dialog, "Unemployment limit")).toBe("Set from the type.");
   });
 });
+
+describe("audit: keyboard focus after step 1", () => {
+  it("Continue puts focus on the form's first field, not the page", async () => {
+    server.periods = [acme];
+    renderPage();
+    const dialog = await pick("CPT");
+    await waitFor(() => expect(document.activeElement).toBe(field(dialog, "Employer")));
+  });
+});

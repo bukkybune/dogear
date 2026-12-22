@@ -423,7 +423,7 @@ describe("delete all clears every table for the user (scenario matrix: privacy)"
     const opt = await addPeriod({ type: "opt", startDate: "2025-02-03", endDate: "2026-02-01" });
     await addPeriod({ type: "stem_opt", startDate: "2026-02-02", endDate: "2028-02-01" });
     await addPeriod(CPT);
-    await addPeriod(PRE);
+    await addPeriod({ ...PRE, startDate: "2024-06-01", endDate: "2024-08-31" }); // before the OPT, so no overlap
     await addPeriod({ type: "other", startDate: "2024-01-01" });
     await call({ method: "POST", url: `/authorization/periods/${opt.id}/jobs`, body: { employer: "Acme", startDate: "2025-02-03", hoursPerWeek: 40, paid: true, relatedToField: true } });
     await call({ method: "PUT", url: "/authorization/setup", body: { situation: "student", programEndDate: "2026-05-08" } });
