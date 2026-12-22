@@ -655,3 +655,31 @@ describe("Part A: months of OPT left after pre-completion OPT (docs/mockups/Add 
     expect(screen.queryByText(/Your pre-completion OPT used about/)).toBeNull();
   });
 });
+
+describe("audit: clearing a CPT's employer or end date in Edit is refused, never silently ignored", () => {
+  it.each([
+    ["Employer", "Enter the employer."],
+    ["End date", "Enter the end date."],
+  ])("clearing %s shows '%s' and sends nothing", async (label, message) => {
+    server.periods = [acme];
+    renderPage();
+    const card = await screen.findByRole("article", { name: "CPT, Jan 12 – Apr 30, 2026" });
+    fireEvent.click(within(card).getByRole("button", { name: /^Edit/ }));
+    const dialog = screen.getByRole("dialog", { name: "Edit period" });
+    fireEvent.change(field(dialog, label), { target: { value: "" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save period" }));
+    expect(await within(dialog).findByText(message)).toBeTruthy();
+    expect(mocked.updatePeriod).not.toHaveBeenCalled();
+    expect(screen.getByRole("dialog", { name: "Edit period" })).toBeTruthy();
+  });
+});
+
+describe("audit: the OPT form's limit help once a STEM period exists", () => {
+  it("never says 'once you add STEM OPT' when STEM OPT is already there", async () => {
+    server.periods = [period("stem", "stem_opt", "2027-02-01", "2029-01-31")];
+    renderPage();
+    const dialog = await pick("OPT");
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-02-01" } });
+    expect(helpOf(dialog, "Unemployment limit")).toBe("Set from the type.");
+  });
+});

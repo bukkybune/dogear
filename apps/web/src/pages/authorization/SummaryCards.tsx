@@ -1,5 +1,6 @@
 import {
   AUTHORIZATION_RULES,
+  addDays,
   countingJobs,
   leftWithStem,
   optSummary,
@@ -74,7 +75,7 @@ export function SummaryCards({
   const noJobs = count.status !== "not_started" && countingJobs(period, [period, ...periods]).length === 0;
   // The non-binding nudge: only while no STEM period exists, from 90 days
   // before this OPT ends through its end.
-  const window = periods.some((p) => p.type === "stem_opt") ? null : stemWindow(period.endDate, today);
+  const window = periods.some((p) => p.type === "stem_opt") ? null : stemWindow(period.endDate, today, period.startDate);
 
   return (
     <div className="auth-summary">
@@ -121,7 +122,9 @@ export function SummaryCards({
               <dd>Open now</dd>
               <dd className="auth-row-note">
                 If your degree is STEM-eligible, you may be able to apply for the 24-month STEM OPT extension from{" "}
-                {formatLegalDay(window.opens)}, 90 days before your OPT ends. Ask your DSO.
+                {formatLegalDay(window.opens)}
+                {/* Clamped to the OPT start, the window is not "90 days before". */}
+                {period.endDate !== null && window.opens === addDays(period.endDate, -90) ? ", 90 days before your OPT ends" : ""}. Ask your DSO.
               </dd>
             </div>
           )}

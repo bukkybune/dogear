@@ -74,7 +74,7 @@ export function ApplyWindowCard({ programEnd, today }: { programEnd: CalendarDay
   const rows = [
     { label: "Safer date to aim for", sub: "Apply before this", date: dates.earlierDateToAimFor, status: daysLeftText(dates.earlierDateToAimFor, today) },
     { label: "Usual last day to apply", sub: "60 days after program end", date: dates.laterDate, status: daysLeftText(dates.laterDate, today) },
-    { label: "Earliest you could apply", sub: "90 days before program end", date: window.opens, status: opensText(window.opens, today) },
+    { label: "Earliest you could apply", sub: "90 days before program end", date: window.opens, status: opensText(window.opens, today, dates.laterDate) },
   ];
   return (
     <section className="setup-card" aria-labelledby="apply-window-title">

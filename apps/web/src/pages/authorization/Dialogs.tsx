@@ -365,6 +365,18 @@ function PeriodForm({
       ...(takesEmployer && (!editing || employer.trim() !== "") && { employer: employer.trim() === "" ? null : employer.trim() }),
       ...(takesSchedule && (!editing || schedule !== null) && { workSchedule: schedule }),
     };
+    // An edit may leave a CPT row saved before stage 3 without an employer or
+    // end date, but never clear one that was set (the API refuses it; say so
+    // here, instead of quietly keeping the old value).
+    if (editing && takesEmployer) {
+      const cleared: FieldErrors = {};
+      if (editing.employer !== null && employer.trim() === "") cleared.employer = "Enter the employer.";
+      if (editing.endDate !== null && endDate === "") cleared.endDate = "Enter the end date.";
+      if (Object.keys(cleared).length > 0) {
+        setFieldErrors(cleared);
+        return;
+      }
+    }
     // The firm length limit (the API checks too): longer than 24 months
     // (OPT, pre-completion OPT) or 36 (STEM OPT) is refused; between, the
     // form only warns.
@@ -448,7 +460,9 @@ function PeriodForm({
   const monthsLeft = type === "opt" ? optMonthsLeft(others, today) : null;
   const tooLong = monthsLeft !== null && (monthsLeft.daysLeft === 0 || (isCalendarDay(startDate) && optEndTooLong(startDate, endDate || null, monthsLeft.daysLeft)));
   const limitHelp =
-    LIMIT_TEXT[type].help + (type === "opt" && showStemTotal(others, endDate || null, today) ? STEM_TOTAL_HELP : "");
+    // "It becomes 150 ... once you add STEM OPT": only while there is no STEM period yet.
+    LIMIT_TEXT[type].help +
+    (type === "opt" && !others.some((p) => p.type === "stem_opt") && showStemTotal(others, endDate || null, today) ? STEM_TOTAL_HELP : "");
   const startHelp = type === "cpt" ? "Use the start date on your I-20." : counted || type === "pre_completion_opt" ? "Use the start date on your EAD card." : undefined;
   const endHelp =
     type === "cpt"

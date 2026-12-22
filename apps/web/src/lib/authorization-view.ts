@@ -385,7 +385,10 @@ export function daysLeftText(date: CalendarDay, today: CalendarDay): string {
 }
 
 // For a window that opens on a date: "already open", or "opens in 5 days".
-export function opensText(date: CalendarDay, today: CalendarDay): string {
+// `closes`: the window's last day; after it the opening row says "passed",
+// never "already open".
+export function opensText(date: CalendarDay, today: CalendarDay, closes?: CalendarDay): string {
+  if (closes !== undefined && today > closes) return "passed";
   const days = dayNumber(date) - dayNumber(today);
   if (days <= 0) return "already open";
   return days === 1 ? "opens tomorrow" : `opens in ${days} days`;

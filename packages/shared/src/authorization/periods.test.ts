@@ -142,3 +142,12 @@ describe("stage 3: pre-completion OPT reuses the OPT lengths (app choices); CPT 
     expect(periodLengthWarning("cpt", "2000-01-01", "2100-12-31")).toBeNull();
   });
 });
+
+describe("audit: the STEM window never opens before the OPT started", () => {
+  it("a one-day OPT ending today opens today, not 90 days before", () => {
+    expect(stemWindow("2026-12-22", "2026-12-22", "2026-12-22")).toEqual({ opens: "2026-12-22" });
+    expect(stemWindow("2027-01-31", "2026-12-22", "2026-12-01")).toEqual({ opens: "2026-12-01" });
+    // A normal 12-month OPT: 90 days before the end, as before.
+    expect(stemWindow("2027-01-31", "2026-12-22", "2026-02-01")).toEqual({ opens: "2026-11-02" });
+  });
+});

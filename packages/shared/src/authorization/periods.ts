@@ -39,9 +39,12 @@ export function rulesAge(today: CalendarDay, checkedOn: CalendarDay = RULES_CHEC
 // ("up to 90 days prior to the expiration date", 8 CFR 214.2(f)(11)(i)(C))
 // through the OPT end date. Null outside it. Not a rule for everyone: the
 // page says "if your degree is STEM-eligible".
-export function stemWindow(optEnd: CalendarDay | null, today: CalendarDay): { opens: CalendarDay } | null {
+// `optStart`: the window never opens before the OPT itself started (a short
+// OPT would otherwise "open" before its first day).
+export function stemWindow(optEnd: CalendarDay | null, today: CalendarDay, optStart?: CalendarDay): { opens: CalendarDay } | null {
   if (optEnd === null) return null;
-  const opens = addDays(optEnd, -OPT_WINDOWS.stemFilingDaysBeforeOptEnd);
+  const ninetyBefore = addDays(optEnd, -OPT_WINDOWS.stemFilingDaysBeforeOptEnd);
+  const opens = optStart !== undefined && optStart > ninetyBefore ? optStart : ninetyBefore;
   return today >= opens && today <= optEnd ? { opens } : null;
 }
 

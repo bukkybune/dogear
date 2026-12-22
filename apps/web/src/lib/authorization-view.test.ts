@@ -163,3 +163,12 @@ describe("bug 2: placeAxisLabels keeps every axis label inside the chart", () =>
     }
   });
 });
+
+describe("audit: the window's opening row once the window has closed", () => {
+  it("'passed' after the usual last day; 'already open' through it", () => {
+    // Program end Sep 23, 2026: opens Jun 25, closes Nov 22, 2026.
+    expect(opensText("2026-06-25", "2026-11-22", "2026-11-22")).toBe("already open");
+    expect(opensText("2026-06-25", "2026-12-22", "2026-11-22")).toBe("passed");
+    expect(opensText("2026-12-21", "2026-12-20", "2027-03-01")).toBe("opens tomorrow");
+  });
+});
