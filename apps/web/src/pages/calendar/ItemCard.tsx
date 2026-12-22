@@ -1,21 +1,22 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { BUILTIN_CATEGORY_NAMES, type InterviewType } from "@dogear/shared";
 import { authorizationLabel, cardDayLabel, formatWallTime, interviewWhen, type CalendarItem } from "../../lib/calendar-view";
 import { INTERVIEW_TYPE_LABELS, STATUS_LABELS } from "../../lib/labels";
 import { safeHttpUrl } from "../../lib/links";
+import { BottomSheet } from "../../components/BottomSheet";
+import { useLayoutSize } from "../../lib/breakpoints";
 import { ItemTag } from "./ItemRow";
 
-// The card an agenda row opens (mockup "Calendar · agenda
-// rows open a card beside the row"). Non-modal: no backdrop, the page stays
-// usable. Beside its anchor (right, else left, else below or above) with a
-// notch pointing back; on a phone (640px and under) a bottom sheet.
-// Closes with ×, Esc or a click outside; focus moves in on open and back to
-// the anchor on close. The anchor's position comes from layout, so the card
-// is placed with element.style from code (CSSOM, allowed by the strict CSP;
-// no style attribute is ever written in markup).
-
-export const PHONE_QUERY = "(max-width: 640px)";
+// The card an agenda tile opens (mockup "Calendar · agenda rows open a card
+// beside the row"). Tablet and desktop: non-modal, no backdrop, beside its
+// tile (right, else left, else below or above) with a notch pointing back;
+// closes with ×, Esc or a click outside. The tile's position comes from
+// layout, so the card is placed with element.style from code (CSSOM, allowed
+// by the strict CSP; no style attribute is written in markup). Phone (under
+// 700px, lib/breakpoints.ts): the same content in the shared BottomSheet
+// (responsive slice 3), with the main action as a full-width button.
+// Focus moves in on open and back to the tile on close.
 const GAP = 14; // above or below the row, when there is no room beside the panel
 const MARGIN = 8; // from the window's edges
 
@@ -56,29 +57,7 @@ export function place(card: HTMLElement, tile: HTMLElement, panel: HTMLElement):
   return side;
 }
 
-// True at phone width (the card becomes a bottom sheet, chips become dots).
-export function usePhone(): boolean {
-  const [phone, setPhone] = useState(() => window.matchMedia?.(PHONE_QUERY).matches ?? false);
-  useEffect(() => {
-    const query = window.matchMedia?.(PHONE_QUERY);
-    if (!query) return;
-    const update = () => setPhone(query.matches);
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return phone;
-}
-
-export function ItemCard({
-  item,
-  anchor,
-  today,
-  onClose,
-  onMarkDone,
-  onEdit,
-  onDelete,
-  markingDone,
-}: {
+type Props = {
   item: CalendarItem;
   anchor: HTMLElement;
   today: string;
@@ -87,77 +66,18 @@ export function ItemCard({
   onEdit: (item: Extract<CalendarItem, { kind: "event" }>) => void;
   onDelete: (item: Extract<CalendarItem, { kind: "event" }>) => Promise<void>;
   markingDone: boolean;
-}) {
-  const ref = useRef<HTMLElement>(null);
-  const titleId = useId();
-  const phone = usePhone();
-  const [side, setSide] = useState<Side>("right");
-  const [confirmDelete, setConfirmDelete] = useState(false);
+};
 
-  // Close, and give focus back to the anchor when it was in the card (or
-  // nowhere): a click on another control keeps its own focus.
-  const closeRef = useRef<(restore: boolean) => void>(() => {});
-  closeRef.current = (restore: boolean) => {
-    const active = document.activeElement;
-    const focusWasHere = !active || active === document.body || (ref.current?.contains(active) ?? false);
-    if (restore && focusWasHere && anchor.isConnected) anchor.focus();
-    onClose();
-  };
+export function ItemCard(props: Props) {
+  return useLayoutSize() === "phone" ? <CardSheet {...props} /> : <CardPopover {...props} />;
+}
 
-  // Position beside the anchor (desktop), again on resize and scroll.
-  useLayoutEffect(() => {
-    const card = ref.current;
-    if (!card) return;
-    if (phone) {
-      card.style.removeProperty("left");
-      card.style.removeProperty("top");
-      card.style.removeProperty("--cal-notch");
-      return;
-    }
-    // Level with the whole tile, outside the agenda panel.
-    const tile = anchor.closest<HTMLElement>(".cal-tile") ?? anchor;
-    const panel = anchor.closest<HTMLElement>(".cal-agenda") ?? tile;
-    const update = () => setSide(place(card, tile, panel));
-    update();
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
-    return () => {
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
-    };
-  }, [anchor, phone, item.key, confirmDelete]);
-
-  // Focus moves into the card each time it opens (or moves to another item).
-  useEffect(() => {
-    ref.current?.focus();
-    setConfirmDelete(false);
-  }, [item.key]);
-
-  // Esc, and a click outside (not on another row: that moves the card).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) closeRef.current(true);
-    };
-    const onClick = (e: MouseEvent) => {
-      const target = e.target as Element | null;
-      if (!target || ref.current?.contains(target) || target.closest("[data-cal-anchor]")) return;
-      if (target.closest("dialog[open]")) return; // the Edit event dialog
-      closeRef.current(true);
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("click", onClick, true);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("click", onClick, true);
-    };
-  }, []);
-
-  const overdue = item.kind === "follow_up" && item.day < today;
+// What every card shows: title, a line under it, when, and the field rows.
+function cardContent(item: CalendarItem) {
   let title = "";
   let subtitle: string | null = null;
   let when = cardDayLabel(item.day);
-  const fields: { term: string; value: React.ReactNode }[] = [];
-
+  const fields: { term: string; value: ReactNode }[] = [];
   if (item.kind === "interview") {
     const { company, roleTitle, scheduledAt, durationMinutes, type, linkOrLocation, notes } = item.interview;
     title = company;
@@ -165,6 +85,7 @@ export function ItemCard({
     when = interviewWhen(scheduledAt, durationMinutes);
     fields.push({ term: "Type", value: type === "other" ? "Other" : INTERVIEW_TYPE_LABELS[type as InterviewType] });
     if (linkOrLocation) {
+      // A link only for http(s); anything else (an address, javascript:) is text.
       const href = safeHttpUrl(linkOrLocation);
       fields.push({
         term: "Where",
@@ -192,21 +113,13 @@ export function ItemCard({
     subtitle = BUILTIN_CATEGORY_NAMES.authorization;
     fields.push({ term: "Note", value: "Estimate, confirm with your DSO" });
   }
+  return { title, subtitle, when, fields };
+}
 
+function CardBody({ item, titleId }: { item: CalendarItem; titleId: string }) {
+  const { title, subtitle, when, fields } = cardContent(item);
   return (
-    <section
-      ref={ref}
-      role="dialog"
-      aria-labelledby={titleId}
-      tabIndex={-1}
-      className={`cal-card ${phone ? "cal-card-sheet" : `cal-card-${side}`}`}
-    >
-      <div className="cal-card-head">
-        <ItemTag item={item} overdue={overdue} />
-        <button type="button" className="cal-card-close" aria-label="Close" onClick={() => closeRef.current(true)}>
-          ×
-        </button>
-      </div>
+    <>
       <h2 id={titleId} className="cal-card-title">
         {title}
       </h2>
@@ -222,68 +135,186 @@ export function ItemCard({
           ))}
         </dl>
       )}
-      <div className="cal-card-actions">
-        {item.kind === "follow_up" && (
-          <button
-            type="button"
-            className="button-primary"
-            aria-label={`Mark done: ${item.followUp.company} follow-up`}
-            disabled={markingDone}
-            onClick={() => {
-              onMarkDone(item);
-              closeRef.current(true);
-            }}
-          >
-            Mark done
-          </button>
-        )}
-        {(item.kind === "interview" || item.kind === "follow_up") && (
-          <Link
-            className={`${item.kind === "follow_up" ? "button-secondary" : "button-primary"} cal-card-link`}
-            to={`/tracker/${item.kind === "interview" ? item.interview.applicationId : item.followUp.applicationId}`}>
-            Open in Tracker
-          </Link>
-        )}
-        {item.kind === "authorization" && (
-          <Link className="button-primary cal-card-link" to="/authorization">
-            Open Authorization
-          </Link>
-        )}
-        {item.kind === "event" &&
-          (confirmDelete ? (
-            <span className="cal-confirm">
-              <span>Delete this event?</span>
-              <button
-                type="button"
-                className="button-secondary"
-                onClick={() => {
-                  void onDelete(item).then(() => closeRef.current(true));
-                }}
-              >
-                Yes, delete
-              </button>
-              <button type="button" className="link-button" onClick={() => setConfirmDelete(false)}>
-                Keep it
-              </button>
-            </span>
-          ) : (
-            <>
-              <button
-                type="button"
-                className="button-primary"
-                onClick={() => {
-                  closeRef.current(true);
-                  onEdit(item);
-                }}
-              >
-                Edit
-              </button>
-              <button type="button" className="button-secondary" onClick={() => setConfirmDelete(true)}>
-                Delete
-              </button>
-            </>
-          ))}
+    </>
+  );
+}
+
+// The buttons: Open in Tracker or Open Authorization; Mark done on
+// follow-ups; Edit and Delete on own events. "sheet": the main action is a
+// full-width button (cal-sheet-main), the second one full width under it.
+function CardActions({
+  item,
+  layout,
+  close,
+  onMarkDone,
+  onEdit,
+  onDelete,
+  markingDone,
+}: Omit<Props, "anchor" | "today" | "onClose"> & { layout: "popover" | "sheet"; close: () => void }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  useEffect(() => setConfirmDelete(false), [item.key]);
+  const sheet = layout === "sheet";
+  const main = (base: string) => `${base}${sheet ? " cal-sheet-main" : ""}`;
+  const second = (base: string) => `${base}${sheet ? " cal-sheet-second" : ""}`;
+  return (
+    <div className={sheet ? "cal-card-actions cal-sheet-actions" : "cal-card-actions"}>
+      {item.kind === "follow_up" && (
+        <button
+          type="button"
+          className={main("button-primary")}
+          aria-label={`Mark done: ${item.followUp.company} follow-up`}
+          disabled={markingDone}
+          onClick={() => {
+            onMarkDone(item);
+            close();
+          }}
+        >
+          Mark done
+        </button>
+      )}
+      {(item.kind === "interview" || item.kind === "follow_up") && (
+        <Link
+          className={`${item.kind === "follow_up" ? second("button-secondary") : main("button-primary")} cal-card-link`}
+          to={`/tracker/${item.kind === "interview" ? item.interview.applicationId : item.followUp.applicationId}`}
+        >
+          Open in Tracker
+        </Link>
+      )}
+      {item.kind === "authorization" && (
+        <Link className={`${main("button-primary")} cal-card-link`} to="/authorization">
+          Open Authorization
+        </Link>
+      )}
+      {item.kind === "event" &&
+        (confirmDelete ? (
+          <span className="cal-confirm">
+            <span>Delete this event?</span>
+            <button type="button" className="button-secondary" onClick={() => void onDelete(item).then(close)}>
+              Yes, delete
+            </button>
+            <button type="button" className="link-button" onClick={() => setConfirmDelete(false)}>
+              Keep it
+            </button>
+          </span>
+        ) : (
+          <>
+            <button
+              type="button"
+              className={main("button-primary")}
+              onClick={() => {
+                close();
+                onEdit(item);
+              }}
+            >
+              Edit
+            </button>
+            <button type="button" className={second("button-secondary")} onClick={() => setConfirmDelete(true)}>
+              Delete
+            </button>
+          </>
+        ))}
+    </div>
+  );
+}
+
+// Phone: the card in the shared bottom sheet. Focus returns to the tile.
+function CardSheet(props: Props) {
+  const { item, anchor, today, onClose } = props;
+  const titleId = useId();
+  const returnFocus = useRef<HTMLElement | null>(anchor);
+  returnFocus.current = anchor;
+  return (
+    <BottomSheet
+      open
+      onClose={onClose}
+      labelledBy={titleId}
+      returnFocus={returnFocus}
+      className="cal-sheet"
+      head={(closeButton) => (
+        <>
+          <ItemTag item={item} overdue={item.kind === "follow_up" && item.day < today} />
+          {closeButton}
+        </>
+      )}
+    >
+      {(close) => (
+        <div className="cal-sheet-body">
+          <CardBody item={item} titleId={titleId} />
+          <CardActions {...props} layout="sheet" close={close} />
+        </div>
+      )}
+    </BottomSheet>
+  );
+}
+
+// Tablet and desktop: the floating card beside the tile.
+function CardPopover(props: Props) {
+  const { item, anchor, today, onClose } = props;
+  const ref = useRef<HTMLElement>(null);
+  const titleId = useId();
+  const [side, setSide] = useState<Side>("right");
+
+  // Close, and give focus back to the anchor when it was in the card (or
+  // nowhere): a click on another control keeps its own focus.
+  const closeRef = useRef<(restore: boolean) => void>(() => {});
+  closeRef.current = (restore: boolean) => {
+    const active = document.activeElement;
+    const focusWasHere = !active || active === document.body || (ref.current?.contains(active) ?? false);
+    if (restore && focusWasHere && anchor.isConnected) anchor.focus();
+    onClose();
+  };
+
+  // Position beside the tile, again on resize and scroll.
+  useLayoutEffect(() => {
+    const card = ref.current;
+    if (!card) return;
+    // Level with the whole tile, outside the agenda panel (or the day panel).
+    const tile = anchor.closest<HTMLElement>(".cal-tile") ?? anchor;
+    const panel = anchor.closest<HTMLElement>(".cal-agenda, .cal-day-panel") ?? tile;
+    const update = () => setSide(place(card, tile, panel));
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [anchor, item.key]);
+
+  // Focus moves into the card each time it opens (or moves to another item).
+  useEffect(() => {
+    ref.current?.focus();
+  }, [item.key]);
+
+  // Esc, and a click outside (not on another tile: that moves the card).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) closeRef.current(true);
+    };
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as Element | null;
+      if (!target || ref.current?.contains(target) || target.closest("[data-cal-anchor]")) return;
+      if (target.closest("dialog[open]")) return; // the Edit event dialog
+      closeRef.current(true);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, []);
+
+  return (
+    <section ref={ref} role="dialog" aria-labelledby={titleId} tabIndex={-1} className={`cal-card cal-card-${side}`}>
+      <div className="cal-card-head">
+        <ItemTag item={item} overdue={item.kind === "follow_up" && item.day < today} />
+        <button type="button" className="cal-card-close" aria-label="Close" onClick={() => closeRef.current(true)}>
+          ×
+        </button>
       </div>
+      <CardBody item={item} titleId={titleId} />
+      <CardActions {...props} layout="popover" close={() => closeRef.current(true)} />
     </section>
   );
 }

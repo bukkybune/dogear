@@ -3,6 +3,7 @@
      phone   (max-width: 699px)                          under 700px
      tablet  (min-width: 700px) and (max-width: 1100px)  700 to 1100px
      desktop (min-width: 1101px)                         over 1100px
+     phone and tablet together: (max-width: 1100px)
    Older page-level queries (560, 600, 900) belong to their own slices. */
 /* Paper journal palette and type, from docs/design.md. */
 :root {
@@ -3443,8 +3444,22 @@ dialog {
 }
 .cal-swatch-button,
 .cal-swatch-pick {
+  position: relative;
   padding: 0;
   cursor: pointer;
+}
+
+/* The swatches keep their look (26 and 30px); an invisible box around each
+   makes the tap target 44px. */
+.cal-swatch-button::before,
+.cal-swatch-pick::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
 }
 .cal-swatch-pick {
   width: 30px;
@@ -3473,8 +3488,9 @@ dialog {
   font-size: 1.5rem;
 }
 .cal-nav {
-  width: 40px;
-  height: 40px;
+  flex: none;
+  width: 44px;
+  height: 44px;
   font: inherit;
   font-size: 1.25rem;
   color: var(--text);
@@ -3484,6 +3500,7 @@ dialog {
   cursor: pointer;
 }
 .cal-today-button {
+  min-height: 44px;
   margin-left: auto;
 }
 
@@ -3789,6 +3806,7 @@ dialog {
   position: relative;
   z-index: 1;
   flex: none;
+  min-height: 44px;
   padding: 7px 14px;
   font-size: 0.9375rem;
 }
@@ -3896,60 +3914,9 @@ dialog {
   margin-top: 12px;
 }
 
-@media (max-width: 900px) {
-  .cal-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 
-/* Phone: each day shows dots in its colors instead of words (the day panel
-   below the grid lists everything in full). */
-@media (max-width: 600px) {
-  .cal-month {
-    padding: 12px 8px;
-  }
-  .cal-month-head {
-    gap: 8px;
-  }
-  .cal-month-head h2 {
-    font-size: 1.125rem;
-  }
-  .cal-day {
-    min-height: 56px;
-    padding: 4px 3px;
-  }
-  .cal-today-badge {
-    display: none;
-  }
-  .cal-chips {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 3px;
-  }
-  .cal-chip {
-    width: 8px;
-    height: 8px;
-    padding: 0;
-    font-size: 0;
-    border-radius: 50%;
-  }
-  .cal-more {
-    display: none;
-  }
-  .cal-tile {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .cal-tile-main {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
-  }
-  .cal-tile-done,
-  .cal-card button,
-  .cal-card .cal-card-link {
-    min-height: 44px;
-  }
-}
+
+
 
 /* The item card (Agenda rows): beside its row, with a notch pointing back to it.
    Placed from code (left, top and --cal-notch through element.style). */
@@ -4087,31 +4054,7 @@ dialog {
   font-weight: 700;
 }
 
-/* Phone: a bottom sheet that slides up; no notch. */
-.cal-card-sheet {
-  inset: auto 0 0 0;
-  width: auto;
-  max-height: 85vh;
-  overflow: auto;
-  padding-bottom: calc(18px + env(safe-area-inset-bottom));
-  border-radius: 20px 24px 0 0;
-}
-.cal-card-sheet::before {
-  display: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .cal-card-sheet {
-    animation: cal-sheet-up 200ms ease-out;
-  }
-}
-@keyframes cal-sheet-up {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
+
 
 /* ==========================================================================
    Tracker by width (responsive slice 2; breakpoints in lib/breakpoints.ts).
@@ -4338,11 +4281,12 @@ dialog {
   border-radius: 10px 12px 9px 13px;
 }
 
-/* The phone's Filters sheet: a modal <dialog> whose box runs from the top of
-   the screen to the top of the tab bar. Its dim area covers only the page
-   above the sheet; the sheet sits right on the tab bar, which is never
-   covered or dimmed (the real backdrop is transparent). */
-.filter-sheet {
+/* The shared phone bottom sheet (components/BottomSheet.tsx: the Tracker's
+   Filters, the Calendar's agenda card): a modal <dialog> whose box runs from
+   the top of the screen to the top of the tab bar. Its dim area covers only
+   the page above the sheet; the sheet sits right on the tab bar, which is
+   never covered or dimmed (the real backdrop is transparent). */
+.bottom-sheet {
   position: fixed;
   top: 0;
   left: 0;
@@ -4360,12 +4304,12 @@ dialog {
   overflow: visible;
 }
 
-.filter-sheet[open] {
+.bottom-sheet[open] {
   display: flex;
   flex-direction: column;
 }
 
-.filter-sheet::backdrop {
+.bottom-sheet::backdrop {
   background: transparent;
 }
 
@@ -4387,7 +4331,7 @@ dialog {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .filter-sheet[open] .sheet-panel {
+  .bottom-sheet[open] .sheet-panel {
     animation: sheet-up 180ms ease-out;
   }
 }
@@ -4496,5 +4440,249 @@ dialog {
     padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
     border-width: 0;
     border-radius: 0;
+  }
+}
+
+/* ==========================================================================
+   Calendar by width (responsive slice 3; breakpoints in lib/breakpoints.ts,
+   mockup "Responsive · Calendar on phone and tablet").
+   ========================================================================== */
+
+/* The phone card in the shared bottom sheet: tight, the main action a
+   full-width button at the bottom. */
+.cal-sheet .sheet-head {
+  align-items: flex-start;
+}
+
+.cal-sheet .cal-card-title {
+  margin-top: 2px;
+}
+
+.cal-sheet-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.cal-sheet-main,
+.cal-sheet-second {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.cal-sheet-main {
+  min-height: 46px;
+  font-weight: 700;
+}
+
+.cal-sheet-second {
+  min-height: 44px;
+}
+
+/* Phone and tablet: the day's list sits under the grid, full width. */
+@media (max-width: 1100px) {
+  .cal-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tablet: a full-width grid of day tiles beside the rail; chips show the name
+   only at a readable size; today is a filled red circle on its number (it can
+   never run into the next day); the selected day has a dark outline. */
+@media (min-width: 700px) and (max-width: 1100px) {
+  .calendar-page .page-actions {
+    flex-wrap: nowrap;
+  }
+
+  .cal-month-head h2 {
+    flex: 1;
+  }
+
+  .cal-month-head .cal-today-button {
+    margin-left: 0;
+  }
+
+  .cal-grid {
+    border-collapse: separate;
+    border-spacing: 6px;
+    margin: -6px;
+    width: calc(100% + 12px);
+  }
+
+  .cal-grid th,
+  .cal-grid td,
+  .cal-grid td + td {
+    border: none;
+  }
+
+  .cal-grid th {
+    text-align: center;
+  }
+
+  .cal-day {
+    min-height: 92px;
+    background: var(--cal-tile-bg);
+    border-radius: 10px 13px 9px 14px;
+  }
+
+  .cal-day-past {
+    background: var(--cal-tile-hover);
+  }
+
+  .cal-day-today,
+  .cal-day-today.cal-day-selected {
+    background: var(--cal-tile-bg);
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .cal-day-selected,
+  .cal-day-today.cal-day-selected {
+    border-color: var(--text);
+  }
+
+  .cal-day-number--today {
+    display: inline-grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    font-weight: 700;
+    color: var(--card);
+    background: var(--clay);
+    border-radius: 50%;
+  }
+
+  .cal-chip {
+    font-size: 0.75rem;
+  }
+}
+
+/* Phone: the title and + Add event, then Calendar colors and Month | Agenda;
+   a compact grid with a dot per kind of item; the day's list under it. */
+@media (max-width: 699px) {
+  .calendar-page .page-header {
+    flex-wrap: nowrap;
+    margin-bottom: 10px;
+  }
+
+  .calendar-page .page-header h1 {
+    font-size: 1.875rem;
+  }
+
+  .calendar-page .page-header .button-primary {
+    white-space: nowrap;
+  }
+
+  .cal-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  /* The grid sits on the page, not in a card (the mockup). */
+  .cal-month--phone {
+    padding: 0;
+    background: none;
+    border: none;
+  }
+
+  .cal-month-head {
+    gap: 6px;
+  }
+
+  .cal-month-head h2 {
+    flex: 1;
+    min-width: 0;
+    font-size: 1.0625rem;
+    white-space: nowrap;
+  }
+
+  .cal-month-head .cal-today-button {
+    margin-left: 0;
+    padding: 8px 12px;
+  }
+
+  .cal-grid th {
+    padding: 4px 0;
+    font-size: 0.75rem;
+    text-align: center;
+    border: none;
+  }
+
+  .cal-grid td,
+  .cal-grid td + td {
+    border: none;
+  }
+
+  .cal-day {
+    align-items: center;
+    gap: 3px;
+    min-height: 48px;
+    padding: 6px 0 4px;
+    text-align: center;
+    border-radius: 12px 14px 11px 15px;
+  }
+
+  .cal-day-past {
+    background: none;
+  }
+
+  .cal-day-number {
+    font-size: 0.9375rem;
+    font-weight: 500;
+  }
+
+  .cal-day-today {
+    background: none;
+    border-color: var(--clay);
+  }
+
+  /* The selected day: filled dark, light text (today keeps its red outline). */
+  .cal-day-selected,
+  .cal-day-today.cal-day-selected {
+    color: var(--card);
+    background: var(--text);
+    border-color: var(--text);
+    box-shadow: none;
+  }
+
+  .cal-day-today.cal-day-selected {
+    border-color: var(--clay);
+  }
+
+  .cal-day-selected .cal-day-number {
+    color: var(--card);
+    font-weight: 700;
+  }
+
+  .cal-dots {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: center;
+    gap: 3px;
+    min-height: 6px;
+    pointer-events: none;
+  }
+
+  .cal-dot,
+  .cal-dot.cal-estimate {
+    width: 6px;
+    height: 6px;
+    background: color-mix(in srgb, var(--cal-bg) 55%, var(--cal-fg));
+    border: none;
+    border-radius: 50%;
+  }
+
+  .cal-day-selected .cal-dot {
+    background: var(--cal-bg);
+  }
+
+  .cal-day-panel {
+    margin-top: 6px;
   }
 }

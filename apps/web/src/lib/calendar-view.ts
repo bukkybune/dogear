@@ -166,9 +166,10 @@ export function itemsByDay(items: readonly CalendarItem[]): Map<CalendarDay, Cal
   return map;
 }
 
-// "2 PM Umbrella", "Globex", "10 AM Coffee chat", "OPT ends".
-export function chipLabel(item: CalendarItem): string {
-  const at = item.time ? `${formatWallTime(item.time, "short")} ` : "";
+// "2 PM Umbrella", "Globex", "10 AM Coffee chat", "OPT ends". Tablet chips
+// leave the time out ({ time: false }): "Umbrella".
+export function chipLabel(item: CalendarItem, { time = true }: { time?: boolean } = {}): string {
+  const at = time && item.time ? `${formatWallTime(item.time, "short")} ` : "";
   switch (item.kind) {
     case "interview":
       return `${at}${item.interview.company}`;

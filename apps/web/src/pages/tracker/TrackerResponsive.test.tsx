@@ -395,9 +395,9 @@ describe("styles", () => {
   });
 
   it("the Filters sheet sits right on the tab bar: its bottom is the tab bar's height plus the safe area", () => {
-    const sheet = rule(".filter-sheet", block("(max-width: 699px)")) || rule(".filter-sheet");
+    const sheet = rule(".bottom-sheet"); // the shared sheet (components/BottomSheet.tsx)
     expect(sheet).toMatch(/bottom:\s*calc\(var\(--tabbar-height\)\s*\+\s*env\(safe-area-inset-bottom\)\)/);
-    expect(rule(".filter-sheet::backdrop")).toMatch(/background:\s*transparent/);
+    expect(rule(".bottom-sheet::backdrop")).toMatch(/background:\s*transparent/);
   });
 
   it("the drawer is the full screen width on a phone", () => {

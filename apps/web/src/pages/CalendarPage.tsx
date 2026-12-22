@@ -17,6 +17,7 @@ import {
 import { PageHeader } from "../layout/PageHeader";
 import { api, type CalendarEventInput } from "../lib/api";
 import { buildItems, type CalendarItem } from "../lib/calendar-view";
+import { useLayoutSize } from "../lib/breakpoints";
 import { localDay } from "../lib/dates";
 import { queryKeys } from "../lib/query";
 import { useToast } from "../lib/toast";
@@ -45,6 +46,9 @@ function agendaQueryRange(today: CalendarDay) {
 // this page from GET /authorization (estimates, never stored).
 export function CalendarPage() {
   const now = useNow();
+  // Phone, tablet or desktop (lib/breakpoints.ts): the header and the Month
+  // view have a layout per size (responsive slice 3).
+  const size = useLayoutSize();
   const today = localDay(now);
   const [params, setParams] = useSearchParams();
   const view: View = params.get("view") === "agenda" ? "agenda" : "month";
@@ -163,45 +167,70 @@ export function CalendarPage() {
 
   const legend = categories.filter((c) => showAuthorization || c.builtin !== "authorization");
 
-  const actions = (
-    <>
-      <div className="view-toggle" role="group" aria-label="View">
-        {(["month", "agenda"] as const).map((v) => (
-          <button
-            key={v}
-            type="button"
-            aria-pressed={view === v}
-            onClick={() => {
-              setCard(null);
-              setParam({ view: v === "month" ? null : v });
-            }}
-          >
-            {v === "month" ? "Month" : "Agenda"}
-          </button>
-        ))}
-      </div>
-      <button type="button" className="button-primary" onClick={() => setEventDialog({ event: null, day: view === "month" ? selected : today })}>
-        + Add event
-      </button>
-    </>
+  const viewToggle = (
+    <div className="view-toggle" role="group" aria-label="View">
+      {(["month", "agenda"] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={view === v}
+          onClick={() => {
+            setCard(null);
+            setParam({ view: v === "month" ? null : v });
+          }}
+        >
+          {v === "month" ? "Month" : "Agenda"}
+        </button>
+      ))}
+    </div>
+  );
+  const addEvent = (
+    <button type="button" className="button-primary" onClick={() => setEventDialog({ event: null, day: view === "month" ? selected : today })}>
+      + Add event
+    </button>
+  );
+  const colorsButton = (
+    <button type="button" className="link-button" onClick={() => setColorsOpen(true)}>
+      Calendar colors
+    </button>
   );
 
   return (
-    <>
-      <PageHeader title="Calendar" actions={actions} />
-      <div className="cal-legend-row">
-        <ul className="cal-legend" aria-label="Colors">
-          {legend.map((c) => (
-            <li key={c.id}>
-              <span className={`cal-swatch cal-swatch-small cal-c-${c.color}${c.builtin === "authorization" ? " cal-estimate" : ""}`} aria-hidden="true" />
-              {c.builtin ? BUILTIN_LEGEND[c.builtin] : categoryName(c)}
-            </li>
-          ))}
-        </ul>
-        <button type="button" className="link-button" onClick={() => setColorsOpen(true)}>
-          Calendar colors
-        </button>
-      </div>
+    <div className={`calendar-page calendar-page--${size}`}>
+      {size === "phone" ? (
+        // Phone (mockup "Responsive · Calendar on phone and tablet"): the title
+        // and + Add event, then Calendar colors and Month | Agenda. No legend.
+        <>
+          <PageHeader title="Calendar" actions={addEvent} />
+          <div className="cal-subbar">
+            {colorsButton}
+            {viewToggle}
+          </div>
+        </>
+      ) : (
+        <>
+          <PageHeader
+            title="Calendar"
+            actions={
+              <>
+                {viewToggle}
+                {addEvent}
+              </>
+            }
+          />
+          <div className="cal-legend-row">
+            <ul className="cal-legend" aria-label="Colors">
+              {legend.map((c) => (
+                <li key={c.id}>
+                  <span className={`cal-swatch cal-swatch-small cal-c-${c.color}${c.builtin === "authorization" ? " cal-estimate" : ""}`} aria-hidden="true" />
+                  {c.builtin ? BUILTIN_LEGEND[c.builtin] : categoryName(c)}
+                </li>
+              ))}
+            </ul>
+            {colorsButton}
+          </div>
+        </>
+      )}
 
       {calendar.isError && !calendar.data ? (
         <div className="panel" role="alert">
@@ -230,6 +259,9 @@ export function CalendarPage() {
           onMarkDone={(item) => markDone.mutate(item)}
           onEdit={(item) => setEventDialog({ event: item.event, day: item.day })}
           markingDone={markingDone}
+          size={size}
+          openKey={cardItem?.key ?? null}
+          onOpen={openCard}
         />
       ) : (
         <AgendaView
@@ -278,6 +310,6 @@ export function CalendarPage() {
         showAuthorization={showAuthorization}
         actions={categoryActions}
       />
-    </>
+    </div>
   );
 }

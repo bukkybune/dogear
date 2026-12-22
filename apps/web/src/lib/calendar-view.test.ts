@@ -148,7 +148,7 @@ describe("items", () => {
       from: "2026-11-29",
       to: "2027-01-02",
     });
-    expect(items.map(chipLabel)).toEqual(["Filing opens", "2 PM Umbrella", "Globex", "10 AM Coffee chat", "OPT ends"]);
+    expect(items.map((i) => chipLabel(i))).toEqual(["Filing opens", "2 PM Umbrella", "Globex", "10 AM Coffee chat", "OPT ends"]);
   });
 });
 

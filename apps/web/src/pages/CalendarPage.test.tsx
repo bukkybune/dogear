@@ -89,6 +89,9 @@ function mockupData() {
 }
 
 beforeEach(() => {
+  // Desktop unless a test says otherwise: the test DOM answers media queries
+  // for a 1024px window, which is tablet (responsive slice 3).
+  emulateWidth(1440);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 22, 10, 0));
   server = { interviews: [], followUps: [], events: [], categories: builtins(), authorization: { enabled: true, setup: null, periods: [] } };
@@ -137,6 +140,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 function renderPage(path = "/calendar") {
@@ -762,5 +766,263 @@ describe("cards follow the mockup's buttons", () => {
   it("the agenda row's time sits under its day, with no dot", async () => {
     await openAgenda();
     expect(rowOf("Umbrella").querySelector(".cal-agenda-date")!.textContent).toBe("Thu 242:00 PM");
+  });
+});
+
+// ===== Responsive slice 3: the Calendar on phone (under 700) and tablet (700 to 1100) =====
+// Widths are emulated by stubbing matchMedia (the queries come from lib/breakpoints.ts).
+function emulateWidth(width: number) {
+  vi.stubGlobal("matchMedia", (query: string) => {
+    const min = /min-width:\s*(\d+)px/.exec(query);
+    const max = /max-width:\s*(\d+)px/.exec(query);
+    const matches = (!min || width >= Number(min[1])) && (!max || width <= Number(max[1]));
+    return { matches, media: query, addEventListener: () => {}, removeEventListener: () => {} };
+  });
+}
+const cellOf = (name: RegExp) => dayButton(name).closest<HTMLElement>(".cal-day")!;
+const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+describe("phone: header", () => {
+  beforeEach(() => emulateWidth(390));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("two lines: the title and + Add event, then Calendar colors and Month | Agenda; no legend", async () => {
+    mockupData();
+    renderPage();
+    await grid();
+    const header = document.querySelector(".page-header")!;
+    expect(within(header as HTMLElement).getByRole("heading", { level: 1, name: "Calendar" })).toBeTruthy();
+    expect(within(header as HTMLElement).getByRole("button", { name: "+ Add event" })).toBeTruthy();
+    expect(within(header as HTMLElement).queryByRole("group", { name: "View" })).toBeNull();
+    const second = document.querySelector(".cal-subbar")!;
+    expect(follows(header, second)).toBe(true);
+    const colors = within(second as HTMLElement).getByRole("button", { name: "Calendar colors" });
+    const view = within(second as HTMLElement).getByRole("group", { name: "View" });
+    expect(follows(colors, view)).toBe(true);
+    expect(document.querySelector(".cal-legend")).toBeNull();
+  });
+});
+
+describe("phone: Month", () => {
+  beforeEach(() => emulateWidth(390));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("navigation in one row: ‹, the month, Today, ›; weekdays as single letters", async () => {
+    renderPage();
+    const table = await grid();
+    const head = document.querySelector(".cal-month-head")!;
+    const order = [...head.querySelectorAll("button, h2")].map((e) => e.getAttribute("aria-label") ?? e.textContent);
+    expect(order).toEqual(["Previous month", "December 2026", "Today", "Next month"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["S", "M", "T", "W", "T", "F", "S"]);
+    expect(within(table).getAllByRole("columnheader").map((h) => h.getAttribute("aria-label"))).toEqual(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]);
+  });
+
+  it("each day shows small dots, one per kind of item, in its color; no text chips", async () => {
+    mockupData();
+    server.events = [ev("e1", "Coffee chat", "2026-12-24", "10:00")];
+    renderPage();
+    await grid();
+    await waitFor(() => expect(cellOf(/^Thursday, December 24, 2026/).querySelectorAll(".cal-dot")).toHaveLength(3));
+    const dots = [...cellOf(/^Thursday, December 24, 2026/).querySelectorAll(".cal-dot")].map((d) => d.className);
+    expect(dots).toEqual([
+      expect.stringContaining("cal-c-clay"), // interview
+      expect.stringContaining("cal-c-straw"), // follow-up
+      expect.stringContaining("cal-c-stone"), // own event, no category
+    ]);
+    expect(cellOf(/^Friday, January 1, 2027/).querySelector(".cal-dot.cal-estimate")).toBeTruthy(); // authorization
+    expect(document.querySelectorAll(".cal-grid .cal-chip")).toHaveLength(0);
+    expect(cellOf(/^Thursday, December 24, 2026/).textContent).not.toContain("Umbrella");
+  });
+
+  it("today is outlined; tapping a day selects it, shows its list under the grid with Agenda tiles, and opens no card", async () => {
+    mockupData();
+    renderPage();
+    const table = await grid();
+    expect(cellOf(/^Tuesday, December 22, 2026/).className).toContain("cal-day-today");
+    expect(document.querySelector(".cal-today-badge")).toBeNull();
+    fireEvent.click(dayButton(/^Thursday, December 24, 2026/));
+    expect(cellOf(/^Thursday, December 24, 2026/).className).toContain("cal-day-selected");
+    expect(dayButton(/^Thursday, December 24, 2026/).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const panel = dayPanel();
+    expect(panel.getAttribute("aria-label")).toBe("Thu, Dec 24");
+    expect(follows(table, panel)).toBe(true);
+    const tiles = panel.querySelectorAll(".cal-tile");
+    expect(tiles).toHaveLength(2);
+    expect(tiles[0]!.querySelector(".cal-agenda-date")!.textContent).toBe("2:00 PM");
+    expect(tiles[0]!.textContent).toContain("Umbrella");
+    expect(within(tiles[1] as HTMLElement).getByRole("button", { name: "Mark done: Globex follow-up" })).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "+ Add event on this day" })).toBeTruthy();
+  });
+});
+
+describe("phone: Agenda card as a bottom sheet", () => {
+  beforeEach(() => emulateWidth(390));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const tile = (text: string) =>
+    [...document.querySelectorAll<HTMLElement>(".cal-tile")].find((t) => t.textContent!.includes(text))!.querySelector<HTMLButtonElement>(".cal-tile-main")!;
+  async function openAgenda() {
+    mockupData();
+    renderPage("/calendar?view=agenda");
+    await screen.findByRole("region", { name: "Overdue" });
+  }
+
+  it("a tile opens the card in the shared bottom sheet: modal, the same content, the main action full width", async () => {
+    await openAgenda();
+    fireEvent.click(tile("Umbrella"));
+    const sheet = screen.getByRole("dialog", { name: "Umbrella" });
+    expect(sheet.getAttribute("aria-modal")).toBe("true");
+    expect(sheet.className).toContain("bottom-sheet"); // the same component as the Tracker's Filters sheet
+    expect(sheet.contains(document.activeElement)).toBe(true);
+    expect(sheet.textContent).toContain("Interview");
+    expect(sheet.textContent).toContain("Software engineer");
+    expect(sheet.textContent).toContain("Thursday, Dec 24, 2026 · 2:00 – 2:45 PM");
+    const open = within(sheet).getByRole("link", { name: "Open in Tracker" });
+    expect(open.className).toContain("cal-sheet-main");
+    expect(within(sheet).getByRole("link", { name: "https://meet.example/umbrella" }).getAttribute("rel")).toBe("noopener noreferrer");
+    expect(document.querySelector(".cal-card")).toBeNull(); // not the floating card
+  });
+
+  it("Esc closes it and focus returns to the tapped tile", async () => {
+    await openAgenda();
+    fireEvent.click(tile("Umbrella"));
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Umbrella" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(tile("Umbrella"));
+  });
+
+  it("the dim area and × close it", async () => {
+    await openAgenda();
+    fireEvent.click(tile("Globex"));
+    fireEvent.click(screen.getByRole("dialog", { name: "Globex" }).querySelector(".sheet-scrim")!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(tile("Globex"));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Globex" })).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("a follow-up: Mark done is the full-width main action; a javascript: Where stays text", async () => {
+    mockupData();
+    server.interviews[1]!.linkOrLocation = "javascript:alert(1)";
+    renderPage("/calendar?view=agenda");
+    await screen.findByRole("region", { name: "Overdue" });
+    fireEvent.click(tile("Globex"));
+    expect(within(screen.getByRole("dialog", { name: "Globex" })).getByRole("button", { name: "Mark done: Globex follow-up" }).className).toContain("cal-sheet-main");
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Globex" })).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(tile("Umbrella"));
+    const sheet = screen.getByRole("dialog", { name: "Umbrella" });
+    expect(sheet.textContent).toContain("javascript:alert(1)");
+    expect([...sheet.querySelectorAll("a")].some((a) => (a.getAttribute("href") ?? "").startsWith("javascript"))).toBe(false);
+  });
+});
+
+describe("tablet: Month", () => {
+  beforeEach(() => emulateWidth(900));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("chips show only the name (no time); today is a filled circle on the number, no badge", async () => {
+    mockupData();
+    renderPage();
+    await grid();
+    await waitFor(() => expect(cellOf(/^Thursday, December 24, 2026/).querySelectorAll(".cal-chip")).toHaveLength(2));
+    expect([...cellOf(/^Thursday, December 24, 2026/).querySelectorAll(".cal-chip")].map((c) => c.textContent)).toEqual(["Umbrella", "Globex"]);
+    expect(cellOf(/^Tuesday, December 8, 2026/).textContent).toContain("Hooli");
+    expect(cellOf(/^Tuesday, December 8, 2026/).textContent).not.toContain("AM");
+    expect(cellOf(/^Tuesday, December 22, 2026/).querySelector(".cal-day-number--today")!.textContent).toBe("22");
+    expect(document.querySelector(".cal-today-badge")).toBeNull();
+  });
+
+  it("the day panel sits under the grid and lists the day with Agenda tiles", async () => {
+    mockupData();
+    renderPage();
+    const table = await grid();
+    fireEvent.click(dayButton(/^Thursday, December 24, 2026/));
+    const panel = dayPanel();
+    expect(follows(table, panel)).toBe(true);
+    expect(panel.querySelectorAll(".cal-tile")).toHaveLength(2);
+  });
+
+  it("the Agenda card stays the floating card beside the row (not a sheet)", async () => {
+    mockupData();
+    renderPage("/calendar?view=agenda");
+    await screen.findByRole("region", { name: "Overdue" });
+    fireEvent.click([...document.querySelectorAll<HTMLElement>(".cal-tile")].find((t) => t.textContent!.includes("Umbrella"))!.querySelector(".cal-tile-main")!);
+    const card = screen.getByRole("dialog", { name: "Umbrella" });
+    expect(card.className).toContain("cal-card");
+    expect(card.getAttribute("aria-modal")).toBeNull();
+  });
+});
+
+describe("desktop: unchanged", () => {
+  it("time in chips, the Today badge, the day panel's links", async () => {
+    mockupData();
+    renderPage();
+    await grid();
+    await waitFor(() => expect(cellOf(/^Thursday, December 24, 2026/).textContent).toContain("2 PM Umbrella"));
+    expect(document.querySelector(".cal-today-badge")).toBeTruthy();
+    expect(document.querySelector(".cal-dot")).toBeNull();
+    expect(document.querySelector(".cal-subbar")).toBeNull();
+    expect(document.querySelector(".cal-legend")).toBeTruthy();
+  });
+});
+
+// --- Styles ------------------------------------------------------------------------
+import { readFileSync } from "node:fs";
+const css = readFileSync(`${process.cwd()}/src/styles/global.css`, "utf8");
+const cssRule = (selector: string, within = css) => {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(?:^|[\\s,}])${escaped}\\s*(?:,[^{}]*)?\\{([^}]*)\\}`, "gm");
+  return [...within.matchAll(re)].map((m) => m[1]).join("\n");
+};
+const mediaBlocks = () => {
+  const out: { query: string; body: string }[] = [];
+  for (let i = css.indexOf("@media "); i >= 0; i = css.indexOf("@media ", i + 1)) {
+    const open = css.indexOf("{", i);
+    let depth = 0;
+    for (let j = open; j < css.length; j++) {
+      if (css[j] === "{") depth++;
+      if (css[j] === "}" && --depth === 0) {
+        out.push({ query: css.slice(i + 7, open).trim(), body: css.slice(open, j + 1) });
+        break;
+      }
+    }
+  }
+  return out;
+};
+
+describe("Calendar styles", () => {
+  it("Calendar rules use only the shared breakpoints (no 600, 640 or 900)", () => {
+    const shared = ["(max-width: 699px)", "(min-width: 700px) and (max-width: 1100px)", "(max-width: 1100px)", "(min-width: 1101px)"];
+    for (const { query, body } of mediaBlocks()) {
+      if (!/\.cal-/.test(body) || query.includes("prefers-reduced-motion")) continue;
+      expect(shared, `a Calendar rule under @media ${query}`).toContain(query);
+    }
+    const card = readFileSync(`${process.cwd()}/src/pages/calendar/ItemCard.tsx`, "utf8");
+    expect(card).not.toMatch(/640px|max-width:\s*\d/);
+  });
+
+  it("Calendar tap targets are at least 44px", () => {
+    expect(cssRule(".cal-nav")).toMatch(/width:\s*44px/);
+    expect(cssRule(".cal-nav")).toMatch(/height:\s*44px/);
+    expect(cssRule(".cal-today-button")).toMatch(/min-height:\s*44px/);
+    expect(cssRule(".cal-tile-done")).toMatch(/min-height:\s*44px/);
+    // The swatches keep their look; an invisible box makes the target 44px.
+    expect(cssRule(".cal-swatch-pick::before")).toMatch(/44px/);
+    expect(cssRule(".cal-swatch-button::before")).toMatch(/44px/);
+  });
+
+  it("the shared bottom sheet sits right on the tab bar; the phone card's main action is full width and 46px", () => {
+    expect(cssRule(".bottom-sheet")).toMatch(/bottom:\s*calc\(var\(--tabbar-height\)\s*\+\s*env\(safe-area-inset-bottom\)\)/);
+    expect(cssRule(".cal-sheet-main")).toMatch(/width:\s*100%/);
+    expect(cssRule(".cal-sheet-main")).toMatch(/min-height:\s*46px/);
+  });
+
+  it("phone day cells are at least 44px tall; tablet and phone put the day panel under the grid", () => {
+    const phone = mediaBlocks().filter((b) => b.query === "(max-width: 699px)").map((b) => b.body).join("\n");
+    expect(cssRule(".cal-day", phone)).toMatch(/min-height:\s*(4[4-9]|[5-9]\d)px/);
+    const narrow = mediaBlocks().filter((b) => b.query === "(max-width: 1100px)").map((b) => b.body).join("\n");
+    expect(cssRule(".cal-layout", narrow)).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
   });
 });
