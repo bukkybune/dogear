@@ -20,6 +20,8 @@ const period = (id: string, startDate: string, endDate: string | null, jobs: Emp
   endDate,
   note: null,
   priorUnemploymentDays: null,
+  employer: null,
+  workSchedule: null,
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
   jobs,

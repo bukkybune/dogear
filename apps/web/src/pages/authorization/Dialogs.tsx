@@ -71,6 +71,7 @@ const LIMIT_TEXT: Record<AuthorizationType, { value: string; help: string }> = {
   },
   cpt: { value: "No unemployment counter", help: "Set from the type." },
   other: { value: "No unemployment counter", help: "Set from the type." },
+  pre_completion_opt: { value: "No unemployment counter", help: "Set from the type." },
 };
 
 // --- Period -----------------------------------------------------------------
@@ -88,6 +89,7 @@ const LENGTH_WARNING = {
     "OPT usually lasts 12 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.",
   stem_over_24_months:
     "STEM OPT usually lasts 24 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.",
+  pre_over_12_months: "Pre-completion OPT is part of your 12 months of OPT. Check your EAD card.",
 } as const;
 
 const END_FROM_STEM_HINT = "Your OPT usually ends the day before STEM OPT starts. Check your EAD card.";
@@ -269,7 +271,8 @@ function PeriodForm({
         <fieldset className="form-wide auth-segmented">
           <legend className="field-label">Type</legend>
           <div className="auth-segmented-options">
-            {AUTHORIZATION_TYPES.map((t) => {
+            {/* The four original types until the stage 3 type picker replaces this switch. */}
+            {AUTHORIZATION_TYPES.filter((t) => t !== "pre_completion_opt").map((t) => {
               const available = AVAILABLE_TYPES.includes(t);
               return (
                 <label key={t} className={type === t ? "auth-segment auth-segment--on" : "auth-segment"}>

@@ -22,6 +22,7 @@ export const TYPE_LABELS: Record<AuthorizationType, string> = {
   stem_opt: "STEM OPT",
   cpt: "CPT",
   other: "Other",
+  pre_completion_opt: "Pre-completion OPT",
 };
 
 // --- Dates ------------------------------------------------------------------

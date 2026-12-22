@@ -34,6 +34,9 @@ import { JobsStepDialog, showsJobsStep } from "./JobsStep";
 
 type FieldErrors = Partial<Record<string, string>>;
 
+// Stage 3: students may have CPT or pre-completion OPT; both are periods.
+export const STUDENT_CPT_LINE = "If you have CPT or pre-completion OPT, add it as a period. Neither has an unemployment counter.";
+
 const OPTIONS: { value: AuthorizationSituation; label: string; comingSoon?: boolean }[] = [
   { value: "student", label: "I'm still a student" },
   { value: "graduated_not_applied", label: "I've graduated and haven't applied for OPT" },
@@ -411,6 +414,7 @@ export function SetupFlow({
               setFieldErrors(({ programEndDate: _resolved, ...rest }) => rest);
             }}
           />
+          {situation === "student" && <p className="form-wide auth-small">{STUDENT_CPT_LINE}</p>}
           {situation === "graduated_not_applied" && (
             <div className="form-wide">
               {showWindow ? (

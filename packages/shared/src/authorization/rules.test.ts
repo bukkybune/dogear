@@ -161,7 +161,7 @@ describe("stage 3 rows (checked 2026-12-21)", () => {
       status: "confirmed",
       quote: "provided that practical training does not exceed 20 hours a week while school is in session",
     });
-    expect(RULE_BASIS.optPeriodsNoOverlap).toMatchObject({ status: "confirmed", quote: "Periods of OPT cannot overlap." });
+    expect(RULE_BASIS.optPeriodsNoOverlap).toMatchObject({ status: "confirmed", sources: ["cpt", "opt"], quote: "Periods of OPT cannot overlap." });
     expect(RULE_BASIS.preCompletionLength.status).toBe("app_choice");
   });
 

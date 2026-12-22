@@ -24,6 +24,8 @@ const period = (id: string, jobs: number): AuthorizationPeriodWithJobs => ({
   endDate: "2027-09-30",
   note: null,
   priorUnemploymentDays: null,
+  employer: null,
+  workSchedule: null,
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
   jobs: Array.from({ length: jobs }, (_, i) => ({

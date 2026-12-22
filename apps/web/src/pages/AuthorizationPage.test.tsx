@@ -50,6 +50,8 @@ const mockupOpt: AuthorizationPeriodWithJobs = {
   endDate: "2027-09-30",
   note: null,
   priorUnemploymentDays: null,
+  employer: null,
+  workSchedule: null,
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
   jobs: [globex],
@@ -358,22 +360,22 @@ describe("rules age and the watch list", () => {
   it("says when the rules were last checked", async () => {
     renderPage();
     const note = (await screen.findByText(ESTIMATE_NOTE)).closest("[role=note]")!;
-    expect(note.textContent).toContain("Rules last checked Dec 19, 2026.");
+    expect(note.textContent).toContain("Rules last checked Dec 21, 2026.");
     expect(note.className).not.toContain("stale");
   });
 
-  it("warns more strongly from 3 months after the check (Mar 19, 2027)", async () => {
-    vi.setSystemTime(new Date(2027, 2, 18, 10, 0)); // Mar 18: still fresh
+  it("warns more strongly from 3 months after the check (Mar 21, 2027)", async () => {
+    vi.setSystemTime(new Date(2027, 2, 20, 10, 0)); // Mar 20: still fresh
     renderPage();
     expect((await screen.findByText(ESTIMATE_NOTE)).closest("[role=note]")!.className).not.toContain("stale");
     cleanup();
 
-    vi.setSystemTime(new Date(2027, 2, 19, 10, 0));
+    vi.setSystemTime(new Date(2027, 2, 21, 10, 0));
     renderPage();
     const note = (await screen.findByText(ESTIMATE_NOTE)).closest("[role=note]")!;
     expect(note.className).toContain("auth-note-bar--stale");
     expect(note.textContent).toContain(
-      "These rules were last checked on Dec 19, 2026, more than 3 months ago, and may have changed. Confirm everything with your DSO before relying on these numbers.",
+      "These rules were last checked on Dec 21, 2026, more than 3 months ago, and may have changed. Confirm everything with your DSO before relying on these numbers.",
     );
   });
 
@@ -384,7 +386,10 @@ describe("rules age and the watch list", () => {
     const dialog = screen.getByRole("dialog", { name: "What counts toward unemployment days" });
     expect(within(dialog).getByText("Pending changes we are watching")).toBeTruthy();
     expect(within(dialog).getByText("Reported by law firms and universities, not yet confirmed on a government page.")).toBeTruthy();
-    expect(within(dialog).getByText("Reported by ICE (SEVP) on the broadcast message itself.")).toBeTruthy();
+    expect(within(dialog).getByText("Reported by ICE (SEVP) on the broadcast messages themselves.")).toBeTruthy();
+    expect(within(dialog).getByText("ICE says these notices are on hold by a court order. Ask your DSO.")).toBeTruthy();
+    expect(within(dialog).getByRole("link", { name: "SEVP Broadcast Message 2608-01: Reminder of DSO liability for CPT authorization" })).toBeTruthy();
+    expect(within(dialog).queryByText(/Kobick|AAU|plaintiff|26-CV-14520/i)).toBeNull(); // ICE's words only
     expect(within(dialog).getByText("Pre-completion OPT and CPT have no unemployment counter.")).toBeTruthy();
     expect(dialog.textContent).not.toMatch(/\$|70,000/); // no fee amounts
     expect(dialog.textContent).not.toMatch(/30 days after (the |your )?program end/i);
@@ -614,6 +619,24 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "student", programEndDate: "2027-05-15" }));
     expect(await screen.findByText(/You could apply for OPT from Feb 14, 2027 \(an estimate\)\./)).toBeTruthy();
+  });
+
+  it("still a student: CPT and pre-completion OPT go in as periods (step 2 and the saved panel, with or without a date)", async () => {
+    const LINE = "If you have CPT or pre-completion OPT, add it as a period. Neither has an unemployment counter.";
+    renderPage();
+    await choose("I'm still a student");
+    expect(within(screen.getByRole("dialog")).getByText(LINE)).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("I don't know it yet"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "student", programEndDate: null }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText(LINE)).toBeTruthy();
+  });
+
+  it("the CPT line is only for students", async () => {
+    renderPage();
+    await choose("I've graduated and haven't applied for OPT");
+    expect(screen.queryByText(/If you have CPT or pre-completion OPT/)).toBeNull();
   });
 
   it("applied, waiting: the program end date is required, the requested start may be unknown", async () => {

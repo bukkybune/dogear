@@ -1,6 +1,6 @@
 import { setupStage, type AuthorizationSetup, type CalendarDay } from "@dogear/shared";
 import { formatLegalDay } from "../../lib/authorization-view";
-import { ApplyWindowCard, STEP_TWO_LABEL, WAITING_TEXT, WHY_TWO_DATES } from "./SetupFlow";
+import { ApplyWindowCard, STEP_TWO_LABEL, STUDENT_CPT_LINE, WAITING_TEXT, WHY_TWO_DATES } from "./SetupFlow";
 
 // What the empty Authorization page says once the setup was answered (not
 // mocked: built from the setup flow's own pieces). Nothing is counted here;
@@ -97,6 +97,7 @@ export function SetupSummary({
         </button>
       </div>
       {body}
+      {setup.situation === "student" && <p className="auth-small">{STUDENT_CPT_LINE}</p>}
       <div className="auth-empty-actions setup-summary-actions">
         <button type="button" className="button-primary" onClick={onAddPeriod}>
           + Add a period

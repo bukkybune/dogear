@@ -52,7 +52,7 @@ export const SOURCES = {
       "can be unemployed for a total of 90 days",
       "Start Date must be on or after the Program End Date",
       "must not begin working before the start date on the EAD",
-      "Periods of OPT cannot overlap",
+      "SEVIS will not allow DSOs to request overlapping segments of OPT",
       "Select if Pre-Completion OPT occurs when school is in session",
       "CPT at another program level does not affect OPT",
     ],
@@ -84,6 +84,7 @@ export const SOURCES = {
       "CPT must be authorized before the student can begin work",
       "the authorization prints on the student's Form I-20",
       "More than 20 hours per week",
+      "Periods of OPT cannot overlap",
     ],
   },
   uscisPolicyManual: {
@@ -424,9 +425,9 @@ export const RULE_BASIS = {
   },
   optPeriodsNoOverlap: {
     status: "confirmed",
-    sources: ["opt"],
+    sources: ["cpt", "opt"],
     quote: "Periods of OPT cannot overlap.",
-    note: "SEVP: \"SEVIS will not allow DSOs to request overlapping segments of OPT.\" Dogear refuses overlaps among OPT, STEM OPT and pre-completion OPT.",
+    note: "The quote is from the SEVP CPT page's CPT and OPT table. The SEVP OPT page: \"SEVIS will not allow DSOs to request overlapping segments of OPT.\" Dogear refuses overlaps among OPT, STEM OPT and pre-completion OPT.",
   },
   preCompletionLength: {
     status: "app_choice",
