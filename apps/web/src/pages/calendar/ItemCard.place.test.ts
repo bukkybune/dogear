@@ -33,12 +33,4 @@ describe("card placement", () => {
     expect(parseInt(card.style.top) + parseInt(card.style.getPropertyValue("--cal-notch"))).toBe(424 + 26);
   });
 
-  it("a month chip (no panel): beside the chip itself", () => {
-    vi.spyOn(document.documentElement, "clientWidth", "get").mockReturnValue(1440);
-    vi.spyOn(window, "innerHeight", "get").mockReturnValue(900);
-    const card = el(rect(0, 0, 0, 0), { w: 356, h: 300 });
-    const chip = el(rect(734, 601, 94, 23));
-    expect(place(card, chip)).toBe("right");
-    expect(card.style.left).toBe(`${828 + 14}px`);
-  });
 });

@@ -3308,7 +3308,7 @@ dialog {
   cursor: pointer;
 }
 /* The day's own button covers the cell; the number and chips sit above it
-   (the chips are buttons too, with their own clicks). */
+   (a click on them selects the day too). */
 .cal-day {
   position: relative;
 }
@@ -3735,32 +3735,7 @@ dialog {
   }
 }
 
-/* Month chips are buttons (they open the item's card). */
-button.cal-chip {
-  pointer-events: auto;
-  display: block;
-  width: 100%;
-  font: inherit;
-  font-size: 0.8125rem;
-  text-align: left;
-  cursor: pointer;
-}
-button.cal-chip:not(.cal-estimate) {
-  border: none;
-}
-button.cal-chip:hover {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cal-fg) 40%, transparent);
-}
-button.cal-chip:focus-visible {
-  outline: 2px solid var(--clay);
-  outline-offset: 1px;
-}
-.cal-chip-open {
-  outline: 2px solid var(--text);
-  outline-offset: 1px;
-}
-
-/* The item card: beside its row or chip, with a notch pointing back to it.
+/* The item card (Agenda rows): beside its row, with a notch pointing back to it.
    Placed from code (left, top and --cal-notch through element.style). */
 .cal-card {
   position: fixed;

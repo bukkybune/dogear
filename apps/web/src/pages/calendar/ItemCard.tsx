@@ -6,7 +6,7 @@ import { INTERVIEW_TYPE_LABELS, STATUS_LABELS } from "../../lib/labels";
 import { safeHttpUrl } from "../../lib/links";
 import { ItemTag } from "./ItemRow";
 
-// The card an agenda row or a month chip opens (mockup "Calendar · agenda
+// The card an agenda row opens (mockup "Calendar · agenda
 // rows open a card beside the row"). Non-modal: no backdrop, the page stays
 // usable. Beside its anchor (right, else left, else below or above) with a
 // notch pointing back; on a phone (640px and under) a bottom sheet.
@@ -16,7 +16,7 @@ import { ItemTag } from "./ItemRow";
 // no style attribute is ever written in markup).
 
 export const PHONE_QUERY = "(max-width: 640px)";
-const GAP = 14; // between the anchor and the card (the notch sits in it)
+const GAP = 14; // above or below the row, when there is no room beside the panel
 const MARGIN = 8; // from the window's edges
 
 type Side = "right" | "left" | "below" | "above";
@@ -26,12 +26,12 @@ type Side = "right" | "left" | "below" | "above";
 // the row; the notch points back at the row across the gap.
 export const AGENDA_GAP = 30;
 
-export function place(card: HTMLElement, anchor: HTMLElement, column?: HTMLElement): Side {
-  const row = anchor.getBoundingClientRect();
-  // Up and down follow the row; left and right follow the panel, when there is one.
-  const across = column?.getBoundingClientRect() ?? row;
+export function place(card: HTMLElement, tile: HTMLElement, panel: HTMLElement): Side {
+  const row = tile.getBoundingClientRect();
+  // Up and down follow the row; left and right follow the agenda panel.
+  const across = panel.getBoundingClientRect();
   const a = { top: row.top, height: row.height, bottom: row.bottom, left: across.left, right: across.right };
-  const gap = column ? AGENDA_GAP : GAP;
+  const gap = AGENDA_GAP;
   const w = card.offsetWidth;
   const h = card.offsetHeight;
   const vw = document.documentElement.clientWidth;
@@ -114,11 +114,10 @@ export function ItemCard({
       card.style.removeProperty("--cal-notch");
       return;
     }
-    // An agenda row: level with the whole tile, outside the agenda panel.
-    // A month chip: beside the chip.
-    const tile = anchor.closest<HTMLElement>(".cal-tile");
-    const panel = tile ? (anchor.closest<HTMLElement>(".cal-agenda") ?? undefined) : undefined;
-    const update = () => setSide(place(card, tile ?? anchor, panel));
+    // Level with the whole tile, outside the agenda panel.
+    const tile = anchor.closest<HTMLElement>(".cal-tile") ?? anchor;
+    const panel = anchor.closest<HTMLElement>(".cal-agenda") ?? tile;
+    const update = () => setSide(place(card, tile, panel));
     update();
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
@@ -134,7 +133,7 @@ export function ItemCard({
     setConfirmDelete(false);
   }, [item.key]);
 
-  // Esc, and a click outside (not on another row or chip: those move the card).
+  // Esc, and a click outside (not on another row: that moves the card).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !document.querySelector("dialog[open]")) closeRef.current(true);

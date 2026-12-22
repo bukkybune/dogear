@@ -697,24 +697,42 @@ describe("agenda: rows open a card", () => {
   });
 });
 
-describe("month view: chips open the same card", () => {
-  it("a chip is a button; clicking it opens the card for that item", async () => {
+describe("month view: chips select their day (no card)", () => {
+  it("clicking a chip selects its day and shows it in the day panel; no card opens", async () => {
     mockupData();
     renderPage();
     await grid();
-    await waitFor(() => expect(within(dayCell(/^Thursday, December 24, 2026/)).getByRole("button", { name: /Umbrella/ })).toBeTruthy());
-    const chip = within(dayCell(/^Thursday, December 24, 2026/)).getByRole("button", { name: /Umbrella/ });
-    expect(chip.getAttribute("aria-haspopup")).toBe("dialog");
-    fireEvent.click(chip);
-    const c = screen.getByRole("dialog", { name: "Umbrella" });
-    expect(c.textContent).toContain("Thursday, Dec 24, 2026 · 2:00 – 2:45 PM");
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(document.activeElement).toBe(chip);
-    // The day panel still works as before.
-    fireEvent.click(dayButton(/^Thursday, December 24, 2026/));
+    const cell = dayCell(/^Thursday, December 24, 2026/);
+    await waitFor(() => expect(within(cell).getByText("2 PM Umbrella")).toBeTruthy());
+    fireEvent.click(within(cell).getByText("2 PM Umbrella"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(dayPanel().getAttribute("aria-label")).toBe("Thu, Dec 24");
+    expect(dayButton(/^Thursday, December 24, 2026/).getAttribute("aria-pressed")).toBe("true");
+    // The day panel keeps its links.
     expect(within(dayPanel()).getAllByRole("link", { name: "Open in Tracker" })).toHaveLength(2);
   });
+
+  it("chips are not buttons and not tab stops; each day keeps one button", async () => {
+    mockupData();
+    renderPage();
+    const table = await grid();
+    await waitFor(() => expect(within(dayCell(/^Thursday, December 24, 2026/)).getByText("Globex")).toBeTruthy());
+    expect(table.querySelectorAll("button.cal-chip")).toHaveLength(0);
+    expect(table.querySelectorAll(".cal-chip[tabindex]")).toHaveLength(0);
+    expect(within(table).getAllByRole("button")).toHaveLength(35);
+    for (const chip of table.querySelectorAll(".cal-chip")) expect(chip.closest("[aria-hidden='true']")).toBeTruthy();
+  });
+
+  it("clicking anywhere in a day cell selects it", async () => {
+    mockupData();
+    renderPage();
+    await grid();
+    fireEvent.click(dayCell(/^Wednesday, December 30, 2026/));
+    expect(dayPanel().getAttribute("aria-label")).toBe("Wed, Dec 30");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
+
 
 describe("cards follow the mockup's buttons", () => {
   const rowOf = (text: string) => screen.getAllByRole("listitem").find((li) => li.classList.contains("cal-tile") && li.textContent!.includes(text))!;

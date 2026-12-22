@@ -60,7 +60,7 @@ export function CalendarPage() {
   const [eventDialog, setEventDialog] = useState<{ event: CalendarEvent | null; day: CalendarDay } | null>(null);
   const [colorsOpen, setColorsOpen] = useState(false);
   const [markingDone, setMarkingDone] = useState<string | null>(null);
-  // One card at a time: the item a row or chip opened, and that row or chip.
+  // One card at a time (Agenda rows only): the item and the row that opened it.
   const [card, setCard] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -230,8 +230,6 @@ export function CalendarPage() {
           onMarkDone={(item) => markDone.mutate(item)}
           onEdit={(item) => setEventDialog({ event: item.event, day: item.day })}
           markingDone={markingDone}
-          openKey={cardItem?.key ?? null}
-          onOpen={openCard}
         />
       ) : (
         <AgendaView
