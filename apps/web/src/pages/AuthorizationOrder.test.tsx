@@ -156,13 +156,13 @@ describe("the five cases (reading order left to right; side by side, not a list)
     expect(screen.queryByRole("region", { name: "Other periods" })).toBeNull();
   });
 
-  it("5. on STEM OPT, nothing after: STEM OPT full width; the rest collapsed", async () => {
+  it("5. on STEM OPT, nothing after: STEM left, the OPT that ended most recently right; the older CPT collapsed", async () => {
     server.periods = [opt("o", "2025-01-01", "2025-12-31"), stem("s", "2026-01-01", "2027-12-31"), cpt("c", "2024-05-01", "2024-08-01")];
     renderPage();
     await screen.findAllByRole("article");
-    expect(fullCards()).toEqual(["STEM OPT, Jan 1, 2026 – Dec 31, 2027"]);
-    expect(fullRow().className).toContain("auth-full--single");
-    expect(within(screen.getByRole("region", { name: "Other periods" })).getAllByRole("button", { expanded: false }).length + 1).toBeGreaterThan(1);
+    expect(fullCards()).toEqual(["STEM OPT, Jan 1, 2026 – Dec 31, 2027", "OPT, Jan 1 – Dec 31, 2025"]);
+    expect(fullRow().className).not.toContain("auth-full--single");
+    expect(within(screen.getByRole("region", { name: "Other periods" })).getByText("CPT", { selector: ".auth-type" })).toBeTruthy();
   });
 
   it("two active at once: both full size, no previous card", async () => {
@@ -247,7 +247,8 @@ describe("Other periods: groups, order, tags, rows", () => {
 
   it("an ended OPT row: 'Show jobs' expands its jobs under the row, one row at a time", async () => {
     const withJob = { ...opt("o1", "2023-06-01", "2024-05-31"), jobs: [{ id: "j1", employer: "Globex", jobTitle: null, startDate: "2023-06-01", endDate: null, hoursPerWeek: 40, paid: true, relatedToField: true, createdAt: "2024-01-01T00:00:00.000Z", updatedAt: "2024-01-01T00:00:00.000Z" }] };
-    server.periods = [withJob, opt("o2", "2021-06-01", "2022-05-31"), stem("s", "2026-01-01", "2027-12-31")];
+    // A CPT that ended more recently takes the second full-size place, so both OPTs are collapsed rows.
+    server.periods = [withJob, opt("o2", "2021-06-01", "2022-05-31"), stem("s", "2026-01-01", "2027-12-31"), cpt("c", "2025-05-01", "2025-08-01")];
     renderPage();
     const others = await screen.findByRole("region", { name: "Other periods" });
     const show1 = within(others).getByRole("button", { name: "Show jobs for Jun 1, 2023 – May 31, 2024" });
@@ -303,5 +304,30 @@ describe("Other periods: the first group is open even when it appears later", ()
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  });
+});
+
+describe("always two when possible (decided 2026-12-22)", () => {
+  it("two ended CPTs: both full size, the earlier on the left, no Other periods card", async () => {
+    server.periods = [cpt("b", "2025-05-19", "2025-08-08"), cpt("a", "2024-05-20", "2024-08-09")];
+    renderPage();
+    await screen.findAllByRole("article");
+    expect(fullCards()).toEqual(["CPT, May 20 – Aug 9, 2024", "CPT, May 19 – Aug 8, 2025"]);
+    expect(screen.queryByRole("region", { name: "Other periods" })).toBeNull();
+  });
+
+  it("on CPT with OPT next and STEM later: CPT left, OPT right, STEM collapsed", async () => {
+    server.periods = [stem("s", "2028-06-01", "2030-05-31"), opt("o", "2027-06-01", "2028-05-31"), cpt("c", "2026-09-01", "2027-01-15")];
+    renderPage();
+    await screen.findAllByRole("article");
+    expect(fullCards()).toEqual(["CPT, Sep 1, 2026 – Jan 15, 2027", "OPT, Jun 1, 2027 – May 31, 2028"]);
+    expect(within(screen.getByRole("region", { name: "Other periods" })).getByText("STEM OPT", { selector: ".auth-type" })).toBeTruthy();
+  });
+
+  it("an Other period can be one of the two (its own card)", async () => {
+    server.periods = [period("x", "other", "2026-01-01", null), opt("o", "2027-02-01", "2028-01-31")];
+    renderPage();
+    await screen.findAllByRole("article");
+    expect(fullCards()).toEqual(["Other, Jan 1, 2026 – end date not set", "OPT, Feb 1, 2027 – Jan 31, 2028"]);
   });
 });

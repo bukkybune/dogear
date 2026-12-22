@@ -325,11 +325,10 @@ describe("the CPT page (mockup: Authorization · with CPT)", () => {
     expect(row("Program ends")).toBe("May 8, 2026");
   });
 
-  it("the active CPT is full size (alone: nothing comes next); the others are in 'Other periods'", async () => {
+  it("the active CPT (left) and the most recent ended one (right) are full size; the others are in 'Other periods'", async () => {
     renderPage();
     const cards = await screen.findAllByRole("article");
-    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["CPT, Jan 12 – Apr 30, 2026"]);
-    expect(cards[0]!.closest(".auth-full")!.className).toContain("auth-full--single");
+    expect(cards.map((c) => c.getAttribute("aria-label"))).toEqual(["CPT, Jan 12 – Apr 30, 2026", "CPT, Sep 2 – Dec 12, 2025"]);
     const card = cards[0]!;
     expect(within(card).getByText("Acme Co", { selector: "strong" })).toBeTruthy();
     expect(card.textContent).toContain("Jan 12 – Apr 30, 2026 · Full-time");
@@ -340,12 +339,12 @@ describe("the CPT page (mockup: Authorization · with CPT)", () => {
     const others = screen.getByRole("region", { name: "Other periods" });
     const toggle = within(others).getByRole("button", { name: /CPT/ });
     expect(toggle.getAttribute("aria-expanded")).toBe("true"); // the first group is open
-    expect(toggle.textContent).toContain("3 periods");
-    expect(toggle.textContent).toContain("82 days of full-time"); // Northwind only; Globex is part-time, the old row unset
+    expect(toggle.textContent).toContain("2 periods");
+    expect(toggle.textContent).toContain("82 days of full-time"); // Northwind only; the old row is unset
     const rows = within(others).getAllByRole("listitem");
-    expect(rows.map((r) => r.querySelector(".auth-row-name")?.textContent)).toEqual(["Globex", "Northwind Labs", "Employer not added"]);
-    expect(rows[2]!.textContent).toContain("Full-time or part-time: not set");
-    fireEvent.click(within(rows[2]!).getByRole("button", { name: /^Edit/ }));
+    expect(rows.map((r) => r.querySelector(".auth-row-name")?.textContent)).toEqual(["Northwind Labs", "Employer not added"]);
+    expect(rows[1]!.textContent).toContain("Full-time or part-time: not set");
+    fireEvent.click(within(rows[1]!).getByRole("button", { name: /^Edit/ }));
     expect(screen.getByRole("dialog", { name: "Edit period" })).toBeTruthy();
   });
 
@@ -481,7 +480,8 @@ describe("jobs saved on CPT or Other before stage 3 stay visible and removable",
     // The CPT is full size (it ended most recently); Other is in "Other periods".
     const cptCard = await screen.findByRole("article", { name: "CPT, Jun 2 – Aug 22, 2025" });
     expect(cptCard.textContent).not.toContain("Old Co");
-    const otherRow = within(screen.getByRole("region", { name: "Other periods" })).getByText("Jan 1 – Mar 31, 2024").closest("li")!;
+    // Two periods: both full size (decided 2026-12-22); the Other one has its own card.
+    const otherRow = screen.getByRole("article", { name: "Other, Jan 1 – Mar 31, 2024" });
     for (const [openEdit, employer] of [
       [() => fireEvent.click(within(cptCard).getByRole("button", { name: /^Edit/ })), "Old Co"],
       [() => fireEvent.click(within(otherRow).getByRole("button", { name: /^Edit/ })), "Older Co"],

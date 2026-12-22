@@ -466,3 +466,15 @@ export function PreCompletionPeriodCard({ period, today, programEnd, onEditPerio
     </article>
   );
 }
+
+// Other, full size (decided 2026-12-22: any type can be one of the two):
+// its status, dates and note. No counter.
+export function OtherPeriodCard({ period, today, onEditPeriod }: { period: AuthorizationPeriodWithJobs; today: CalendarDay; onEditPeriod: Actions["onEditPeriod"] }) {
+  return (
+    <article className="panel auth-period" aria-label={`Other, ${formatRange(period.startDate, period.endDate)}`}>
+      <CardHead period={period} status={periodStatus(period, today)} onEdit={() => onEditPeriod(period)} />
+      <DatesLine period={period} />
+      {period.note && <p className="auth-small auth-note">{period.note}</p>}
+    </article>
+  );
+}

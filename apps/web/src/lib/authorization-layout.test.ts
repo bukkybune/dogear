@@ -28,7 +28,7 @@ const p = (
 const ids = (list: { id: string }[]) => list.map((x) => x.id);
 const TODAY = "2026-12-21";
 
-describe("pickFullSize: at most two, LEFT active (or the latest ended), RIGHT the next", () => {
+describe("pickFullSize: always two when possible (active first, then the next, then the latest ended); active on the left", () => {
   it("1. on CPT, OPT later: CPT | OPT; STEM and an old pre-completion are collapsed", () => {
     const periods = [
       p("pre", "pre_completion_opt", "2024-02-05", "2024-12-04"),
@@ -63,11 +63,35 @@ describe("pickFullSize: at most two, LEFT active (or the latest ended), RIGHT th
     expect(ids(pickFullSize([p("opt", "opt", "2027-02-01", "2028-01-31")], TODAY).full)).toEqual(["opt"]);
   });
 
-  it("5. on STEM OPT, nothing after: STEM alone; the rest collapsed", () => {
+  it("5. on STEM OPT, nothing after: STEM left, the OPT that ended most recently right; the older CPT collapsed", () => {
     const periods = [p("opt", "opt", "2025-01-01", "2025-12-31"), p("stem", "stem_opt", "2026-01-01", "2027-12-31"), p("cpt", "cpt", "2024-05-01", "2024-08-01")];
     const { full, others } = pickFullSize(periods, TODAY);
-    expect(ids(full)).toEqual(["stem"]);
-    expect(ids(others).sort()).toEqual(["cpt", "opt"]);
+    expect(ids(full)).toEqual(["stem", "opt"]);
+    expect(ids(others)).toEqual(["cpt"]);
+  });
+
+  it("the user's examples: two ended CPTs side by side, the earlier on the left, nothing collapsed", () => {
+    const { full, others } = pickFullSize([p("b", "cpt", "2025-05-19", "2025-08-08"), p("a", "cpt", "2024-05-20", "2024-08-09")], TODAY);
+    expect(ids(full)).toEqual(["a", "b"]);
+    expect(others).toEqual([]);
+  });
+
+  it("the user's examples: on STEM OPT with one ended OPT: STEM left, OPT right", () => {
+    const { full, others } = pickFullSize([p("opt", "opt", "2025-01-01", "2025-12-31"), p("stem", "stem_opt", "2026-01-01", "2027-12-31")], TODAY);
+    expect(ids(full)).toEqual(["stem", "opt"]);
+    expect(others).toEqual([]);
+  });
+
+  it("nothing active, two coming up and nothing ended: both, soonest on the left", () => {
+    const { full } = pickFullSize([p("late", "stem_opt", "2028-02-01", "2030-01-31"), p("next", "opt", "2027-02-01", "2028-01-31")], TODAY);
+    expect(ids(full)).toEqual(["next", "late"]);
+  });
+
+  it("nothing active, a coming-up and two ended: the next and the most recent ended (earlier on the left)", () => {
+    const periods = [p("old", "cpt", "2023-01-01", "2023-03-31"), p("prev", "cpt", "2026-05-18", "2026-08-07"), p("next", "opt", "2027-02-01", "2028-01-31")];
+    const { full, others } = pickFullSize(periods, TODAY);
+    expect(ids(full)).toEqual(["prev", "next"]);
+    expect(ids(others)).toEqual(["old"]);
   });
 
   it("two active at once: both full size (earlier start first), no previous card, the next is collapsed", () => {
@@ -82,20 +106,21 @@ describe("pickFullSize: at most two, LEFT active (or the latest ended), RIGHT th
     expect(ids(others).sort()).toEqual(["old", "stem"]);
   });
 
-  it("nothing active or coming, two ended: only the one that ended most recently", () => {
-    const periods = [p("a", "opt", "2023-01-01", "2023-12-31"), p("b", "cpt", "2025-01-01", "2025-03-31")];
-    expect(ids(pickFullSize(periods, TODAY).full)).toEqual(["b"]);
+  it("nothing active or coming, two ended: both, the earlier on the left", () => {
+    const periods = [p("b", "cpt", "2025-01-01", "2025-03-31"), p("a", "opt", "2023-01-01", "2023-12-31")];
+    expect(ids(pickFullSize(periods, TODAY).full)).toEqual(["a", "b"]);
   });
 
-  it("an open end counts as active once started; Other periods are never full size", () => {
+  it("an open end counts as active once started; an Other period can be full size too (any type)", () => {
     const periods = [p("o", "other", "2026-01-01", null), p("opt", "opt", "2026-02-01", null)];
     const { full, others } = pickFullSize(periods, TODAY);
-    expect(ids(full)).toEqual(["opt"]);
-    expect(ids(others)).toEqual(["o"]);
+    expect(ids(full)).toEqual(["o", "opt"]);
+    expect(others).toEqual([]);
   });
 
-  it("neither: no full-size card at all", () => {
-    expect(pickFullSize([p("o", "other", "2026-01-01", "2026-02-01")], TODAY).full).toEqual([]);
+  it("one period: it alone; none: no card", () => {
+    expect(ids(pickFullSize([p("o", "other", "2026-01-01", "2026-02-01")], TODAY).full)).toEqual(["o"]);
+    expect(pickFullSize([], TODAY).full).toEqual([]);
   });
 });
 
@@ -209,12 +234,13 @@ describe("timeline window: around today (12 months back, 24 forward) or everythi
 });
 
 describe("ties never depend on the order periods were added (found by the ordering property)", () => {
-  it("two periods that ended the same day: the same one is full size either way", () => {
+  it("two periods that ended the same day, one place left: the same one wins either way", () => {
+    const now = p("now", "opt", "2026-06-01", "2027-05-31");
     const a = p("a", "cpt", "2025-01-01", "2025-08-08");
     const b = p("b", "cpt", "2025-05-19", "2025-08-08");
-    expect(ids(pickFullSize([a, b], TODAY).full)).toEqual(ids(pickFullSize([b, a], TODAY).full));
+    expect(ids(pickFullSize([now, a, b], TODAY).full)).toEqual(ids(pickFullSize([b, a, now], TODAY).full));
     // The later start wins the tie (the more recent period).
-    expect(ids(pickFullSize([a, b], TODAY).full)).toEqual(["b"]);
+    expect(ids(pickFullSize([now, a, b], TODAY).full)).toEqual(["now", "b"]);
   });
 
   it("rows with the same start date keep one order", () => {

@@ -91,3 +91,53 @@ describe(`property: the timeline is never blank (seed ${SEED}, ${RUNS} runs)`, (
     );
   });
 });
+
+// A slow, separate statement of the full-size rule (decided 2026-12-22), from
+// its text: "Pick the two by this priority: active periods first (if more
+// than two are active, the two that started first), then the next coming up
+// (soonest start), then the most recent ended (latest end date). The active
+// one on the left; if neither is active, the earlier one on the left."
+// Then any other coming up, then any other ended, so there are always two.
+function refFullSize(periods: AuthorizationPeriodWithJobs[], today: string): string[] {
+  const status = (p: AuthorizationPeriodWithJobs) =>
+    p.startDate > today ? "coming" : p.endDate !== null && p.endDate < today ? "ended" : "active";
+  const pickBest = (pool: AuthorizationPeriodWithJobs[], better: (a: AuthorizationPeriodWithJobs, b: AuthorizationPeriodWithJobs) => boolean) =>
+    pool.reduce<AuthorizationPeriodWithJobs | null>((best, p) => (best === null || better(p, best) ? p : best), null);
+  const earlierStart = (a: AuthorizationPeriodWithJobs, b: AuthorizationPeriodWithJobs) => a.startDate < b.startDate || (a.startDate === b.startDate && a.id < b.id);
+  const laterEnd = (a: AuthorizationPeriodWithJobs, b: AuthorizationPeriodWithJobs) =>
+    a.endDate! > b.endDate! || (a.endDate === b.endDate && (a.startDate > b.startDate || (a.startDate === b.startDate && a.id < b.id)));
+  const chosen: AuthorizationPeriodWithJobs[] = [];
+  const left = () => periods.filter((p) => !chosen.includes(p));
+  const take = (kind: string, better: typeof earlierStart, max: number) => {
+    for (let i = 0; i < max && chosen.length < 2; i++) {
+      const best = pickBest(left().filter((p) => status(p) === kind), better);
+      if (best) chosen.push(best);
+    }
+  };
+  take("active", earlierStart, 2);
+  take("coming", earlierStart, 1);
+  take("ended", laterEnd, 1);
+  take("coming", earlierStart, 2);
+  take("ended", laterEnd, 2);
+  chosen.sort((a, b) => {
+    const aa = status(a) === "active";
+    const bb = status(b) === "active";
+    if (aa !== bb) return aa ? -1 : 1;
+    return earlierStart(a, b) ? -1 : 1;
+  });
+  return chosen.map((p) => p.id);
+}
+
+describe(`property: the full-size cards follow the rule (seed ${SEED}, ${RUNS} runs)`, () => {
+  it("equal to the slow statement; two whenever there are two or more periods; Other periods only above two", async () => {
+    await fc.assert(
+      fc.property(userArb, ({ periods, today }) => {
+        const { full, others } = pickFullSize(periods, today);
+        expect(full.map((p) => p.id)).toEqual(refFullSize(periods, today));
+        expect(full.length).toBe(Math.min(2, periods.length));
+        expect(others.length > 0).toBe(periods.length > 2);
+      }),
+      { seed: SEED, numRuns: RUNS },
+    );
+  });
+});

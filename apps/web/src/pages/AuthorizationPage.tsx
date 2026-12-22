@@ -21,6 +21,7 @@ import {
   beforeBlockId,
   CptPeriodCard,
   OptPeriodCard,
+  OtherPeriodCard,
   PreCompletionPeriodCard,
   StemPeriodCard,
 } from "./authorization/PeriodCards";
@@ -335,8 +336,10 @@ export function AuthorizationPage() {
       <StemPeriodCard key={period.id} period={{ ...period, type: "stem_opt" }} periods={periods} today={today} {...cardActions} />
     ) : period.type === "cpt" ? (
       <CptPeriodCard key={period.id} period={period} periods={periods} today={today} programEnd={programEnd} onEditPeriod={cardActions.onEditPeriod} />
-    ) : (
+    ) : period.type === "pre_completion_opt" ? (
       <PreCompletionPeriodCard key={period.id} period={period} periods={periods} today={today} programEnd={programEnd} onEditPeriod={cardActions.onEditPeriod} />
+    ) : (
+      <OtherPeriodCard key={period.id} period={period} today={today} onEditPeriod={cardActions.onEditPeriod} />
     );
 
   // docs/mockups/Authorization · all types, tidier layout. Always in this

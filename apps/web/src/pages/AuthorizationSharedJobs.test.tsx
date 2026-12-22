@@ -125,8 +125,8 @@ const job = (id: string, employer: string, startDate: string, endDate: string | 
 const mm = job("job-mm", "mm", "2025-02-03", null);
 const stemWith = (jobs: EmploymentRecord[]) => period("stem", "stem_opt", "2026-02-02", "2028-02-01", { jobs });
 const optWith = (jobs: EmploymentRecord[]) => period("opt", "opt", "2025-02-03", "2026-02-01", { jobs });
-const others = () => screen.getByRole("region", { name: "Other periods" });
-const showOptJobs = () => fireEvent.click(within(others()).getByRole("button", { name: "Show jobs for Feb 3, 2025 – Feb 1, 2026" }));
+// With two periods both are full size (decided 2026-12-22): the OPT is a card.
+const optCard = () => screen.getByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" });
 
 describe("the reported case: STEM first, the job logged under STEM a year earlier, still working", () => {
   beforeEach(() => {
@@ -146,10 +146,9 @@ describe("the reported case: STEM first, the job logged under STEM a year earlie
 
   it("the OPT counts it: 0 of 90, and its jobs list shows the job with 'Logged under STEM OPT', dates clipped", async () => {
     renderPage();
-    const row = (await within(await screen.findByRole("region", { name: "Other periods" })).findByText("Feb 3, 2025 – Feb 1, 2026")).closest("li")!;
-    expect(row.textContent).toContain("0 of 90 days");
-    showOptJobs();
-    const item = within(row).getByText("mm", { selector: "strong" }).closest("li")!;
+    const card = await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" });
+    expect(card.textContent).toContain("0 of 90 days");
+    const item = within(card).getByText("mm", { selector: "strong" }).closest("li")!;
     expect(within(item).getByText("Counts as employed")).toBeTruthy();
     expect(within(item).getByText("Logged under STEM OPT").className).toContain("auth-tag--logged");
     expect(item.textContent).toContain("Feb 3, 2025 – Feb 1, 2026 · 40 hours a week");
@@ -175,9 +174,8 @@ describe("the reported case: STEM first, the job logged under STEM a year earlie
   it("Edit from the OPT's list opens the same record, saved under STEM", async () => {
     mocked.updateJob.mockResolvedValue({ ...mm, hoursPerWeek: 35 });
     renderPage();
-    await screen.findByRole("region", { name: "Other periods" });
-    showOptJobs();
-    fireEvent.click(within(others()).getByRole("button", { name: "Edit mm" }));
+    await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" });
+    fireEvent.click(within(optCard()).getByRole("button", { name: "Edit mm" }));
     const dialog = screen.getByRole("dialog", { name: "Edit job" });
     fireEvent.change(field(dialog, "Hours a week"), { target: { value: "35" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save job" }));
@@ -186,18 +184,16 @@ describe("the reported case: STEM first, the job logged under STEM a year earlie
 
   it("deleting the job removes it from both periods", async () => {
     renderPage();
-    await screen.findByRole("region", { name: "Other periods" });
+    await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" });
     server.periods = [stemWith([]), optWith([])]; // what the API returns after the delete
     mocked.deleteJob.mockResolvedValue(undefined);
-    showOptJobs();
-    fireEvent.click(within(others()).getByRole("button", { name: "Edit mm" }));
+    fireEvent.click(within(optCard()).getByRole("button", { name: "Edit mm" }));
     const dialog = screen.getByRole("dialog", { name: "Edit job" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete job" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
     await waitFor(() => expect(mocked.deleteJob).toHaveBeenCalledWith("stem", "job-mm"));
     await waitFor(() => expect(screen.queryByText("mm", { selector: "strong" })).toBeNull());
-    const row = within(others()).getByText("Feb 3, 2025 – Feb 1, 2026").closest("li")!;
-    expect(row.textContent).toContain("364 of 90 days");
+    expect(optCard().textContent).toContain("364 of 90 days");
   });
 });
 
@@ -220,10 +216,9 @@ describe("each period's own rules", () => {
     server.setup = SKIPPED;
     server.periods = [stemWith([job("job-pt", "mm", "2025-02-03", null, { hoursPerWeek: 15 })]), optWith([])];
     renderPage();
-    const row = (await within(await screen.findByRole("region", { name: "Other periods" })).findByText("Feb 3, 2025 – Feb 1, 2026")).closest("li")!;
-    expect(row.textContent).toContain("364 of 90 days");
-    showOptJobs();
-    expect(within(row).getByText("Doesn't stop the count: under 20 hours a week")).toBeTruthy();
+    const card = await screen.findByRole("article", { name: "OPT, Feb 3, 2025 – Feb 1, 2026" });
+    expect(card.textContent).toContain("364 of 90 days");
+    expect(within(card).getByText("Doesn't stop the count: under 20 hours a week")).toBeTruthy();
   });
 });
 
@@ -271,7 +266,8 @@ describe("decisions of 2026-12-22 on the page", () => {
   it("3. an OPT over 90: on its row in Other periods, even with STEM (and on the card when full size)", async () => {
     // OPT Jun 1, 2025 to May 31, 2026; a job from Oct 1, 2025: 122 days without one.
     const optOver = period("opt", "opt", "2025-06-01", "2026-05-31", { jobs: [job("j", "Acme", "2025-10-01", null)] });
-    server.periods = [optOver, period("stem", "stem_opt", "2026-06-01", "2028-05-31")];
+    // A more recent ended CPT takes the second full-size place, so the OPT is a collapsed row.
+    server.periods = [optOver, period("stem", "stem_opt", "2026-06-01", "2028-05-31"), period("cpt", "cpt", "2026-06-01", "2026-08-31", { employer: "Acme", workSchedule: "part_time" })];
     renderPage();
     const NOTE = "This OPT reached 122 days without a qualifying job, over the 90-day limit. Talk to your DSO.";
     const row = (await within(await screen.findByRole("region", { name: "Other periods" })).findByText("Jun 1, 2025 – May 31, 2026")).closest("li")!;

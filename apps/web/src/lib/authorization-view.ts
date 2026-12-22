@@ -316,27 +316,31 @@ export function timelineNote(model: TimelineModel): string | null {
 // -1, 0 or 1, for sort chains.
 const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-const FULL_SIZE_TYPES: AuthorizationType[] = ["cpt", "pre_completion_opt", "opt", "stem_opt"];
-
-// docs/mockups/Authorization · section order. At most two full-size cards,
-// LEFT then RIGHT (reading order): what is active now (else the period that
-// ended most recently), then the one coming up next (soonest start). Two
-// active at once are both full size and no previous card shows. Other
-// periods are never full size. Everything else is "Other periods".
+// Full-size cards (decided 2026-12-22, replacing previous-plus-next): two
+// whenever there are two or more periods of any type, one when there is
+// one. Picked in this order: active periods (the two that started first),
+// then the next coming up (soonest start), then the most recent ended
+// (latest end), then any other coming up, then any other ended. Placed with
+// the active one on the LEFT; if neither is active, the earlier start on
+// the left. Everything else is "Other periods".
 export function pickFullSize<P extends AuthorizationPeriodWithJobs>(periods: P[], today: CalendarDay): { full: P[]; others: P[] } {
-  const eligible = periods.filter((p) => FULL_SIZE_TYPES.includes(p.type));
-  const byStart = (a: P, b: P) => (a.startDate === b.startDate ? (a.id < b.id ? -1 : 1) : a.startDate < b.startDate ? -1 : 1);
-  const active = eligible.filter((p) => periodStatus(p, today) === "running").sort(byStart);
-  const upcoming = eligible.filter((p) => periodStatus(p, today) === "not_started").sort(byStart);
+  const byStart = (a: P, b: P) => cmp(a.startDate, b.startDate) || cmp(a.id, b.id);
+  const statusOf = (p: P) => periodStatus(p, today);
+  const active = periods.filter((p) => statusOf(p) === "running").sort(byStart);
+  const upcoming = periods.filter((p) => statusOf(p) === "not_started").sort(byStart);
   // The latest end first; on a tie the later start, then the id, so the
   // choice never depends on the order the periods were added.
-  const ended = eligible
-    .filter((p) => periodStatus(p, today) === "ended")
+  const ended = periods
+    .filter((p) => statusOf(p) === "ended")
     .sort((a, b) => cmp(b.endDate ?? "", a.endDate ?? "") || cmp(b.startDate, a.startDate) || cmp(a.id, b.id));
-  const full =
-    active.length >= 2
-      ? active.slice(0, 2)
-      : [active[0] ?? ended[0], upcoming[0]].filter((p): p is P => p !== undefined);
+  const priority = [...active.slice(0, 2), ...upcoming.slice(0, 1), ...ended.slice(0, 1), ...upcoming.slice(1), ...ended.slice(1)];
+  const chosen = priority.slice(0, 2);
+  const full = [...chosen].sort((a, b) => {
+    const aActive = statusOf(a) === "running";
+    const bActive = statusOf(b) === "running";
+    if (aActive !== bActive) return aActive ? -1 : 1;
+    return byStart(a, b);
+  });
   return { full, others: periods.filter((p) => !full.includes(p)) };
 }
 
