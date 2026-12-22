@@ -1,5 +1,6 @@
 import {
   AUTHORIZATION_RULES,
+  countingJobs,
   leftWithStem,
   optSummary,
   showStemTotal,
@@ -66,10 +67,11 @@ export function SummaryCards({
   today: CalendarDay;
   onAddJobs: () => void;
 }) {
-  const summary = optSummary(period, today);
+  const summary = optSummary(period, today, periods);
   const { count } = summary;
   const level = warningLevel(summary, count.employedToday, count.status);
-  const noJobs = count.status !== "not_started" && period.jobs.length === 0;
+  // No job counts here, logged under this period or another (shared jobs).
+  const noJobs = count.status !== "not_started" && countingJobs(period, [period, ...periods]).length === 0;
   // The non-binding nudge: only while no STEM period exists, from 90 days
   // before this OPT ends through its end.
   const window = periods.some((p) => p.type === "stem_opt") ? null : stemWindow(period.endDate, today);
@@ -151,7 +153,7 @@ export function StemSummaryCards({
   const level = stemWarningLevel(summary);
   // Counting runs from the OPT start when the OPT's days are included.
   const countingFrom = before.source === "paired_opt" ? before.opt.startDate : period.startDate;
-  const noJobs = count.status !== "not_started" && period.jobs.length === 0;
+  const noJobs = count.status !== "not_started" && countingJobs(period, [period, ...periods]).length === 0;
 
   return (
     <div className="auth-summary">

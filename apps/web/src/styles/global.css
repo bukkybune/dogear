@@ -2969,3 +2969,17 @@ p.field-warning {
 .setup-actions-split {
   justify-content: space-between;
 }
+
+/* Shared jobs: another period's job, listed where it also counts. */
+.auth-job-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.auth-tag--logged {
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px dashed var(--chip-dashed-border);
+}

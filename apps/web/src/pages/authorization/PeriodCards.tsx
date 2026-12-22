@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import {
   AUTHORIZATION_RULES,
+  alsoCountedOn,
+  countingJobs,
   cptNotes,
   explainJob,
   formatMonths,
@@ -8,6 +10,7 @@ import {
   optMonthsLeftNote,
   preCompletionNotes,
   preCompletionUsed,
+  typeInSentence,
   jobPlacement,
   optSummary,
   stemSummary,
@@ -29,6 +32,7 @@ import {
   pluralDays,
   STATUS_TEXT,
   typedDiffersNote,
+  TYPE_LABELS,
   verdictLabel,
 } from "../../lib/authorization-view";
 import { Meter, ToneTag, TwoPartMeter, TypePill } from "./parts";
@@ -96,13 +100,31 @@ function DaysWithoutAJob({ count, title }: { count: PeriodCount; title: string }
   );
 }
 
+// The latest of two days, the earliest of two (an open end runs on).
+const later = (a: CalendarDay, b: CalendarDay) => (a > b ? a : b);
+const earlierEnd = (a: CalendarDay | null, b: CalendarDay | null) => (a === null ? b : b === null ? a : a < b ? a : b);
+
 export function JobsSection({
   period,
   type,
   today,
+  periods = [],
   onAddJob,
   onEditJob,
-}: Pick<Actions, "onAddJob" | "onEditJob"> & { period: AuthorizationPeriodWithJobs; type: CountedType; today: CalendarDay }) {
+}: Pick<Actions, "onAddJob" | "onEditJob"> & {
+  period: AuthorizationPeriodWithJobs;
+  type: CountedType;
+  today: CalendarDay;
+  periods?: AuthorizationPeriodWithJobs[];
+}) {
+  // Shared jobs: this period counts every OPT/STEM job that overlaps it,
+  // whichever period it is logged under. Its own jobs first, then the
+  // others, each still one record (Edit opens it under its own period).
+  const all = [period, ...periods];
+  const counting = countingJobs(period, all);
+  const ownerOf = (job: EmploymentRecord) => all.find((p) => p.jobs.includes(job)) ?? period;
+  const shown = [...period.jobs, ...counting.filter((job) => !period.jobs.includes(job))];
+  const counted = { ...period, type, jobs: counting };
   // OPT: the "no jobs yet" wording of the no-jobs state; STEM keeps its own.
   const emptyText =
     type === "opt"
@@ -116,13 +138,33 @@ export function JobsSection({
           + Add job
         </button>
       </div>
-      {period.jobs.length === 0 ? (
+      {shown.length === 0 ? (
         <p className="auth-small">{emptyText}</p>
       ) : (
         <ul className="auth-list auth-jobs">
-          {period.jobs.map((job) => {
-            const verdict = verdictLabel(explainJob(job, { ...period, type }, today));
-            const placement = PLACEMENT_NOTE[jobPlacement(job, period)];
+          {shown.map((job) => {
+            const verdict = verdictLabel(explainJob(job, counted, today));
+            const owner = ownerOf(job);
+            const own = owner.id === period.id;
+            // Its own period: where it starts before, say if another period counts those days too.
+            const placementKind = jobPlacement(job, period);
+            const elsewhere = own && placementKind === "starts_before" ? alsoCountedOn(job, period, all) : null;
+            const placement = !own
+              ? null
+              : elsewhere
+                ? `Starts before this period. Counted on your ${typeInSentence(elsewhere.type)} period too.`
+                : PLACEMENT_NOTE[placementKind];
+            // Another period's job: only its days inside this period.
+            const start = own ? job.startDate : later(job.startDate, period.startDate);
+            // An ongoing job reads "present" while this period runs; once the
+            // period has ended, it stops at the period's end.
+            const end = own
+              ? job.endDate
+              : job.endDate === null
+                ? period.endDate !== null && period.endDate < today
+                  ? period.endDate
+                  : null
+                : earlierEnd(job.endDate, period.endDate);
             return (
               <li key={job.id} className="auth-job">
                 <div className="auth-job-top">
@@ -130,14 +172,17 @@ export function JobsSection({
                     <strong>{job.employer}</strong>
                     {job.jobTitle && <span className="auth-muted"> · {job.jobTitle}</span>}
                   </p>
-                  <ToneTag tone={verdict.tone}>{verdict.text}</ToneTag>
+                  <span className="auth-job-tags">
+                    <ToneTag tone={verdict.tone}>{verdict.text}</ToneTag>
+                    {!own && <span className="auth-tag auth-tag--logged">Logged under {TYPE_LABELS[owner.type]}</span>}
+                  </span>
                 </div>
                 <p className="auth-small">
-                  {formatRange(job.startDate, job.endDate, "present")} · {job.hoursPerWeek} hours a week ·{" "}
-                  {job.paid ? "Paid" : "Unpaid"} · {job.relatedToField ? "Related to my field of study" : "Not related to my field"}
+                  {formatRange(start, end, "present")} · {job.hoursPerWeek} hours a week · {job.paid ? "Paid" : "Unpaid"} ·{" "}
+                  {job.relatedToField ? "Related to my field of study" : "Not related to my field"}
                 </p>
                 {placement && <p className="auth-small auth-note">{placement}</p>}
-                <button type="button" className="link-button auth-job-edit" onClick={() => onEditJob(period, job)}>
+                <button type="button" className="link-button auth-job-edit" onClick={() => onEditJob(owner, job)}>
                   Edit<span className="visually-hidden"> {job.employer}</span>
                 </button>
               </li>
@@ -170,7 +215,7 @@ export function OptPeriodCard({
   onAddJob,
   onEditJob,
 }: Actions & { period: AuthorizationPeriodWithJobs & { type: "opt" }; periods?: AuthorizationPeriodWithJobs[]; today: CalendarDay }) {
-  const summary = optSummary(period, today);
+  const summary = optSummary(period, today, periods);
   const { count } = summary;
   const monthsLeftNote = optMonthsLeftNote(period, periods, today);
 
@@ -193,7 +238,7 @@ export function OptPeriodCard({
       {count.status !== "not_started" && <DaysWithoutAJob count={count} title="Days without a job" />}
       {/* Pinned to the bottom, so two cards side by side line up. */}
       <div className="auth-card-bottom">
-        <JobsSection period={period} type="opt" today={today} onAddJob={onAddJob} onEditJob={onEditJob} />
+        <JobsSection period={period} type="opt" today={today} periods={periods} onAddJob={onAddJob} onEditJob={onEditJob} />
       </div>
     </article>
   );
@@ -298,7 +343,7 @@ export function StemPeriodCard({
 
       {count.status !== "not_started" && <DaysWithoutAJob count={count} title="Days without a job on STEM OPT" />}
       <div className="auth-card-bottom">
-        <JobsSection period={period} type="stem_opt" today={today} onAddJob={onAddJob} onEditJob={onEditJob} />
+        <JobsSection period={period} type="stem_opt" today={today} periods={periods} onAddJob={onAddJob} onEditJob={onEditJob} />
         <p className="auth-small auth-stem-rule">{STEM_JOB_RULE}</p>
       </div>
     </article>
@@ -315,18 +360,24 @@ export const OLD_JOBS_NOTE = "Saved before jobs were only for OPT and STEM OPT. 
 
 const dayOrOpen = (day: CalendarDay | null) => (day === null ? "no end date" : formatLegalDay(day));
 
-// Soft notes: never blocking, never errors.
+// Soft notes: never blocking, never errors. The same words on the cards
+// and in the survey's forms.
+export function scheduleNoteText(note: ScheduleNote, type: "cpt" | "pre_completion_opt"): string {
+  if (note.kind === "ends_after_program_end") {
+    return type === "cpt"
+      ? `CPT happens before your program end date (${formatLegalDay(note.programEnd)}). Check the dates on your I-20.`
+      : `Pre-completion OPT happens before your program end date (${formatLegalDay(note.programEnd)}). Check the dates on your EAD card.`;
+  }
+  return `This CPT overlaps your OPT period (${formatLegalDay(note.opt.startDate)} to ${dayOrOpen(note.opt.endDate)}). CPT happens before your program end date. Check the dates on your I-20.`;
+}
+
 function ScheduleNotes({ notes, type }: { notes: ScheduleNote[]; type: "cpt" | "pre_completion_opt" }) {
   if (notes.length === 0) return null;
   return (
     <>
       {notes.map((note) => (
         <p key={note.kind} className="auth-small auth-note">
-          {note.kind === "ends_after_program_end"
-            ? type === "cpt"
-              ? `CPT happens before your program end date (${formatLegalDay(note.programEnd)}). Check the dates on your I-20.`
-              : `Pre-completion OPT happens before your program end date (${formatLegalDay(note.programEnd)}). Check the dates on your EAD card.`
-            : `This CPT overlaps your OPT period (${formatLegalDay(note.opt.startDate)} to ${dayOrOpen(note.opt.endDate)}). CPT happens before your program end date. Check the dates on your I-20.`}
+          {scheduleNoteText(note, type)}
         </p>
       ))}
     </>

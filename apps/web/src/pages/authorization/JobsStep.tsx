@@ -56,6 +56,7 @@ export function JobsStepDialog({
       <Dialog open={open} onClose={onClose} title="Add a job" subtitle={`For your ${typeLabel} · ${dates}`}>
         <JobForm
           state={{ period: live }}
+          periods={periods}
           extraHelp={PERIOD_HINT_TEXT}
           onDone={() => setPhase("list")}
           onCancel={() => setPhase(live.jobs.length > 0 ? "list" : "choose")}
@@ -73,7 +74,7 @@ export function JobsStepDialog({
           ? { figure: `${summary.total} of ${limit} days`, used: summary.total }
           : { figure: `${summary.stemUsed} days used on STEM OPT`, used: summary.stemUsed };
     } else {
-      const summary = optSummary({ ...live, type: "opt" }, today);
+      const summary = optSummary({ ...live, type: "opt" }, today, periods);
       total = { figure: `${summary.used} of ${limit} days`, used: summary.used };
     }
     return (

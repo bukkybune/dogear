@@ -168,7 +168,14 @@ function GroupRow({
       </div>
       {counted && jobsOpen && (
         <div id={jobsId} className="auth-group-jobs">
-          <JobsSection period={period} type={period.type === "stem_opt" ? "stem_opt" : "opt"} today={today} onAddJob={onAddJob} onEditJob={onEditJob} />
+          <JobsSection
+            period={period}
+            type={period.type === "stem_opt" ? "stem_opt" : "opt"}
+            today={today}
+            periods={periods}
+            onAddJob={onAddJob}
+            onEditJob={onEditJob}
+          />
         </div>
       )}
     </li>
@@ -179,7 +186,7 @@ function GroupRow({
 // before STEM are not known).
 function countedText(period: AuthorizationPeriodWithJobs, periods: AuthorizationPeriodWithJobs[], today: CalendarDay) {
   if (period.type === "opt") {
-    const s = optSummary({ ...period, type: "opt" }, today);
+    const s = optSummary({ ...period, type: "opt" }, today, periods);
     return `${s.used} of ${s.limit} days`;
   }
   const s = stemSummary({ ...period, type: "stem_opt" }, periods, today);

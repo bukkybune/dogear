@@ -207,7 +207,7 @@ export function AuthorizationPage() {
           setJobDialog({ period, job });
         }}
       />
-      <JobDialog state={jobDialog} onClose={() => setJobDialog(null)} />
+      <JobDialog state={jobDialog} periods={periods} onClose={() => setJobDialog(null)} />
       <RulesDialog open={showingRules} onClose={() => setShowingRules(false)} />
       {/* Rendered on every page state, so saving "I have my EAD card" (which
           adds a period and leaves the empty state) can still close it. */}

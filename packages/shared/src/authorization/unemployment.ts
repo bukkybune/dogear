@@ -12,7 +12,7 @@
 // The work is a sweep over job start and end dates: sort the boundaries, and
 // decide each stretch between them once. No loop over individual days.
 import type { AuthorizationType } from "./constants";
-import { addDays, dayNumber, fromDayNumber, minDay, type CalendarDay, type DayRange } from "./days";
+import { addDays, dayNumber, fromDayNumber, minDay, rangesOverlap, type CalendarDay, type DayRange } from "./days";
 import { AUTHORIZATION_RULES, WARNING_THRESHOLDS } from "./rules";
 
 export type CounterPeriod = { type: AuthorizationType; startDate: CalendarDay; endDate: CalendarDay | null };
@@ -200,8 +200,46 @@ const summarize = (limit: number, used: number): Summary => ({
   over: Math.max(0, used - limit),
 });
 
-export function optSummary(opt: PeriodWithJobs & { type: "opt" }, today: CalendarDay) {
-  const count = countUnemployment(opt, opt.jobs, today);
+// A job is a fact about dates, not about one period: every OPT and STEM OPT
+// period counts every job logged under any OPT or STEM OPT period, clipped
+// to its own dates (countUnemployment clips) and judged by its own rules
+// (hours, paid, related). The job stays one record owned by one period.
+// Jobs on CPT or Other periods (saved before jobs were limited) never count.
+export function countingJobs<J extends CounterJob>(
+  period: CounterPeriod,
+  periods: readonly (CounterPeriod & { jobs: readonly J[] })[],
+): J[] {
+  const self = { start: period.startDate, end: period.endDate };
+  const seen = new Set<J>();
+  for (const p of periods) {
+    if (!hasCounter(p.type)) continue;
+    for (const job of p.jobs) {
+      if (rangesOverlap(self, { start: job.startDate, end: job.endDate })) seen.add(job);
+    }
+  }
+  return [...seen];
+}
+
+// The other OPT or STEM OPT period that also counts a job's days before
+// this period starts ("Counted on your OPT period too."). Null if the job
+// starts inside the period or no other such period covers those days.
+export function alsoCountedOn<P extends CounterPeriod>(
+  job: { startDate: CalendarDay; endDate: CalendarDay | null },
+  period: CounterPeriod,
+  periods: readonly P[],
+): P | null {
+  if (job.startDate >= period.startDate) return null;
+  const before = { start: job.startDate, end: minDay(job.endDate ?? period.startDate, addDays(period.startDate, -1)) };
+  // The same period may be a fresh copy (after a refetch): OPT and STEM OPT
+  // periods never overlap, so type and start date identify it.
+  const isSelf = (p: CounterPeriod) => p === period || (p.type === period.type && p.startDate === period.startDate);
+  return periods.find((p) => !isSelf(p) && hasCounter(p.type) && rangesOverlap(before, { start: p.startDate, end: p.endDate })) ?? null;
+}
+
+// `periods` (all of them) lets other periods' jobs count; without it, only
+// the period's own jobs do.
+export function optSummary(opt: PeriodWithJobs & { type: "opt" }, today: CalendarDay, periods?: readonly PeriodWithJobs[]) {
+  const count = countUnemployment(opt, periods ? countingJobs(opt, [opt, ...periods]) : opt.jobs, today);
   return { count, ...summarize(AUTHORIZATION_RULES.opt.unemploymentLimitDays, count.used) };
 }
 
@@ -238,13 +276,14 @@ export function stemSummary<P extends PeriodWithJobs>(
   const limit = AUTHORIZATION_RULES.stemOpt.aggregateLimitDays;
   const base = findBaseOpt(stem, periods);
   const typed = stem.priorUnemploymentDays ?? null;
-  const count = countUnemployment(stem, stem.jobs, today);
+  const all = [stem, ...periods];
+  const count = countUnemployment(stem, countingJobs(stem, all), today);
   const notes: StemNote[] = [];
 
   let before: BeforeStem<P>;
   let gapDays = 0;
   if (base) {
-    const optUsed = countUnemployment({ ...base, type: "opt" }, base.jobs, today).used;
+    const optUsed = countUnemployment({ ...base, type: "opt" }, countingJobs(base, all), today).used;
     before = { source: "paired_opt", days: optUsed, opt: base, typedDays: typed };
     if (typed !== null && typed !== optUsed) notes.push("typed_differs");
     if (base.endDate !== null && addDays(base.endDate, 1) < stem.startDate) {

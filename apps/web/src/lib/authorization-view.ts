@@ -5,6 +5,7 @@ import {
   addDays,
   addMonths,
   countUnemployment,
+  countingJobs,
   formatMonths,
   fullTimeCpt,
   preCompletionUsed,
@@ -160,7 +161,7 @@ const MIN_BAR_PERCENT = 1;
 
 type RawSegment = { kind: SegmentKind; start: CalendarDay; end: CalendarDay };
 
-function periodSegments(period: AuthorizationPeriodWithJobs, today: CalendarDay): RawSegment[] {
+function periodSegments(period: AuthorizationPeriodWithJobs, periods: AuthorizationPeriodWithJobs[], today: CalendarDay): RawSegment[] {
   const end = period.endDate ?? today;
   const out: RawSegment[] = [];
   if (period.type === "cpt") {
@@ -175,7 +176,8 @@ function periodSegments(period: AuthorizationPeriodWithJobs, today: CalendarDay)
   }
   if (period.type === "pre_completion_opt") return [{ kind: "pre_completion", start: period.startDate, end }];
   if (!hasCounter(period.type)) return [{ kind: "period", start: period.startDate, end }];
-  const count = countUnemployment({ ...period, type: period.type as CountedType }, period.jobs, today);
+  // Every OPT/STEM job counts on every OPT/STEM period it overlaps (shared jobs).
+  const count = countUnemployment({ ...period, type: period.type as CountedType }, countingJobs(period, periods), today);
   for (const r of count.employedRanges) out.push({ kind: "employed", start: r.start, end: r.end });
   for (const r of count.unemployedRanges) out.push({ kind: "unemployed", start: r.start, end: r.end });
   // What has not happened yet: the whole period, or the part after today.
@@ -243,7 +245,7 @@ export function buildTimeline(
   for (const type of TRACK_ORDER) {
     const segments = shown
       .filter((p) => p.type === type)
-      .flatMap((p) => periodSegments(p, today))
+      .flatMap((p) => periodSegments(p, periods, today))
       .map(place)
       .filter((s): s is Segment => s !== null)
       .sort((a, b) => a.left - b.left);

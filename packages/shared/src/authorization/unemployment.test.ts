@@ -202,7 +202,9 @@ describe("period status", () => {
 });
 
 describe("STEM OPT: days used before STEM come from, in order, a paired OPT, a typed number, or nowhere (unknown)", () => {
-  const bachelors = opt("2023-06-01", "2024-05-31", [job("2023-07-01", null)]); // 30 used
+  // The job ends with the period: an open end would now count on the later
+  // periods too (shared jobs), which these chain tests are not about.
+  const bachelors = opt("2023-06-01", "2024-05-31", [job("2023-07-01", "2024-05-31")]); // 30 used
   // The worked example: 43 used by Jul 18, 2026.
   const masters = opt("2026-02-01", "2027-01-31", [job("2026-03-02", "2026-06-30"), job("2026-07-15", null, 25)]);
   const stemAfter = (prior: number | null = null) => ({ ...stem("2027-02-01", "2029-01-31"), priorUnemploymentDays: prior });
@@ -374,5 +376,94 @@ describe("stage 3: pre-completion OPT is never paired with STEM", () => {
     const preOpt = { type: "pre_completion_opt" as const, startDate: "2026-06-01", endDate: "2027-01-31" };
     const stem = { type: "stem_opt" as const, startDate: "2027-02-01", endDate: "2029-01-31" };
     expect(findBaseOpt(stem, [preOpt, stem])).toBeNull();
+  });
+});
+
+// --- A job is a fact about dates, not about one period ------------------------
+import { countingJobs } from "./unemployment";
+
+describe("shared jobs: every OPT/STEM job counts on every OPT/STEM period it overlaps, by that period's rules", () => {
+  const TODAY = "2026-12-22";
+
+  it("the reported case: STEM first (Feb 2, 2026 to Feb 1, 2028), job 'mm' from Feb 3, 2025, logged under STEM, still working", () => {
+    const mm = job("2025-02-03", null, 40);
+    const s = stem("2026-02-02", "2028-02-01", [mm]);
+    const o = opt("2025-02-03", "2026-02-01");
+    const periods = [s, o];
+    // Before: the job counted only inside STEM, so the OPT showed 364 of 90.
+    expect(optSummary(o, TODAY).used).toBe(364);
+    // Now: the OPT uses every OPT/STEM job, clipped to its dates.
+    expect(countingJobs(o, periods)).toEqual([mm]);
+    expect(optSummary(o, TODAY, periods)).toMatchObject({ used: 0, left: 90 });
+    const summary = stemSummary(s, periods, TODAY);
+    expect(summary.before).toMatchObject({ source: "paired_opt", days: 0 });
+    expect(summary).toMatchObject({ stemUsed: 0, total: 0, left: 150, over: 0 });
+    expect(stemWarningLevel(summary)).toBe("calm");
+  });
+
+  it("a job logged under OPT that runs into STEM counts on the STEM period", () => {
+    const o = opt("2025-02-03", "2026-02-01", [job("2025-02-03", null, 40)]);
+    const s = stem("2026-02-02", "2028-02-01");
+    expect(stemSummary(s, [o, s], TODAY)).toMatchObject({ stemUsed: 0, total: 0 });
+  });
+
+  it("each period applies its own rules: an unpaid job logged under STEM counts on OPT but not on STEM", () => {
+    const unpaid = job("2025-02-03", null, 40, { paid: false });
+    const s = stem("2026-02-02", "2028-02-01", [unpaid]);
+    const o = opt("2025-02-03", "2026-02-01");
+    expect(optSummary(o, TODAY, [s, o]).used).toBe(0);
+    // STEM: Feb 2 to Dec 22, 2026 is 324 days without a job that counts there.
+    expect(stemSummary(s, [s, o], TODAY).stemUsed).toBe(324);
+  });
+
+  it("a job that fails the OPT rules (part-time under 20 hours, or unrelated) does not count on the OPT period", () => {
+    const o = opt("2025-02-03", "2026-02-01");
+    for (const bad of [job("2025-02-03", null, 15), job("2025-02-03", null, 40, { relatedToField: false })]) {
+      const s = stem("2026-02-02", "2028-02-01", [bad]);
+      expect(optSummary(o, TODAY, [s, o]).used).toBe(364);
+    }
+  });
+
+  it("editing the job moves the effect; deleting it removes it from both periods", () => {
+    const o = opt("2025-02-03", "2026-02-01");
+    // Moved to start Jan 1, 2026: the OPT counts Feb 3, 2025 to Dec 31, 2025 (332 days).
+    const moved = stem("2026-02-02", "2028-02-01", [job("2026-01-01", null, 40)]);
+    expect(optSummary(o, TODAY, [moved, o]).used).toBe(332);
+    const deleted = stem("2026-02-02", "2028-02-01", []);
+    expect(optSummary(o, TODAY, [deleted, o]).used).toBe(364);
+    expect(stemSummary(deleted, [deleted, o], TODAY)).toMatchObject({ stemUsed: 324, before: { days: 364 }, total: 688 });
+  });
+
+  it("only OPT and STEM jobs: a job on a CPT or Other period never counts; a job wholly outside a period is not listed for it", () => {
+    const legacy = { type: "cpt" as const, startDate: "2025-01-01", endDate: "2026-12-31", jobs: [job("2025-02-03", null, 40)] };
+    const o = opt("2025-02-03", "2026-02-01");
+    expect(countingJobs(o, [legacy, o])).toEqual([]);
+    expect(optSummary(o, TODAY, [legacy, o]).used).toBe(364);
+    const later = stem("2027-03-01", "2029-02-28", [job("2027-03-01", null, 40)]);
+    expect(countingJobs(o, [later, o])).toEqual([]);
+  });
+
+  it("without the periods list (old callers) it counts only the period's own jobs", () => {
+    const o = opt("2025-02-03", "2026-02-01", [job("2025-02-03", null, 40)]);
+    expect(optSummary(o, TODAY).used).toBe(0);
+  });
+});
+
+import { alsoCountedOn } from "./unemployment";
+
+describe("alsoCountedOn: the other OPT/STEM period that counts a job's days before this period", () => {
+  const o = opt("2025-02-03", "2026-02-01");
+  const s = stem("2026-02-02", "2028-02-01");
+
+  it("a STEM job starting a year before STEM is counted on the OPT too", () => {
+    expect(alsoCountedOn({ startDate: "2025-02-03", endDate: null }, s, [o, s])).toBe(o);
+  });
+
+  it("none when the job starts inside the period, or no other period covers those days", () => {
+    expect(alsoCountedOn({ startDate: "2026-03-01", endDate: null }, s, [o, s])).toBeNull();
+    expect(alsoCountedOn({ startDate: "2025-02-03", endDate: null }, s, [s])).toBeNull();
+    expect(alsoCountedOn({ startDate: "2025-02-03", endDate: null }, { ...s }, [s])).toBeNull(); // a fresh copy of itself
+    const cpt = { type: "cpt" as const, startDate: "2025-01-01", endDate: "2026-01-31", jobs: [] };
+    expect(alsoCountedOn({ startDate: "2025-02-03", endDate: null }, s, [cpt, s])).toBeNull();
   });
 });

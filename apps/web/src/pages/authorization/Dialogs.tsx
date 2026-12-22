@@ -4,6 +4,9 @@ import {
   AUTHORIZATION_DATE_MIN,
   AUTHORIZATION_RULES,
   addDays,
+  alsoCountedOn,
+  countingJobs,
+  typeInSentence,
   countUnemployment,
   createJobSchema,
   createPeriodSchema,
@@ -439,7 +442,7 @@ function PeriodForm({
   // The OPT period this STEM period would carry over from, if any (D-S10).
   const pairedOpt =
     type === "stem_opt" && isCalendarDay(startDate) ? findBaseOpt({ type, startDate, endDate: endDate || null }, others) : null;
-  const pairedOptDays = pairedOpt ? countUnemployment({ ...pairedOpt, type: "opt" }, pairedOpt.jobs, today).used : null;
+  const pairedOptDays = pairedOpt ? countUnemployment({ ...pairedOpt, type: "opt" }, countingJobs(pairedOpt, periods), today).used : null;
   const secondOpt = type === "opt" && others.some((p) => p.type === "opt");
   // Months of OPT left after pre-completion OPT (null without it, or not OPT).
   const monthsLeft = type === "opt" ? optMonthsLeft(others, today) : null;
@@ -644,10 +647,18 @@ export type JobDialogState = { period: AuthorizationPeriodWithJobs; job?: Employ
 export const JOB_HELP =
   "Employment of at least 20 hours a week in your field stops the day count. On STEM OPT, that is 20 hours with each employer, and unpaid work may not count. Ask your DSO.";
 
-export function JobDialog({ state, onClose }: { state: JobDialogState | null; onClose: () => void }) {
+export function JobDialog({
+  state,
+  onClose,
+  periods = [],
+}: {
+  state: JobDialogState | null;
+  onClose: () => void;
+  periods?: AuthorizationPeriodWithJobs[];
+}) {
   return (
     <Dialog open={state !== null} onClose={onClose} title={state?.job ? "Edit job" : "Add a job"}>
-      {state && <JobForm state={state} onDone={onClose} />}
+      {state && <JobForm state={state} periods={periods} onDone={onClose} />}
     </Dialog>
   );
 }
@@ -657,7 +668,10 @@ export function JobForm({
   onDone,
   onCancel = onDone,
   extraHelp,
+  periods = [],
 }: {
+  // Every period, for "Counted on your OPT period too." (shared jobs).
+  periods?: AuthorizationPeriodWithJobs[];
   state: JobDialogState;
   onDone: () => void;
   onCancel?: () => void;
@@ -738,6 +752,12 @@ export function JobForm({
     isCalendarDay(startDate) &&
     jobStartsBeforeOpt({ startDate, endDate: stillThere || !isCalendarDay(endDate) ? null : endDate }, period);
 
+  // Starts before this period, and another OPT/STEM period covers those days:
+  // that period counts them too (shared jobs).
+  const countedElsewhere = isCalendarDay(startDate)
+    ? alsoCountedOn({ startDate, endDate: stillThere || !isCalendarDay(endDate) ? null : endDate }, period, periods)
+    : null;
+
   return (
     <form className="form-grid" onSubmit={handleSubmit} noValidate>
       <Field label="Employer" error={fieldErrors.employer}>
@@ -746,7 +766,11 @@ export function JobForm({
       <Field label="Job title" hint="Optional" error={fieldErrors.jobTitle}>
         <input maxLength={JOB_TITLE_MAX} placeholder="Role" value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
       </Field>
-      <Field label="Start date" error={fieldErrors.startDate}>
+      <Field
+        label="Start date"
+        help={countedElsewhere ? `Counted on your ${typeInSentence(countedElsewhere.type)} period too.` : undefined}
+        error={fieldErrors.startDate}
+      >
         <input
           type="date"
           required

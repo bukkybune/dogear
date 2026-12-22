@@ -372,3 +372,48 @@ describe("months of OPT left after pre-completion OPT: computed on the client, n
     await addPeriod(fullOpt);
   });
 });
+
+describe("shared jobs are counted on the client: the job stays one record under one period", () => {
+  it("the reported case: one row under STEM, listed only there; no new fields; delete and delete-all remove it; isolation; no logs", async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk, _e, done) {
+        lines.push(chunk.toString());
+        done();
+      },
+    });
+    const logged = buildApp({ logger: { ...loggerOptions, stream } });
+    const stem = (await call({ method: "POST", url: "/authorization/periods", body: { type: "stem_opt", startDate: "2026-02-02", endDate: "2028-02-01" } }, logged)).json();
+    const opt = (await call({ method: "POST", url: "/authorization/periods", body: { type: "opt", startDate: "2025-02-03", endDate: "2026-02-01" } }, logged)).json();
+    const created = await call(
+      { method: "POST", url: `/authorization/periods/${stem.id}/jobs`, body: { employer: "mm shared probe", startDate: "2025-02-03", hoursPerWeek: 40, paid: true, relatedToField: true } },
+      logged,
+    );
+    expect(created.statusCode).toBe(201);
+    const jobId = created.json().id as string;
+    expect(Object.keys(created.json()).sort()).toEqual(["createdAt", "employer", "endDate", "hoursPerWeek", "id", "jobTitle", "paid", "relatedToField", "startDate", "updatedAt"]);
+
+    const view = await page();
+    expect(view.periods.find((p) => p.id === stem.id)!.jobs.map((j) => j.id)).toEqual([jobId]);
+    expect(view.periods.find((p) => p.id === opt.id)!.jobs).toEqual([]); // never copied to the OPT
+    const rows = await db.select({ id: employmentRecords.id }).from(employmentRecords).where(eq(employmentRecords.authorizationPeriodId, stem.id));
+    expect(rows).toHaveLength(1);
+
+    // Another user: 404 on the job by any route.
+    expect((await call({ method: "PATCH", url: `/authorization/periods/${stem.id}/jobs/${jobId}`, body: { hoursPerWeek: 10 }, token: tokenB })).statusCode).toBe(404);
+    expect((await call({ method: "DELETE", url: `/authorization/periods/${stem.id}/jobs/${jobId}`, token: tokenB })).statusCode).toBe(404);
+    expect((await page(tokenB)).periods).toEqual([]);
+
+    // Delete removes the one record.
+    expect((await call({ method: "DELETE", url: `/authorization/periods/${stem.id}/jobs/${jobId}` }, logged)).statusCode).toBe(204);
+    expect((await page()).periods.every((p) => p.jobs.length === 0)).toBe(true);
+    await logged.close();
+    const text = lines.join("");
+    for (const secret of ["mm shared probe", "2025-02-03", "2026-02-02", "hoursPerWeek"]) expect(text, secret).not.toContain(secret);
+
+    // Delete all still wipes everything.
+    await call({ method: "POST", url: `/authorization/periods/${stem.id}/jobs`, body: { employer: "x", startDate: "2025-02-03", hoursPerWeek: 40, paid: true, relatedToField: true } });
+    expect((await call({ method: "DELETE", url: "/authorization" })).statusCode).toBe(204);
+    expect((await page()).periods).toEqual([]);
+  });
+});
