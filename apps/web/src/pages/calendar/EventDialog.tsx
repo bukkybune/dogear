@@ -104,19 +104,17 @@ function EventForm({
   }
 
   return (
-    <form className="form cal-event-form" onSubmit={submit} noValidate>
-      <Field label="Title" error={errors.title}>
+    <form className="form-grid cal-event-form" onSubmit={submit} noValidate>
+      <Field label="Title" error={errors.title} wide>
         <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
       </Field>
-      <div className="cal-event-when">
-        <Field label="Date" error={errors.date}>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        </Field>
-        <Field label="Time" error={errors.time}>
-          <input type="time" value={hasTime ? time : ""} disabled={!hasTime} onChange={(e) => setTime(e.target.value)} />
-        </Field>
-      </div>
-      <div className="cal-switch-row">
+      <Field label="Date" error={errors.date}>
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      </Field>
+      <Field label="Time" error={errors.time}>
+        <input type="time" value={hasTime ? time : ""} disabled={!hasTime} onChange={(e) => setTime(e.target.value)} />
+      </Field>
+      <div className="cal-switch-row form-wide">
         <button
           type="button"
           role="switch"
@@ -135,7 +133,7 @@ function EventForm({
         </span>
         <span className="muted cal-switch-help">Turn off for an all-day event</span>
       </div>
-      <Field label="Category" error={errors.categoryId}>
+      <Field label="Category" error={errors.categoryId} wide>
         <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
           <option value="">No category</option>
           {own.map((c) => (
@@ -145,11 +143,13 @@ function EventForm({
           ))}
         </select>
       </Field>
-      <Field label="Note (optional)" error={errors.note}>
+      <Field label="Note (optional)" error={errors.note} wide>
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Where, who, what to bring" maxLength={1000} />
       </Field>
-      <FormError message={formError} />
-      <div className="form-actions cal-event-actions">
+      <div className="form-wide">
+        <FormError message={formError} />
+      </div>
+      <div className="form-actions cal-event-actions form-wide">
         {event &&
           (confirmDelete ? (
             <span className="cal-confirm">

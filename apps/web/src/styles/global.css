@@ -446,8 +446,15 @@ a {
     font-size: 1.25rem;
   }
 
+  /* The links wrap instead of widening the page (four links no longer fit
+     on one line at 390px). */
+  .sidebar nav {
+    max-width: 100%;
+  }
+
   .sidebar-nav {
     display: flex;
+    flex-wrap: wrap;
   }
 
   .sidebar-footer {
@@ -3493,12 +3500,7 @@ dialog {
   color: var(--text-muted);
 }
 
-/* Add event. */
-.cal-event-when {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
+/* Add event (a .form-grid, like the other dialogs). */
 .cal-switch-row {
   display: flex;
   flex-wrap: wrap;
@@ -3643,8 +3645,5 @@ dialog {
   }
   .cal-item-agenda .cal-item-actions {
     justify-content: flex-start;
-  }
-  .cal-event-when {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
