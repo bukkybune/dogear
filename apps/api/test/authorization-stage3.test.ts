@@ -32,7 +32,7 @@ afterAll(async () => {
   await sql.end();
 });
 
-type Req = { method: "GET" | "POST" | "PATCH" | "DELETE"; url: string; token?: string; body?: unknown };
+type Req = { method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"; url: string; token?: string; body?: unknown };
 const call = (r: Req, target = app) =>
   target.inject({
     method: r.method,
@@ -415,5 +415,30 @@ describe("shared jobs are counted on the client: the job stays one record under 
     await call({ method: "POST", url: `/authorization/periods/${stem.id}/jobs`, body: { employer: "x", startDate: "2025-02-03", hoursPerWeek: 40, paid: true, relatedToField: true } });
     expect((await call({ method: "DELETE", url: "/authorization" })).statusCode).toBe(204);
     expect((await page()).periods).toEqual([]);
+  });
+});
+
+describe("delete all clears every table for the user (scenario matrix: privacy)", () => {
+  it("periods of every type, their jobs and the survey answers; the other user's rows stay", async () => {
+    const opt = await addPeriod({ type: "opt", startDate: "2025-02-03", endDate: "2026-02-01" });
+    await addPeriod({ type: "stem_opt", startDate: "2026-02-02", endDate: "2028-02-01" });
+    await addPeriod(CPT);
+    await addPeriod(PRE);
+    await addPeriod({ type: "other", startDate: "2024-01-01" });
+    await call({ method: "POST", url: `/authorization/periods/${opt.id}/jobs`, body: { employer: "Acme", startDate: "2025-02-03", hoursPerWeek: 40, paid: true, relatedToField: true } });
+    await call({ method: "PUT", url: "/authorization/setup", body: { situation: "student", programEndDate: "2026-05-08" } });
+    const bPeriod = await addPeriod(OPT, tokenB);
+    await call({ method: "PUT", url: "/authorization/setup", body: { skipped: true }, token: tokenB });
+
+    const periodIds = (await db.select({ id: authorizationPeriods.id }).from(authorizationPeriods).where(eq(authorizationPeriods.userId, userA))).map((r) => r.id);
+    expect(periodIds).toHaveLength(5);
+    expect((await call({ method: "DELETE", url: "/authorization" })).statusCode).toBe(204);
+
+    expect(await db.select().from(authorizationPeriods).where(eq(authorizationPeriods.userId, userA))).toEqual([]);
+    expect(await db.select().from(employmentRecords).where(inArray(employmentRecords.authorizationPeriodId, periodIds))).toEqual([]);
+    expect(await db.select().from(authorizationSetup).where(eq(authorizationSetup.userId, userA))).toEqual([]);
+    // B untouched.
+    expect((await page(tokenB)).periods.map((p) => p.id)).toEqual([bPeriod.id]);
+    expect((await page(tokenB)).setup).not.toBeNull();
   });
 });

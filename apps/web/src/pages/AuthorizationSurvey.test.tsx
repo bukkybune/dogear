@@ -322,3 +322,39 @@ describe("soft notes on the survey's forms, only when they apply (never a perman
     expect(within(dialog()).getByText("Pre-completion OPT happens before your program end date (May 8, 2026). Check the dates on your EAD card.")).toBeTruthy();
   });
 });
+
+describe("survey edge cases (scenario matrix)", () => {
+  it("Back after typing in the CPT form keeps what was typed", async () => {
+    await toStepTwo("I'm still a student");
+    fireEvent.click(tick("I don't know yet"));
+    click("Next");
+    fireEvent.click(tick("I have CPT"));
+    click("Next");
+    fireEvent.change(field(dialog(), "Employer"), { target: { value: "microsoft" } });
+    fireEvent.change(field(dialog(), "Start date"), { target: { value: "2025-05-18" } });
+    click("Back");
+    click("Next");
+    expect(field(dialog(), "Employer").value).toBe("microsoft");
+    expect(field(dialog(), "Start date").value).toBe("2025-05-18");
+  });
+
+  it("closed halfway after a CPT was saved: the CPT stays; the survey is recorded as skipped (today's behavior, see the report)", async () => {
+    await toStepTwo("I'm still a student");
+    fireEvent.click(tick("I don't know yet"));
+    click("Next");
+    fireEvent.click(tick("I have CPT"));
+    fireEvent.click(tick("I have pre-completion OPT"));
+    click("Next");
+    fireEvent.change(field(dialog(), "Employer"), { target: { value: "microsoft" } });
+    fireEvent.change(field(dialog(), "Start date"), { target: { value: "2025-05-18" } });
+    fireEvent.change(field(dialog(), "End date"), { target: { value: "2025-08-07" } });
+    fireEvent.click(within(dialog()).getByRole("radio", { name: "Full-time" }));
+    click("Save CPT");
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledTimes(1));
+    expect(await within(dialog()).findByText("Your pre-completion OPT")).toBeTruthy();
+    // Close with ×.
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ skipped: true }));
+    expect(mocked.saveSetup).not.toHaveBeenCalledWith(expect.objectContaining({ situation: "student" }));
+  });
+});
