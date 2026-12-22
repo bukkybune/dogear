@@ -5,6 +5,7 @@ import { PageHeader } from "../layout/PageHeader";
 import { useAuthorization, useSaveSetup } from "../lib/authorization";
 import { useSetAuthorizationEnabled } from "../lib/me";
 import { buildTimeline, currentPeriod, formatLegalDay, pickFullSize, TYPE_LABELS, type TimelineMode } from "../lib/authorization-view";
+import { useLayoutSize } from "../lib/breakpoints";
 import { localDay } from "../lib/dates";
 import { useToast } from "../lib/toast";
 import { useNow } from "../lib/use-now";
@@ -96,6 +97,11 @@ export function AuthorizationPage() {
   // "Today" is the user's own calendar day; refreshed every minute, so the
   // count moves on at midnight on a page left open.
   const today = localDay(useNow());
+  // Phone, tablet or desktop (lib/breakpoints.ts): section headings and the
+  // "How Dogear counts" fold on phone and tablet (responsive slice 4).
+  const size = useLayoutSize();
+  const compact = size !== "desktop";
+  const [howOpen, setHowOpen] = useState(false);
 
   const [periodDialog, setPeriodDialog] = useState<PeriodDialogState | null>(null);
   const [jobDialog, setJobDialog] = useState<JobDialogState | null>(null);
@@ -183,24 +189,26 @@ export function AuthorizationPage() {
     />
   );
 
+  const pageClass = `authorization-page authorization-page--${size}`;
+
   if (isPending) {
     return (
-      <>
+      <div className={pageClass}>
         {header(false)}
         <p className="page-loading">Loading…</p>
-      </>
+      </div>
     );
   }
 
   if (isError) {
     return (
-      <>
+      <div className={pageClass}>
         {header(false)}
         <FormError message={`Could not load your authorization data. ${error.message}`} />
         <button type="button" className="button-secondary" onClick={() => refetch()}>
           Try again
         </button>
-      </>
+      </div>
     );
   }
 
@@ -239,15 +247,15 @@ export function AuthorizationPage() {
   // state to the data view; if the dialogs moved with it, React would throw
   // them away mid-flow (e.g. the "your jobs" step after Add period).
   const withDialogs = (body: ReactNode) => (
-    <>
+    <div className={pageClass}>
       {body}
       {dialogs}
-    </>
+    </div>
   );
 
   if (!data.enabled) {
     return (
-      <>
+      <div className={pageClass}>
         {header(false)}
         <section className="panel empty-state auth-hidden">
           <h2>Authorization is hidden.</h2>
@@ -256,7 +264,7 @@ export function AuthorizationPage() {
             <Link to="/settings">Settings</Link>.
           </p>
         </section>
-      </>
+      </div>
     );
   }
 
@@ -382,13 +390,15 @@ export function AuthorizationPage() {
           <ScheduleStandingCard periods={periods} today={today} programEnd={programEnd} />
         </div>
       )}
+      {compact && (showCptTotal || hasPre) && <h2 className="auth-section-heading">Your totals</h2>}
       {(showCptTotal || hasPre) && (
         <div className={`auth-summary auth-summary--even${showCptTotal && hasPre ? "" : " auth-summary--single"}`}>
           {showCptTotal && <CptTotalCard periods={periods} today={today} />}
           {hasPre && <PreCompletionSummaryCard periods={periods} today={today} />}
         </div>
       )}
-      {timeline && <TimelineCard model={timeline} mode={timelineMode} onMode={setTimelineMode} />}
+      {timeline && <TimelineCard model={timeline} mode={timelineMode} onMode={setTimelineMode} size={size} />}
+      {compact && (full.length > 0 || others.length > 0) && <h2 className="auth-section-heading">Periods</h2>}
       {full.length > 0 && <div className={`auth-full${full.length === 1 ? " auth-full--single" : ""}`}>{full.map(fullCard)}</div>}
       <OtherPeriodsCard others={others} periods={periods} today={today} {...cardActions} />
       <section className="panel auth-info" aria-labelledby="auth-info-title">
@@ -402,15 +412,35 @@ export function AuthorizationPage() {
           </li>
         </ul>
         {/* The explanations moved out of the cards and dialogs (copy audit, 2026-12-22). */}
-        <div className="auth-how">
-          <h3>How Dogear counts</h3>
-          <ul className="auth-how-list">
-            {HOW_DOGEAR_COUNTS.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        </div>
+        {!compact && (
+          <div className="auth-how">
+            <h3>How Dogear counts</h3>
+            <ul className="auth-how-list">
+              {HOW_DOGEAR_COUNTS.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
+      {/* Phone and tablet: the same list as a folded row at the very bottom. */}
+      {compact && (
+        <section className="panel auth-how-fold">
+          <h2 className="auth-how-heading">
+            <button type="button" className="auth-how-toggle" aria-expanded={howOpen} aria-controls="auth-how-list" onClick={() => setHowOpen((o) => !o)}>
+              <span className="auth-jobs-caret" aria-hidden="true" />
+              How Dogear counts
+            </button>
+          </h2>
+          {howOpen && (
+            <ul id="auth-how-list" className="auth-how-list">
+              {HOW_DOGEAR_COUNTS.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </>,
   );
 }

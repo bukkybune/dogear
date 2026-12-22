@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
+import type { LayoutSize } from "../../lib/breakpoints";
 import type { TimelineMode, TimelineModel } from "../../lib/authorization-view";
 import {
   formatRange,
@@ -71,16 +72,25 @@ function legendItems(model: TimelineModel): { kind: string; text: string }[] {
 
 // Tracks of periods over time, with a Today marker. Drawn with SVG and
 // percentage positions; screen readers get the same facts as a list.
+// By width (responsive slice 4): on a phone each track's label sits above its
+// bar inside the chart, so the bars get the card's full width; on tablet and
+// desktop the labels are a column on the left. On phone and tablet the range
+// control is the shared two-part switch (as Board | Table).
 export function TimelineCard({
   model,
   mode,
   onMode,
+  size = "desktop",
 }: {
   model: TimelineModel;
   mode: TimelineMode;
   onMode: (mode: TimelineMode) => void;
+  size?: LayoutSize;
 }) {
-  const rowHeight = 40;
+  const labelsAbove = size === "phone";
+  // Phone rows leave room for the label (14px) above the bar.
+  const labelSpace = labelsAbove ? 16 : 0;
+  const rowHeight = 40 + labelSpace;
   const top = 26;
   const height = top + model.tracks.length * rowHeight + 28;
   const [chartRef, width] = useWidth<SVGSVGElement>();
@@ -97,7 +107,7 @@ export function TimelineCard({
       <div className="auth-card-head">
         <h2 id="auth-timeline-title">Timeline</h2>
         {model.aroundPossible && (
-          <div className="auth-window" role="group" aria-label="Timeline range">
+          <div className={size === "desktop" ? "auth-window" : "auth-window view-toggle"} role="group" aria-label="Timeline range">
             <button
               type="button"
               className="auth-window-option"
@@ -125,17 +135,19 @@ export function TimelineCard({
           </li>
         ))}
       </ul>
-      <div className="auth-timeline-body">
-        <ul className="auth-timeline-labels" aria-hidden="true">
-          {model.tracks.map((track, i) => (
-            <li
-              key={track.type}
-              className={`auth-timeline-label auth-timeline-label--${i}`}
-            >
-              {track.label}
-            </li>
-          ))}
-        </ul>
+      <div className={labelsAbove ? "auth-timeline-body auth-timeline-body--stacked" : "auth-timeline-body"}>
+        {!labelsAbove && (
+          <ul className="auth-timeline-labels" aria-hidden="true">
+            {model.tracks.map((track, i) => (
+              <li
+                key={track.type}
+                className={`auth-timeline-label auth-timeline-label--${i}`}
+              >
+                {track.label}
+              </li>
+            ))}
+          </ul>
+        )}
         <svg
           ref={chartRef}
           className="auth-timeline-chart"
@@ -144,9 +156,14 @@ export function TimelineCard({
           aria-hidden="true"
         >
           {model.tracks.map((track, i) => {
-            const y = top + i * rowHeight;
+            const y = top + i * rowHeight + labelSpace;
             return (
               <g key={track.type}>
+                {labelsAbove && (
+                  <text className="auth-track-label" x="0" y={y - 2}>
+                    {track.label}
+                  </text>
+                )}
                 <line
                   className="auth-timeline-rule"
                   x1="0"

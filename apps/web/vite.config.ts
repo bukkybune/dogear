@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 import { buildCsp } from "./csp";
@@ -41,6 +42,10 @@ export default defineConfig(({ mode }) => {
       port: 4173,
       strictPort: true,
       headers: securityHeaders("production"),
+    },
+    // Tests: a desktop-width window by default (src/test-setup.ts).
+    test: {
+      setupFiles: ["./src/test-setup.ts"],
     },
   };
 });

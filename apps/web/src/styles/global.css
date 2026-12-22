@@ -2352,11 +2352,7 @@ td > .tag:first-child {
   margin: 0;
 }
 
-@media (max-width: 900px) {
-  .auth-summary {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
+
 
 /* --- Settings ------------------------------------------------------------ */
 .settings-section {
@@ -2977,6 +2973,8 @@ p.field-warning {
 }
 
 .auth-window-option {
+  /* 44px tall at every width (it was 30px). */
+  min-height: 44px;
   padding: 4px 12px;
   font: inherit;
   font-size: 0.8125rem;
@@ -3097,12 +3095,7 @@ p.field-warning {
   font-size: 1rem;
 }
 
-@media (max-width: 900px) {
-  .auth-summary--even,
-  .auth-full {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
+
 
 /* --- Survey tick boxes (docs/mockups/Setup · still a student, CPT and
    pre-completion step): every checkbox in the survey --- */
@@ -3234,16 +3227,7 @@ dialog {
   flex-wrap: wrap;
 }
 
-@media (max-width: 560px) {
-  .auth-tag {
-    white-space: normal;
-  }
 
-  .auth-group-line,
-  .auth-period-head {
-    flex-wrap: wrap;
-  }
-}
 
 /* A group's summary line wraps between items on a phone, never inside a
    word ("1 period", "Coming up", the type tag). */
@@ -4684,5 +4668,161 @@ dialog {
 
   .cal-day-panel {
     margin-top: 6px;
+  }
+}
+
+/* ==========================================================================
+   Authorization by width (responsive slice 4; breakpoints in
+   lib/breakpoints.ts, mockup "Authorization · phone and tablet").
+   ========================================================================== */
+
+/* "Your totals" and "Periods" (phone and tablet only). */
+.auth-section-heading {
+  margin: 22px 0 10px;
+  font-size: 1.25rem;
+}
+
+/* "How Dogear counts" as a folded row at the very bottom (phone and tablet). */
+.auth-how-fold {
+  margin-top: 16px;
+}
+
+.auth-how-heading {
+  margin: 0;
+  font: inherit;
+}
+
+.auth-how-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  font-family: var(--font-heading);
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.auth-how-toggle[aria-expanded="true"] .auth-jobs-caret {
+  transform: rotate(90deg);
+}
+
+.auth-how-fold .auth-how-list {
+  margin-top: 8px;
+}
+
+/* The Timeline range on phone and tablet: the shared two-part switch, on its
+   own full-width row under the title. */
+.auth-window.view-toggle {
+  display: flex;
+  flex-basis: 100%;
+  gap: 0;
+}
+
+.auth-window.view-toggle button {
+  flex: 1;
+}
+
+/* Phone: each track's label is drawn above its bar inside the chart. */
+.auth-timeline-body--stacked {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.auth-track-label {
+  font-size: 0.8125rem;
+  font-weight: 700;
+  fill: var(--text);
+}
+
+/* Phone and tablet: the period cards and the two pairs keep their own height. */
+@media (min-width: 700px) and (max-width: 1100px) {
+  .auth-summary,
+  .auth-summary--even {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .auth-summary--single {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* A 84px label column beside the full-width chart. */
+  .auth-timeline-body {
+    grid-template-columns: 84px minmax(0, 1fr);
+    column-gap: 12px;
+  }
+
+  .auth-timeline-label {
+    padding-top: 6px;
+    line-height: 1.15;
+    white-space: normal;
+  }
+
+  /* "About 10 of 12 months" one step smaller, on one or two clean lines. */
+  .auth-big-words {
+    font-size: 1.5rem;
+    white-space: normal;
+  }
+}
+
+/* Phone: one column, every card as tall as its content. */
+@media (max-width: 699px) {
+  .authorization-page .page-header {
+    flex-wrap: nowrap;
+    margin-bottom: 14px;
+  }
+
+  .authorization-page .page-header h1 {
+    font-size: 1.625rem;
+  }
+
+  .authorization-page .page-header .button-primary {
+    white-space: nowrap;
+  }
+
+  .auth-summary,
+  .auth-summary--even,
+  .auth-full {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-rows > div {
+    min-height: 44px;
+  }
+
+  /* The "N left" pill may wrap under the big number; nothing is cut off. */
+  .auth-days-figure {
+    flex-wrap: wrap;
+  }
+
+  .auth-big-words {
+    white-space: normal;
+  }
+
+  .auth-timeline .auth-legend {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 12px;
+  }
+
+  /* "Around today" and "Show everything" each on one line at 360px. */
+  .auth-window.view-toggle button {
+    padding: 8px 8px;
+    font-size: 0.875rem;
+    white-space: nowrap;
+  }
+
+  .auth-tag {
+    white-space: normal;
+  }
+
+  .auth-group-line,
+  .auth-period-head {
+    flex-wrap: wrap;
   }
 }
