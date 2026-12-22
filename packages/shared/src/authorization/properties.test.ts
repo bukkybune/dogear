@@ -9,7 +9,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { fullTimeCpt, optMonthsLeft, preCompletionUsed } from "./cpt";
 import { optSummary, stemSummary, stemWarningLevel, warningLevel, type PeriodWithJobs } from "./unemployment";
-import { refCount, refDay, refFullTimeCptDays, refPreCompletion, refStem, type RefJob, type RefPeriod } from "./reference-model";
+import { refCount, refDay, refFullTimeCptDays, refMonthsLeftFor, refOptWarning, refPreCompletion, refStem, type RefJob, type RefPeriod } from "./reference-model";
 
 // The shared package has no Node types; read the environment through globalThis.
 const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
@@ -101,6 +101,8 @@ export function realNumbers(periods: Period[], today: string) {
         employed: s.count.employedRanges.reduce((n, r) => n + r.days, 0),
         looked: s.count.window ? s.count.unemployedRanges.concat(s.count.employedRanges).reduce((n, r) => n + r.days, 0) : 0,
         warning: warningLevel(s, s.count.employedToday, s.count.status),
+        over90: s.over > 0,
+        monthsLeft: optMonthsLeft(all, today, p.startDate),
       };
     } else if (p.type === "stem_opt") {
       const s = stemSummary({ ...p, type: "stem_opt" }, all, today);
@@ -131,7 +133,14 @@ describe(`property: real numbers equal the reference model (seed ${SEED}, ${RUNS
         for (const p of periods) {
           if (p.type === "opt") {
             const ref = refCount(p, periods, today);
-            expect(real.periods[p.id]).toMatchObject({ used: ref.unemployed, employed: ref.employed, looked: ref.daysLooked });
+            expect(real.periods[p.id]).toMatchObject({
+              used: ref.unemployed,
+              employed: ref.employed,
+              looked: ref.daysLooked,
+              warning: refOptWarning(p, periods, today),
+              over90: ref.unemployed > 90,
+              monthsLeft: refMonthsLeftFor(p, periods, today),
+            });
           }
           if (p.type === "stem_opt") {
             const ref = refStem(p, periods, today);
@@ -253,6 +262,28 @@ describe("property: overlapping jobs count each day once", () => {
         const before = realNumbers(periods, today);
         const doubled = periods.map((p) => (p === owner ? { ...p, jobs: [...p.jobs, { ...job }] } : p));
         expect(realNumbers(doubled, today)).toEqual(before);
+      }),
+      opts(),
+    );
+  });
+});
+
+// --- Future jobs (decided 2026-12-22) ----------------------------------------------
+
+import { explainJob } from "./unemployment";
+
+describe("property: a job that has not started never says it counts", () => {
+  it("explainJob is 'starts_later' for every job starting after today, on every OPT/STEM period", async () => {
+    await fc.assert(
+      fc.property(userArb, ({ periods, today }) => {
+        for (const p of periods) {
+          if (p.type !== "opt" && p.type !== "stem_opt") continue;
+          for (const job of periods.flatMap((q) => (q.type === "opt" || q.type === "stem_opt" ? q.jobs : []))) {
+            const overlaps = (job.endDate === null || job.endDate >= p.startDate) && (p.endDate === null || job.startDate <= p.endDate);
+            if (!overlaps || job.startDate <= today) continue;
+            expect(explainJob(job, { ...p, type: p.type }, today)).toBe("starts_later");
+          }
+        }
       }),
       opts(),
     );

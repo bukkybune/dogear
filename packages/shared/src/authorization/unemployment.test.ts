@@ -322,7 +322,8 @@ describe("warning level (the app's thresholds)", () => {
   it("at risk with 30 or fewer left while not employed, only while running", () => {
     expect(warningLevel(s(30), false, "running")).toBe("at_risk");
     expect(warningLevel(s(31), false, "running")).toBe("calm");
-    expect(warningLevel(s(30), false, "ended")).toBe("getting_close");
+    // An ended period gets no warning except "Over the limit" (decided 2026-12-22).
+    expect(warningLevel(s(30), false, "ended")).toBe("calm");
   });
 });
 

@@ -22,6 +22,18 @@ export function latestRequestedStart(programEnd: CalendarDay | null): CalendarDa
   return programEnd === null ? null : addDays(programEnd, OPT_WINDOWS.latestStartDaysAfterProgramEnd);
 }
 
+// "Applied, waiting": SEVP (OPT page, SEVIS field rules): a post-completion
+// start "must be on or after the Program End Date. It cannot be more than 60
+// days after the Program End Date." Day 0 is the program end date (D16).
+export type RequestedStartProblem = "before_program_end" | "over_60_days";
+
+export function requestedStartProblem(programEnd: CalendarDay | null, start: CalendarDay | null): RequestedStartProblem | null {
+  if (programEnd === null || start === null) return null;
+  if (start < programEnd) return "before_program_end";
+  if (start > latestRequestedStart(programEnd)!) return "over_60_days";
+  return null;
+}
+
 // "Graduated, not applied": two dates, both estimates.
 // - earlierDateToAimFor: program end + 30 days, the grace period under the
 //   2026 duration of status rule that was reportedly vacated (it could

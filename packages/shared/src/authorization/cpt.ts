@@ -123,8 +123,15 @@ export const preCompletionNotes = (period: SchedulePeriod, programEnd: CalendarD
 // right. Null without pre-completion OPT.
 export type OptMonthsLeft = { usedTenths: number; leftTenths: number; daysLeft: number };
 
-export function optMonthsLeft(periods: SchedulePeriod[], today: CalendarDay): OptMonthsLeft | null {
-  const used = preCompletionUsed(periods, today);
+// `optStart`: only pre-completion periods that end before that OPT starts
+// count (one after it belongs to a later degree; decided 2026-12-22).
+// Without it (an OPT whose start is not typed yet) every one counts.
+export function optMonthsLeft(periods: SchedulePeriod[], today: CalendarDay, optStart?: CalendarDay): OptMonthsLeft | null {
+  const relevant =
+    optStart === undefined
+      ? periods
+      : periods.filter((p) => p.type !== "pre_completion_opt" || (p.endDate ?? today) < optStart);
+  const used = preCompletionUsed(relevant, today);
   if (used === null) return null;
   const usedTenths = used.tenths;
   return {
@@ -153,7 +160,7 @@ export function optMonthsLeftNote(
   today: CalendarDay,
 ): { optTenths: number; usedTenths: number; leftTenths: number; daysLeft: number } | null {
   if (period.type !== "opt" || period.endDate === null) return null;
-  const left = optMonthsLeft(periods, today);
+  const left = optMonthsLeft(periods, today, period.startDate);
   if (left === null) return null;
   const optDays = dayNumber(period.endDate) - dayNumber(period.startDate) + 1;
   if (optDays <= left.daysLeft) return null;

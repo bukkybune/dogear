@@ -13,7 +13,7 @@
 // decide each stretch between them once. No loop over individual days.
 import type { AuthorizationType } from "./constants";
 import { addDays, dayNumber, fromDayNumber, minDay, rangesOverlap, type CalendarDay, type DayRange } from "./days";
-import { AUTHORIZATION_RULES, WARNING_THRESHOLDS } from "./rules";
+import { AUTHORIZATION_RULES, STEM_PAIR_MAX_GAP_DAYS, WARNING_THRESHOLDS } from "./rules";
 
 export type CounterPeriod = { type: AuthorizationType; startDate: CalendarDay; endDate: CalendarDay | null };
 export type CounterJob = {
@@ -66,7 +66,9 @@ export function jobPlacement(job: CounterJob, period: CounterPeriod): JobPlaceme
 // outside the period's dates, and whether an OPT job under 20 hours really
 // adds up with others (it does only if, without it, some employed day would
 // count as unemployed).
-export type JobExplanation = Exclude<JobVerdict, "combines"> | "combines" | "outside_period";
+// "starts_later": the job has not started yet, so it counts nothing so far
+// (never shown as "Counts as employed" before its first day).
+export type JobExplanation = Exclude<JobVerdict, "combines"> | "combines" | "outside_period" | "starts_later";
 
 export function explainJob(
   job: CounterJob,
@@ -74,6 +76,7 @@ export function explainJob(
   today: CalendarDay,
 ): JobExplanation {
   if (jobPlacement(job, period) === "outside") return "outside_period";
+  if (job.startDate > today) return "starts_later";
   const verdict = jobVerdict(job, period.type);
   if (verdict !== "combines") return verdict;
   const withJob = countUnemployment(period, period.jobs, today).employedRanges;
@@ -174,7 +177,9 @@ export type PeriodWithJobs<P extends CounterPeriod = CounterPeriod> = P & { jobs
 
 // The OPT a STEM period extends: the latest OPT that starts before it, with
 // no other STEM period in between. Null when there is none.
-export function findBaseOpt<P extends CounterPeriod>(stem: CounterPeriod, periods: P[]): P | null {
+// The latest OPT that starts before the STEM, with no other STEM between:
+// the one it would extend, before the 180-day check.
+function latestEarlierOpt<P extends CounterPeriod>(stem: CounterPeriod, periods: P[]): P | null {
   const earlierOpts = periods
     .filter((p) => p.type === "opt" && p.startDate < stem.startDate)
     .sort((a, b) => (a.startDate < b.startDate ? 1 : -1));
@@ -184,6 +189,25 @@ export function findBaseOpt<P extends CounterPeriod>(stem: CounterPeriod, period
     (p) => p !== stem && p.type === "stem_opt" && p.startDate > base.startDate && p.startDate < stem.startDate,
   );
   return stemBetween ? null : base;
+}
+
+// Ends too long before the STEM to be the OPT it extends (decided 2026-12-22).
+const endsTooEarly = (opt: CounterPeriod, stem: CounterPeriod) =>
+  opt.endDate !== null && dayNumber(stem.startDate) - dayNumber(opt.endDate) > STEM_PAIR_MAX_GAP_DAYS;
+
+// The OPT a STEM period extends: the latest OPT that starts before it, with
+// no other STEM period in between, and that ended at most 180 days before
+// it. Null when there is none.
+export function findBaseOpt<P extends CounterPeriod>(stem: CounterPeriod, periods: P[]): P | null {
+  const base = latestEarlierOpt(stem, periods);
+  return base && !endsTooEarly(base, stem) ? base : null;
+}
+
+// That OPT, when it was skipped only because it ended more than 180 days
+// before the STEM (the STEM card says so). Null otherwise.
+export function optNotPaired<P extends CounterPeriod>(stem: CounterPeriod, periods: P[]): P | null {
+  const base = latestEarlierOpt(stem, periods);
+  return base && endsTooEarly(base, stem) ? base : null;
 }
 
 export type Summary = {
@@ -318,6 +342,7 @@ export function stemWarningLevel(summary: StemSummary<unknown>): StemWarningLeve
   }
   const atLeast = summary.stemUsed;
   if (atLeast > summary.limit) return "over";
+  if (summary.count.status === "ended") return "unknown";
   if (summary.limit - atLeast <= WARNING_THRESHOLDS.atRiskDaysLeft) return "at_risk";
   return "unknown";
 }
@@ -332,6 +357,8 @@ export type WarningLevel = "calm" | "getting_close" | "at_risk" | "over";
 
 export function warningLevel(summary: Summary, employedToday: boolean, status: CounterStatus): WarningLevel {
   if (summary.over > 0) return "over";
+  // An ended period cannot add days: no warning but "over" (decided 2026-12-22).
+  if (status === "ended") return "calm";
   const t = WARNING_THRESHOLDS;
   if (summary.left <= t.atRiskDaysLeft) return "at_risk";
   if (status === "running" && !employedToday && summary.left <= t.atRiskWhileUnemployedDaysLeft) return "at_risk";

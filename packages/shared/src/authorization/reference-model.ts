@@ -10,8 +10,13 @@
 //     it is logged under (shared jobs). Jobs on CPT/Other periods never count.
 //   - Days counted: the period's start through its end or today, if earlier.
 //   - STEM total = the paired OPT's days (the latest OPT that starts before
-//     the STEM, with no STEM between) + the STEM's days; else the typed
-//     number; else unknown.
+//     the STEM, with no STEM between, and that ended at most 180 days before
+//     the STEM starts) + the STEM's days; else the typed number; else unknown.
+//   - Warnings (OPT): over 90 = "over"; an ended period otherwise "calm";
+//     10 or fewer left = "at_risk"; 30 or fewer left while running and not
+//     employed today = "at_risk"; 30 or fewer = "getting_close"; else "calm".
+//   - Months left for an OPT: only pre-completion periods that end before
+//     that OPT starts.
 //   - Full-time CPT: each calendar day once, full-time CPT only, through today.
 //   - Pre-completion OPT: the whole authorized period (an open end stops at
 //     today); a full-time day counts 1, a part-time day 1/2, a day covered by
@@ -77,7 +82,10 @@ export function refPairedOpt(stem: RefPeriod, periods: RefPeriod[]): RefPeriod |
   }
   if (best === null) return null;
   const between = periods.some((p) => p !== stem && p.type === "stem_opt" && p.startDate > best!.startDate && p.startDate < stem.startDate);
-  return between ? null : best;
+  if (between) return null;
+  // Ended more than 180 days before the STEM starts: another chain.
+  if (best.endDate !== null && toIndex(stem.startDate) - toIndex(best.endDate) > 180) return null;
+  return best;
 }
 
 export function refStem(stem: RefPeriod, periods: RefPeriod[], today: string) {
@@ -113,4 +121,25 @@ export function refPreCompletion(periods: RefPeriod[], today: string): { usedTen
   const usedMonths = (halfDays / 2) * (12 / 365);
   const usedTenths = Math.round(usedMonths * 10);
   return { usedTenths, leftTenths: Math.max(0, 120 - usedTenths), daysLeft: Math.max(0, Math.floor(365 - halfDays / 2)) };
+}
+
+// --- Warnings, over 90, months left per OPT (decided 2026-12-22) ---------------------
+
+export function refOptWarning(opt: RefPeriod, periods: RefPeriod[], today: string): "calm" | "getting_close" | "at_risk" | "over" {
+  const used = refCount(opt, periods, today).unemployed;
+  if (used > 90) return "over";
+  const running = opt.startDate <= today && (opt.endDate === null || today <= opt.endDate);
+  const ended = opt.endDate !== null && opt.endDate < today;
+  if (ended) return "calm";
+  const left = 90 - used;
+  if (left <= 10) return "at_risk";
+  const employedToday = running && employedOn("opt", allCountedJobs(periods), toIndex(today));
+  if (running && !employedToday && left <= 30) return "at_risk";
+  if (left <= 30) return "getting_close";
+  return "calm";
+}
+
+export function refMonthsLeftFor(opt: RefPeriod, periods: RefPeriod[], today: string) {
+  const earlier = periods.filter((p) => p.type !== "pre_completion_opt" || (p.endDate ?? today) < opt.startDate);
+  return refPreCompletion(earlier, today);
 }

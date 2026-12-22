@@ -102,24 +102,23 @@ describe("JOBS", () => {
   });
 });
 
-describe("PERIODS: deleting the middle period", () => {
-  it("bachelor's OPT, master's OPT, STEM: deleting the master's OPT pairs the STEM with the bachelor's OPT (the latest OPT before it)", () => {
+describe("PERIODS: deleting the middle period (decided 2026-12-22: 180 days)", () => {
+  it("bachelor's OPT, master's OPT, STEM: deleting the master's OPT leaves the STEM unpaired (the bachelor's ended years before)", () => {
     const bachelors = opt("2021-06-01", "2022-05-31");
     const masters = opt("2026-02-01", "2027-01-31");
     const s = stem("2027-02-01", "2029-01-31");
     expect(findBaseOpt(s, [bachelors, masters, s])).toBe(masters);
-    expect(findBaseOpt(s, [bachelors, s])).toBe(bachelors);
-    // ...with a gap note for the years between (see the report's question).
-    expect(stemSummary(s, [bachelors, s], "2027-03-01").notes).toContain("gap");
+    expect(findBaseOpt(s, [bachelors, s])).toBeNull();
+    expect(stemSummary(s, [bachelors, s], "2027-03-01").before).toEqual({ source: "unknown", days: null });
   });
 });
 
 import { optMonthsLeftNote } from "./cpt";
 
-describe("PERIODS: months left reads every pre-completion period, whatever its date (today's behavior, see the report)", () => {
-  it("a pre-completion period that starts after a bachelor's OPT ended still shortens that OPT", () => {
+describe("PERIODS: months left counts only pre-completion periods that end before the OPT (decided 2026-12-22)", () => {
+  it("a pre-completion period after a bachelor's OPT ended does not shorten that OPT", () => {
     const bachelorsOpt = { type: "opt" as const, startDate: "2022-06-01", endDate: "2023-05-31", workSchedule: null };
     const mastersPre = { type: "pre_completion_opt" as const, startDate: "2025-06-01", endDate: "2026-03-31", workSchedule: "full_time" as const };
-    expect(optMonthsLeftNote(bachelorsOpt, [bachelorsOpt, mastersPre], "2026-12-22")).toMatchObject({ usedTenths: 100, leftTenths: 20 });
+    expect(optMonthsLeftNote(bachelorsOpt, [bachelorsOpt, mastersPre], "2026-12-22")).toBeNull();
   });
 });

@@ -429,6 +429,16 @@ export const RULE_BASIS = {
     quote: "Periods of OPT cannot overlap.",
     note: "The quote is from the SEVP CPT page's CPT and OPT table. The SEVP OPT page: \"SEVIS will not allow DSOs to request overlapping segments of OPT.\" Dogear refuses overlaps among OPT, STEM OPT and pre-completion OPT.",
   },
+  stemPairsRecentOpt: {
+    status: "app_choice",
+    sources: [],
+    note: "Decided 2026-12-22: a STEM OPT period carries over the unemployment days of an OPT period only when that OPT ended at most 180 days before the STEM starts. An older OPT (often another degree) is not counted; the STEM card says so.",
+  },
+  endedPeriodNoWarning: {
+    status: "app_choice",
+    sources: [],
+    note: "Decided 2026-12-22: an ended period gets no warning except Over the limit (no more days can be added).",
+  },
   preCompletionLength: {
     status: "app_choice",
     sources: [],
@@ -448,6 +458,11 @@ export const PERIOD_LENGTH_MONTHS = { opt: 12, stem_opt: 24, pre_completion_opt:
 // (RULE_BASIS.capGapExtension), roughly a year more. So 24 and 36 months.
 // Between 12 and 24 (or 24 and 36) months the form only warns.
 export const PERIOD_MAX_MONTHS = { opt: 24, stem_opt: 36, pre_completion_opt: 24 } as const; // pre-completion: RULE_BASIS.preCompletionLength
+
+// App choice (decided 2026-12-22, RULE_BASIS.stemPairsRecentOpt): a STEM
+// period carries over the days of an OPT only when that OPT ended at most
+// this many days before the STEM starts. An older OPT is another chain.
+export const STEM_PAIR_MAX_GAP_DAYS = 180;
 
 // App choice (RULE_BASIS.cptYearDays): a year of full-time CPT, and where
 // "Getting close" starts.
