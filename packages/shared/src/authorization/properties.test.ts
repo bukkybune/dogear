@@ -11,8 +11,10 @@ import { fullTimeCpt, optMonthsLeft, preCompletionUsed } from "./cpt";
 import { optSummary, stemSummary, stemWarningLevel, warningLevel, type PeriodWithJobs } from "./unemployment";
 import { refCount, refDay, refFullTimeCptDays, refPreCompletion, refStem, type RefJob, type RefPeriod } from "./reference-model";
 
-export const SEED = Number(process.env.PROP_SEED ?? 20261222);
-export const RUNS = Number(process.env.PROP_RUNS ?? 1500);
+// The shared package has no Node types; read the environment through globalThis.
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+export const SEED = Number(env.PROP_SEED ?? 20261222);
+export const RUNS = Number(env.PROP_RUNS ?? 1500);
 const opts = (extra: Partial<fc.Parameters<unknown>> = {}) => ({ seed: SEED, numRuns: RUNS, ...extra });
 
 // --- Random users -------------------------------------------------------------
