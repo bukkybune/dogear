@@ -692,3 +692,14 @@ describe("audit: keyboard focus after step 1", () => {
     await waitFor(() => expect(document.activeElement).toBe(field(dialog, "Employer")));
   });
 });
+
+describe("2. the Add OPT dialog counts only pre-completion periods that end before the OPT starts", () => {
+  it("a pre-completion period after the typed start: no months-left hint, and the usual 12-month end", async () => {
+    server.periods = [period("pre-late", "pre_completion_opt", "2027-06-01", "2027-08-31", { workSchedule: "full_time" })];
+    renderPage();
+    const dialog = await pick("OPT");
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-03-01" } });
+    expect(within(dialog).queryByText(/You had pre-completion OPT/)).toBeNull();
+    expect(field(dialog, "End date").value).toBe("2027-02-28");
+  });
+});

@@ -19,6 +19,7 @@ import {
   type CalendarDay,
   cptNotes,
   preCompletionNotes,
+  requestedStartProblem,
   type SetupInput,
   type WorkSchedule,
 } from "@dogear/shared";
@@ -150,7 +151,9 @@ function UnknownableDate({
   onChange,
   onUnknown,
   unknownLabel = "I don't know it yet",
+  warning,
 }: {
+  warning?: string;
   label: string;
   help?: string;
   value: string;
@@ -162,7 +165,7 @@ function UnknownableDate({
 }) {
   return (
     <>
-      <Field label={label} help={help} error={error} wide>
+      <Field label={label} help={help} warning={warning} error={error} wide>
         <input
           type="date"
           min={AUTHORIZATION_DATE_MIN}
@@ -698,6 +701,19 @@ export function SetupFlow({
     );
   }
 
+  // "Applied, waiting": SEVP's rule for a post-completion start (never blocking).
+  const requestedStartWarning = (() => {
+    const end = isCalendarDay(programEnd) ? programEnd : null;
+    const start = !requestedStartUnknown && isCalendarDay(requestedStart) ? requestedStart : null;
+    const problem = requestedStartProblem(end, start);
+    if (problem === "before_program_end") {
+      return `This start date is before your program end date (${formatLegalDay(end!)}). SEVP says a post-completion OPT start date must be on or after the program end date. Confirm with your DSO.`;
+    }
+    if (problem === "over_60_days") {
+      return `This start date is more than 60 days after your program end date (${formatLegalDay(end!)}). SEVP says it cannot be more than 60 days after the program end date. Confirm with your DSO.`;
+    }
+    return undefined;
+  })();
   const label = `Step 2 of ${totalSteps} · ${STEP_TWO_LABEL[situation!]}`;
   const errorBlock = (
     <div className="form-wide">
@@ -762,6 +778,7 @@ export function SetupFlow({
           </Field>
           <UnknownableDate
             label="Start date you requested"
+            warning={requestedStartWarning}
             value={requestedStart}
             unknown={requestedStartUnknown}
             error={fieldErrors.requestedStartDate}

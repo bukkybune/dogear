@@ -81,7 +81,7 @@ export function JobsStepDialog({
       <Dialog open={open} onClose={onClose} title="Your jobs in this period">
         <ul className="auth-list auth-jobs jobs-step-list">
           {live.jobs.map((job) => {
-            const verdict = verdictLabel(explainJob(job, { ...live, type: live.type === "stem_opt" ? "stem_opt" : "opt" }, today));
+            const verdict = verdictLabel(explainJob(job, { ...live, type: live.type === "stem_opt" ? "stem_opt" : "opt" }, today), job);
             return (
               <li key={job.id} className="auth-job">
                 <div className="auth-job-top">

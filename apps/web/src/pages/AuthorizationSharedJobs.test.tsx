@@ -252,3 +252,63 @@ describe("the Add job dialog", () => {
     expect(within(dialog).queryByText("Counted on your OPT period too.")).toBeNull();
   });
 });
+
+describe("decisions of 2026-12-22 on the page", () => {
+  beforeEach(() => {
+    server.setup = SKIPPED;
+  });
+
+  it("1. an OPT that ended more than 180 days before STEM: not counted, with the quiet note on the STEM card", async () => {
+    server.periods = [period("old", "opt", "2020-01-01", "2020-12-31"), stemWith([])];
+    renderPage();
+    const stemCard = await screen.findByRole("article", { name: "STEM OPT, Feb 2, 2026 – Feb 1, 2028" });
+    expect(
+      within(stemCard).getByText("Your OPT that ended Dec 2020 is not counted here because it ended more than 180 days before STEM OPT starts."),
+    ).toBeTruthy();
+    expect(within(stemCard).getByText("Not known yet")).toBeTruthy();
+  });
+
+  it("3. an OPT over 90: on its row in Other periods, even with STEM (and on the card when full size)", async () => {
+    // OPT Jun 1, 2025 to May 31, 2026; a job from Oct 1, 2025: 122 days without one.
+    const optOver = period("opt", "opt", "2025-06-01", "2026-05-31", { jobs: [job("j", "Acme", "2025-10-01", null)] });
+    server.periods = [optOver, period("stem", "stem_opt", "2026-06-01", "2028-05-31")];
+    renderPage();
+    const NOTE = "This OPT reached 122 days without a qualifying job, over the 90-day limit. Talk to your DSO.";
+    const row = (await within(await screen.findByRole("region", { name: "Other periods" })).findByText("Jun 1, 2025 – May 31, 2026")).closest("li")!;
+    expect(within(row).getByText(NOTE).className).toContain("auth-over");
+    cleanup();
+    server.periods = [optOver];
+    renderPage();
+    const card = await screen.findByRole("article", { name: "OPT, Jun 1, 2025 – May 31, 2026" });
+    expect(within(card).getByText(NOTE).className).toContain("auth-over");
+  });
+
+  it("4. an ended OPT with 60 used: no 'Getting close'", async () => {
+    server.periods = [period("opt", "opt", "2024-02-01", "2024-03-31")];
+    renderPage();
+    const stand = await screen.findByRole("region", { name: "Where things stand" });
+    expect(stand.textContent).not.toContain("Getting close");
+    expect(stand.textContent).toContain("Not at risk");
+  });
+
+  it("a job starting tomorrow: 'Starts Dec 23, 2026', never 'Counts as employed'", async () => {
+    server.periods = [period("opt", "opt", "2026-10-01", "2027-09-30", { jobs: [job("j", "Acme", "2026-12-23", null)] })];
+    renderPage();
+    const card = await screen.findByRole("article", { name: "OPT, Oct 1, 2026 – Sep 30, 2027" });
+    const item = within(card).getByText("Acme", { selector: "strong" }).closest("li")!;
+    expect(within(item).getByText("Starts Dec 23, 2026")).toBeTruthy();
+    expect(within(item).queryByText("Counts as employed")).toBeNull();
+    expect(card.textContent).toContain("83 of 90 days");
+  });
+
+  it("7. pre-completion over 12 months: 'About 18 months, more than your 12'", async () => {
+    // 546 full-time days: about 18 months.
+    server.periods = [period("pre", "pre_completion_opt", "2023-01-01", "2024-06-29", { workSchedule: "full_time" })];
+    renderPage();
+    const summary = await screen.findByRole("region", { name: "Pre-completion OPT" });
+    expect(summary.textContent).toContain("About 18 months, more than your 12");
+    expect(summary.textContent).not.toContain("of 12 months");
+    const card = screen.getByRole("article", { name: "Pre-completion OPT, Jan 1, 2023 – Jun 29, 2024" });
+    expect(card.textContent).toContain("About 18 months, more than your 12");
+  });
+});

@@ -430,7 +430,8 @@ function PeriodForm({
     // After pre-completion OPT, an OPT is suggested only the days left (none
     // at 0). Computed here, not from the render's value, so a type change
     // from step 1 uses it too.
-    const left = nextType === "opt" ? optMonthsLeft(periods.filter((p) => p.id !== editing?.id), today) : null;
+    const left =
+      nextType === "opt" && isCalendarDay(nextStart) ? optMonthsLeft(periods.filter((p) => p.id !== editing?.id), today, nextStart) : null;
     if (suggestion !== null && left !== null) {
       const capped = suggestedOptEndAfterPre(nextStart, left.daysLeft);
       suggestion = capped === null ? null : capped < suggestion ? capped : suggestion;
@@ -461,7 +462,8 @@ function PeriodForm({
   const pairedOptDays = pairedOpt ? countUnemployment({ ...pairedOpt, type: "opt" }, countingJobs(pairedOpt, periods), today).used : null;
   const secondOpt = type === "opt" && others.some((p) => p.type === "opt");
   // Months of OPT left after pre-completion OPT (null without it, or not OPT).
-  const monthsLeft = type === "opt" ? optMonthsLeft(others, today) : null;
+  // Only pre-completion periods that end before this OPT starts (decided 2026-12-22).
+  const monthsLeft = type === "opt" ? optMonthsLeft(others, today, isCalendarDay(startDate) ? startDate : undefined) : null;
   const tooLong = monthsLeft !== null && (monthsLeft.daysLeft === 0 || (isCalendarDay(startDate) && optEndTooLong(startDate, endDate || null, monthsLeft.daysLeft)));
   const limitHelp =
     // "It becomes 150 ... once you add STEM OPT": only while there is no STEM period yet.

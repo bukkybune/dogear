@@ -51,6 +51,7 @@ export const SOURCES = {
     expect: [
       "can be unemployed for a total of 90 days",
       "Start Date must be on or after the Program End Date",
+      "It cannot be more than 60 days after the Program End Date",
       "must not begin working before the start date on the EAD",
       "SEVIS will not allow DSOs to request overlapping segments of OPT",
       "Select if Pre-Completion OPT occurs when school is in session",

@@ -358,3 +358,52 @@ describe("survey edge cases (scenario matrix)", () => {
     expect(mocked.saveSetup).not.toHaveBeenCalledWith(expect.objectContaining({ situation: "student" }));
   });
 });
+
+describe("5. closing the survey saves none of its answers (only a skip)", () => {
+  it("closed on step 3's question: no answer saved, only the skip", async () => {
+    await toStepTwo("I'm still a student");
+    fireEvent.change(field(dialog(), "Program end date"), { target: { value: "2026-05-08" } });
+    click("Next");
+    fireEvent.click(tick("I have CPT"));
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalled());
+    expect(mocked.saveSetup.mock.calls).toEqual([[{ skipped: true }]]);
+    expect(mocked.createPeriod).not.toHaveBeenCalled();
+  });
+
+  it("closed inside step 3's CPT form with nothing saved: only the skip", async () => {
+    await toStepTwo("I've graduated and haven't applied for OPT");
+    fireEvent.change(field(dialog(), "Program end date"), { target: { value: "2026-01-15" } });
+    click("Next");
+    fireEvent.click(tick("I have CPT"));
+    click("Next");
+    fireEvent.change(field(dialog(), "Employer"), { target: { value: "microsoft" } });
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalled());
+    expect(mocked.saveSetup.mock.calls).toEqual([[{ skipped: true }]]);
+    expect(mocked.createPeriod).not.toHaveBeenCalled();
+  });
+});
+
+describe("6. 'Applied, waiting': soft notes on the requested start date (SEVP's rule)", () => {
+  const BEFORE =
+    "This start date is before your program end date (Dec 1, 2026). SEVP says a post-completion OPT start date must be on or after the program end date. Confirm with your DSO.";
+  const LATE =
+    "This start date is more than 60 days after your program end date (Dec 1, 2026). SEVP says it cannot be more than 60 days after the program end date. Confirm with your DSO.";
+
+  it("before the end, on the end, day 60, day 61; never blocking", async () => {
+    await toStepTwo("I've applied and I'm waiting for my EAD");
+    fireEvent.change(field(dialog(), "Program end date"), { target: { value: "2026-12-01" } });
+    const start = () => field(dialog(), "Start date you requested");
+    fireEvent.change(start(), { target: { value: "2026-11-30" } });
+    expect(within(dialog()).getByText(BEFORE)).toBeTruthy();
+    fireEvent.change(start(), { target: { value: "2026-12-01" } });
+    expect(within(dialog()).queryByText(BEFORE)).toBeNull();
+    fireEvent.change(start(), { target: { value: "2027-01-30" } });
+    expect(within(dialog()).queryByText(LATE)).toBeNull();
+    fireEvent.change(start(), { target: { value: "2027-01-31" } });
+    expect(within(dialog()).getByText(LATE)).toBeTruthy();
+    click("Next");
+    expect(await within(dialog()).findByRole("heading", { name: "CPT or pre-completion OPT?" })).toBeTruthy(); // not blocked
+  });
+});

@@ -11,7 +11,7 @@ import {
 } from "@dogear/shared";
 import { formatRange, groupSummary, otherGroups, periodStatus, type PeriodGroup } from "../../lib/authorization-view";
 import { TypePill } from "./parts";
-import { JobsSection, SCHEDULE_TEXT, StatusTag } from "./PeriodCards";
+import { JobsSection, optOver90Text, preMonthsText, SCHEDULE_TEXT, StatusTag } from "./PeriodCards";
 
 type Actions = {
   onEditPeriod: (period: AuthorizationPeriodWithJobs) => void;
@@ -129,7 +129,7 @@ function GroupRow({
         <span className="auth-row-dates">{range}</span>
         <span className="auth-row-fill" />
         {period.workSchedule && <span className="auth-small">{SCHEDULE_TEXT[period.workSchedule]}</span>}
-        <span className="auth-small">About {formatMonths(preCompletionUsed([period], today)?.tenths ?? 0)} months</span>
+        <span className="auth-small">{preMonthsText(preCompletionUsed([period], today)?.tenths ?? 0).replace(" of your 12", "")}</span>
       </>
     );
   } else if (counted) {
@@ -164,6 +164,9 @@ function GroupRow({
           Edit<span className="visually-hidden"> {range} period</span>
         </button>
       </div>
+      {period.type === "opt" && overUsed(period, periods, today) !== null && (
+        <p className="auth-small auth-over auth-row-over">{optOver90Text(overUsed(period, periods, today)!)}</p>
+      )}
       {counted && jobsOpen && (
         <div id={jobsId} className="auth-group-jobs">
           <JobsSection
@@ -178,6 +181,12 @@ function GroupRow({
       )}
     </li>
   );
+}
+
+// The OPT's days when over 90, else null.
+function overUsed(period: AuthorizationPeriodWithJobs, periods: AuthorizationPeriodWithJobs[], today: CalendarDay) {
+  const s = optSummary({ ...period, type: "opt" }, today, periods);
+  return s.over > 0 ? s.used : null;
 }
 
 // "12 of 90 days" / "40 of 150 days" (or STEM days alone when the days

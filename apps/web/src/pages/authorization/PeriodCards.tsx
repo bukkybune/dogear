@@ -8,6 +8,7 @@ import {
   formatMonths,
   fullTimeCpt,
   optMonthsLeftNote,
+  optNotPaired,
   preCompletionNotes,
   preCompletionUsed,
   typeInSentence,
@@ -25,6 +26,7 @@ import {
 } from "@dogear/shared";
 import {
   formatLegalDay,
+  formatMonthYear,
   formatRange,
   gapNote,
   periodStatus,
@@ -143,7 +145,7 @@ export function JobsSection({
       ) : (
         <ul className="auth-list auth-jobs">
           {shown.map((job) => {
-            const verdict = verdictLabel(explainJob(job, counted, today));
+            const verdict = verdictLabel(explainJob(job, counted, today), job);
             const owner = ownerOf(job);
             const own = owner.id === period.id;
             // Its own period: where it starts before, say if another period counts those days too.
@@ -194,6 +196,15 @@ export function JobsSection({
   );
 }
 
+// An OPT over 90 days, on its card and its row, even with a STEM period
+// (decided 2026-12-22).
+export const optOver90Text = (used: number) =>
+  `This OPT reached ${used} days without a qualifying job, over the 90-day limit. Talk to your DSO.`;
+
+// "About 10 months of your 12", or over 12: "About 18 months, more than your 12".
+export const preMonthsText = (tenths: number) =>
+  tenths > 120 ? `About ${formatMonths(tenths)} months, more than your 12` : `About ${formatMonths(tenths)} months of your 12`;
+
 // When pre-completion OPT used all 12 months (the dialog and the card).
 export const ALL_OPT_MONTHS_USED =
   "Your pre-completion OPT used all 12 of your 12 months, so at the same degree level no OPT months are left. Check your EAD card.";
@@ -224,6 +235,7 @@ export function OptPeriodCard({
       <CardHead period={period} status={count.status} onEdit={() => onEditPeriod(period)} />
       <DatesLine period={period} />
       {monthsLeftNote && <p className="setup-note auth-card-warning">{optMonthsLeftText(monthsLeftNote)}</p>}
+      {summary.over > 0 && <p className="auth-small auth-over">{optOver90Text(summary.used)}</p>}
 
       <p className="auth-period-count">
         <span className="auth-mid-number">
@@ -269,6 +281,7 @@ export function StemPeriodCard({
   }) {
   const summary = stemSummary(period, periods, today);
   const { before, count, stemUsed } = summary;
+  const skipped = optNotPaired(period, periods);
   const limit = AUTHORIZATION_RULES.stemOpt.aggregateLimitDays;
 
   return (
@@ -298,6 +311,13 @@ export function StemPeriodCard({
           view and move focus here, where both choices are. */}
       <section id={beforeBlockId(period.id)} tabIndex={-1} className="auth-before" aria-labelledby={`before-${period.id}`}>
         <h3 id={`before-${period.id}`}>Before STEM OPT</h3>
+        {/* An OPT that ended too long before (decided 2026-12-22): say why it is not used. */}
+        {skipped?.endDate && (
+          <p className="auth-small auth-note">
+            Your OPT that ended {formatMonthYear(skipped.endDate)} is not counted here because it ended more than 180 days before STEM OPT
+            starts.
+          </p>
+        )}
         {before.source === "unknown" ? (
           <>
             <div className="auth-before-row">
@@ -437,7 +457,7 @@ export function PreCompletionPeriodCard({ period, today, programEnd, onEditPerio
         extra={period.workSchedule && <span className="auth-small"> · {SCHEDULE_TEXT[period.workSchedule]}</span>}
       />
       <p className="auth-period-count">
-        <span className="auth-mid-number">About {formatMonths(used?.tenths ?? 0)} months of your 12</span>{" "}
+        <span className="auth-mid-number">{preMonthsText(used?.tenths ?? 0)}</span>{" "}
         <span className="auth-small">estimate, your EAD card decides</span>
       </p>
       <p className="auth-small">{PRE_COMPLETION_TEXT}</p>

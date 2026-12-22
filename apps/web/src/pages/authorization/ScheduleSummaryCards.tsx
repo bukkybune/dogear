@@ -72,7 +72,9 @@ export function PreCompletionSummaryCard({ periods, today }: { periods: Authoriz
       <h2 id="auth-pre-title">Pre-completion OPT</h2>
       <div className="auth-days-figure">
         <p>
-          <span className="auth-big-words">About {formatMonths(used)} of 12 months</span>
+          <span className="auth-big-words">
+            {used > 120 ? `About ${formatMonths(used)} months, more than your 12` : `About ${formatMonths(used)} of 12 months`}
+          </span>
         </p>
         <ToneTag tone="neutral">estimate, your EAD card decides</ToneTag>
       </div>

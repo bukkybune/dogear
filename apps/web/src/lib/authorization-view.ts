@@ -94,8 +94,11 @@ export const LEVEL_TONE: Record<WarningLevel, Tone | null> = {
 };
 
 // The tag on a saved job: whether it stops the count, and if not, why.
-export function verdictLabel(verdict: JobExplanation): { text: string; tone: Tone } {
+// `job`: for "Starts <date>" (a job that has not started never says it counts).
+export function verdictLabel(verdict: JobExplanation, job?: { startDate: CalendarDay }): { text: string; tone: Tone } {
   switch (verdict) {
+    case "starts_later":
+      return { text: job ? `Starts ${formatLegalDay(job.startDate)}` : "Not started yet", tone: "neutral" };
     case "counts":
       return { text: "Counts as employed", tone: "sage" };
     case "combines":
@@ -364,7 +367,8 @@ export function groupSummary(group: PeriodGroup, today: CalendarDay): { count: s
     if (n === 1 && when) bits.push(when);
     if (days > 0) bits.push(`${days} days of full-time`);
   } else if (group.type === "pre_completion_opt") {
-    bits.push(`About ${formatMonths(preCompletionUsed(group.periods, today)?.tenths ?? 0)} of your 12 months`);
+    const tenths = preCompletionUsed(group.periods, today)?.tenths ?? 0;
+    bits.push(tenths > 120 ? `About ${formatMonths(tenths)} months, more than your 12` : `About ${formatMonths(tenths)} of your 12 months`);
   } else if (when) {
     bits.push(when);
   }
