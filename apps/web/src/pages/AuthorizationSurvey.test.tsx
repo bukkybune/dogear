@@ -289,3 +289,36 @@ describe("the tick style on every survey checkbox", () => {
     for (const box of within(dialog()).getAllByRole("checkbox")) expect(box.closest("label")!.className).toContain("setup-tick");
   });
 });
+
+describe("soft notes on the survey's forms, only when they apply (never a permanent DSO note)", () => {
+  async function toCptForm(programEnd: string) {
+    await toStepTwo("I'm still a student");
+    fireEvent.change(field(dialog(), "Program end date"), { target: { value: programEnd } });
+    click("Next");
+    fireEvent.click(tick("I have CPT"));
+    fireEvent.click(tick("I have pre-completion OPT"));
+    click("Next");
+  }
+  const CPT_LATE = "CPT happens before your program end date (May 8, 2026). Check the dates on your I-20.";
+
+  it("CPT ending after the program end date: the note; ending before: none; no DSO note", async () => {
+    await toCptForm("2026-05-08");
+    expect(within(dialog()).queryByText(/Your DSO must authorize CPT/)).toBeNull();
+    fireEvent.change(field(dialog(), "Start date"), { target: { value: "2026-03-02" } });
+    fireEvent.change(field(dialog(), "End date"), { target: { value: "2026-05-01" } });
+    expect(within(dialog()).queryByText(CPT_LATE)).toBeNull();
+    fireEvent.change(field(dialog(), "End date"), { target: { value: "2026-06-30" } });
+    expect(within(dialog()).getByText(CPT_LATE)).toBeTruthy();
+  });
+
+  it("pre-completion OPT ending after the program end date: its note", async () => {
+    await toCptForm("2026-05-08");
+    // Skip the CPT form by going back and ticking only pre-completion.
+    click("Back");
+    fireEvent.click(tick("I have CPT"));
+    click("Next");
+    fireEvent.change(field(dialog(), "Start date"), { target: { value: "2026-03-02" } });
+    fireEvent.change(field(dialog(), "End date"), { target: { value: "2026-06-30" } });
+    expect(within(dialog()).getByText("Pre-completion OPT happens before your program end date (May 8, 2026). Check the dates on your EAD card.")).toBeTruthy();
+  });
+});

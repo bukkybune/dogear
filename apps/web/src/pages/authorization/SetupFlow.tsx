@@ -17,6 +17,8 @@ import {
   type AuthorizationSetup,
   type AuthorizationSituation,
   type CalendarDay,
+  cptNotes,
+  preCompletionNotes,
   type SetupInput,
   type WorkSchedule,
 } from "@dogear/shared";
@@ -28,6 +30,7 @@ import { daysLeftText, formatLegalDay, formatRange, opensText } from "../../lib/
 import { useAuthorization } from "../../lib/authorization";
 import { FormError } from "../FormError";
 import { JobsStepDialog, showsJobsStep } from "./JobsStep";
+import { scheduleNoteText } from "./PeriodCards";
 
 // The first-visit setup (docs/mockups/Authorization · setup flow). Two steps:
 // where you are, then the dates that situation needs. Every step 2 has Back;
@@ -468,6 +471,22 @@ export function SetupFlow({
         <p className="form-wide field-help">{help}</p>
       </>
     );
+    // Soft notes, only when they apply (the same words as on the cards): an
+    // end after the program end date from step 2; a CPT over a saved OPT.
+    const programEndForNotes = pending && "programEndDate" in pending ? (pending.programEndDate ?? null) : null;
+    const saved = authorization.data?.periods ?? [];
+    const notesFor = (kind: "cpt" | "pre") => {
+      const start = kind === "cpt" ? cptStart : preStart;
+      const end = kind === "cpt" ? cptEnd : preEnd;
+      if (!isCalendarDay(start)) return [];
+      const draft = { type: kind === "cpt" ? ("cpt" as const) : ("pre_completion_opt" as const), startDate: start, endDate: isCalendarDay(end) ? end : null, workSchedule: null };
+      const notes = kind === "cpt" ? cptNotes(draft, saved, programEndForNotes) : preCompletionNotes(draft, programEndForNotes);
+      return notes.map((note) => (
+        <p key={note.kind} className="form-wide field-warning" role="note">
+          {scheduleNoteText(note, kind === "cpt" ? "cpt" : "pre_completion_opt")}
+        </p>
+      ));
+    };
     const backToChoice = () => {
       setFieldErrors({});
       setFormError(null);
@@ -490,6 +509,7 @@ export function SetupFlow({
             <input type="text" placeholder="Company" value={cptEmployer} onChange={(e) => setCptEmployer(e.target.value)} />
           </Field>
           {dates(cptStart, setCptStart, cptEnd, setCptEnd, "Use the dates on your I-20.")}
+          {notesFor("cpt")}
           {schedule(cptSchedule, setCptSchedule)}
           {errorBlock}
           <Actions onBack={backToChoice} saving={saving} saveLabel="Save CPT" />
@@ -513,6 +533,7 @@ export function SetupFlow({
           }}
         >
           {dates(preStart, setPreStart, preEnd, setPreEnd, "Use the dates on your EAD card.", warning)}
+          {notesFor("pre")}
           {schedule(preSchedule, setPreSchedule)}
           {errorBlock}
           <Actions onBack={backToChoice} saving={saving} saveLabel="Save pre-completion OPT" />
