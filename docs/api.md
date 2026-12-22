@@ -192,7 +192,7 @@ Deletes all of the caller's periods, jobs and setup answers, in one transaction.
 | `paid` | required boolean (no pay amount is stored) |
 | `relatedToField` | required boolean |
 
-Only OPT and STEM OPT periods take jobs: any other type is `400` ("Jobs can be added only to OPT and STEM OPT periods."). A job must share at least one day with its period (`422 job_outside_period` otherwise, also on edit); it may start before or run past the period, and only the days inside count. Editing the period itself is never refused because of its jobs (a job left outside is kept and not counted). `201` with the job. `409 too_many_jobs` past 50 per period (counted with the period row locked).
+Only OPT and STEM OPT periods take jobs: any other type is `400` ("Jobs can be added only to OPT and STEM OPT periods."). A job must share at least one day with its period (`422 job_outside_period` otherwise, also on edit); it may start before or run past the period. A job is one record under one period, but the client counts it on every OPT and STEM OPT period its dates touch (shared jobs), with each period's own rules; nothing about this is stored or returned. Editing the period itself is never refused because of its jobs (a job left outside is kept and not counted). `201` with the job. `409 too_many_jobs` past 50 per period (counted with the period row locked).
 
 #### `PATCH /authorization/periods/:id/jobs/:jobId`
 Same fields, optional; `null` clears `jobTitle` and `endDate`. Empty body `400`. `200` with the job.
