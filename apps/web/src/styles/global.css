@@ -2878,3 +2878,93 @@ p.field-warning {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* --- Survey tick boxes (docs/mockups/Setup · still a student, CPT and
+   pre-completion step): every checkbox in the survey --- */
+.setup-tick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.setup-tick-input {
+  position: absolute;
+  opacity: 0;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  cursor: inherit;
+}
+
+.setup-tick-box {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 1.5px dashed var(--border);
+  border-radius: 6px;
+  background: var(--card);
+}
+
+.setup-tick-input:checked + .setup-tick-box {
+  border: 1.5px solid var(--sage-text);
+  background: #7f9a69;
+  position: relative;
+}
+
+/* The white check: two borders of a small rotated box. */
+.setup-tick-input:checked + .setup-tick-box::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 2px;
+  width: 5px;
+  height: 10px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.setup-tick-input:focus-visible + .setup-tick-box {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+.setup-tick-row {
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+}
+
+.setup-tick-row.setup-tick--on {
+  background: #eef3e6;
+  border-color: var(--sage-text);
+}
+
+.setup-added {
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-added-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+}
+
+.setup-add-another {
+  margin: 4px 0 18px;
+}
+
+/* Back at the left edge, the save button at the right edge. */
+.setup-actions-split {
+  justify-content: space-between;
+}

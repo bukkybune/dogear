@@ -18,12 +18,13 @@ import {
   type AuthorizationSituation,
   type CalendarDay,
   type SetupInput,
+  type WorkSchedule,
 } from "@dogear/shared";
 import { Dialog } from "../../components/Dialog";
 import { Field, toFieldErrors } from "../../components/Field";
 import { ApiRequestError } from "../../lib/api";
 import { useCreatePeriod, useSaveSetup } from "../../lib/authorization";
-import { daysLeftText, formatLegalDay, opensText } from "../../lib/authorization-view";
+import { daysLeftText, formatLegalDay, formatRange, opensText } from "../../lib/authorization-view";
 import { useAuthorization } from "../../lib/authorization";
 import { FormError } from "../FormError";
 import { JobsStepDialog, showsJobsStep } from "./JobsStep";
@@ -110,6 +111,32 @@ function Actions({ onBack, saving, saveLabel = "Save" }: { onBack: () => void; s
   );
 }
 
+// The survey's tick box (docs/mockups/Setup · still a student, CPT and
+// pre-completion step): a rounded sage square with a white check when
+// ticked, a dashed cream square when empty; a row option gets a pale green
+// tint when ticked. Used on every checkbox in the survey.
+function TickBox({
+  checked,
+  onChange,
+  row,
+  className = "",
+  children,
+}: {
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  row?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className={`setup-tick${row ? " setup-tick-row" : ""}${checked ? " setup-tick--on" : ""} ${className}`}>
+      <input type="checkbox" className="setup-tick-input" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <span className="setup-tick-box" aria-hidden="true" />
+      <span>{children}</span>
+    </label>
+  );
+}
+
 // A date input with an "I don't know it yet" box under it.
 function UnknownableDate({
   label,
@@ -119,6 +146,7 @@ function UnknownableDate({
   error,
   onChange,
   onUnknown,
+  unknownLabel = "I don't know it yet",
 }: {
   label: string;
   help?: string;
@@ -127,6 +155,7 @@ function UnknownableDate({
   error?: string;
   onChange: (value: string) => void;
   onUnknown: (unknown: boolean) => void;
+  unknownLabel?: string;
 }) {
   return (
     <>
@@ -140,15 +169,14 @@ function UnknownableDate({
           onChange={(e) => onChange(e.target.value)}
         />
       </Field>
-      <label className="form-wide auth-check setup-unknown">
-        <input type="checkbox" checked={unknown} onChange={(e) => onUnknown(e.target.checked)} />
-        I don't know it yet
-      </label>
+      <TickBox className="form-wide setup-unknown" checked={unknown} onChange={onUnknown}>
+        {unknownLabel}
+      </TickBox>
     </>
   );
 }
 
-const I20_HELP = "Use the end date on your I-20. It can differ from your graduation ceremony.";
+const I20_HELP = "Use the end date on your I-20.";
 
 export const PROGRAM_END_PROBLEM_TEXT = {
   passed_for_student:
@@ -175,7 +203,22 @@ export function SetupFlow({
   onDismiss: () => void;
   onShowRules: () => void;
 }) {
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  // Step 3 (students and both graduate paths): "CPT or pre-completion OPT?",
+  // then one form per ticked box, then "Added so far". The answer from step
+  // 2 is kept here and saved last; each period is saved by its own form.
+  const [pending, setPending] = useState<SetupInput | null>(null);
+  const [stepThree, setStepThree] = useState<"choose" | "cpt" | "pre" | "added">("choose");
+  const [ticks, setTicks] = useState({ cpt: false, pre: false, neither: false });
+  const [queue, setQueue] = useState<("cpt" | "pre")[]>([]);
+  const [added, setAdded] = useState<AuthorizationPeriodWithJobs[]>([]);
+  const [cptEmployer, setCptEmployer] = useState("");
+  const [cptStart, setCptStart] = useState("");
+  const [cptEnd, setCptEnd] = useState("");
+  const [cptSchedule, setCptSchedule] = useState<WorkSchedule | null>(null);
+  const [preStart, setPreStart] = useState("");
+  const [preEnd, setPreEnd] = useState("");
+  const [preSchedule, setPreSchedule] = useState<WorkSchedule | null>(null);
   const [situation, setSituation] = useState<AuthorizationSituation | null>(initial?.situation ?? null);
   const [programEnd, setProgramEnd] = useState(initial?.programEndDate ?? "");
   const [programEndUnknown, setProgramEndUnknown] = useState(initial?.situation != null && initial.programEndDate === null);
@@ -277,6 +320,67 @@ export function SetupFlow({
     else onDone();
   }
 
+  // Students and both graduate paths go on to "CPT or pre-completion OPT?";
+  // their answer is checked now and saved at the end.
+  function toStepThree(input: SetupInput) {
+    const check = setupSchema.safeParse(input);
+    if (!check.success) {
+      setFieldErrors(toFieldErrors(check.error.issues));
+      return;
+    }
+    setPending(input);
+    setStepThree("choose");
+    setStep(3);
+  }
+
+  // A CPT or pre-completion OPT from step 3: the same rules as the Add period
+  // forms (schema, firm limit, the API's overlap check). Saved right away.
+  async function saveStepThreePeriod(kind: "cpt" | "pre") {
+    setFieldErrors({});
+    setFormError(null);
+    const body =
+      kind === "cpt"
+        ? {
+            type: "cpt" as const,
+            startDate: cptStart,
+            endDate: cptEnd || null,
+            note: null,
+            employer: cptEmployer.trim() === "" ? null : cptEmployer.trim(),
+            workSchedule: cptSchedule,
+          }
+        : { type: "pre_completion_opt" as const, startDate: preStart, endDate: preEnd || null, note: null, workSchedule: preSchedule };
+    const check = createPeriodSchema.safeParse(body);
+    if (!check.success) {
+      setFieldErrors(toFieldErrors(check.error.issues));
+      return;
+    }
+    if (periodTooLong(body.type, body.startDate, body.endDate)) {
+      setFormError(periodTooLongMessage(body.type));
+      return;
+    }
+    try {
+      const created = await createPeriod.mutateAsync(check.data);
+      setAdded((list) => [...list, created]);
+    } catch (error) {
+      fail(error, kind === "cpt" ? "Could not add your CPT." : "Could not add your pre-completion OPT.");
+      return;
+    }
+    // Fresh fields for "+ Add another CPT".
+    if (kind === "cpt") {
+      setCptEmployer("");
+      setCptStart("");
+      setCptEnd("");
+      setCptSchedule(null);
+    } else {
+      setPreStart("");
+      setPreEnd("");
+      setPreSchedule(null);
+    }
+    const rest = queue.slice(1);
+    setQueue(rest);
+    setStepThree(rest[0] ?? "added");
+  }
+
   async function handleStepTwo(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setFieldErrors({});
@@ -284,16 +388,16 @@ export function SetupFlow({
     if (!situation) return;
 
     if (situation === "student" || situation === "graduated_not_applied") {
-      const end = dateOrNull(programEnd, programEndUnknown, "programEndDate");
+      const end = dateOrNull(programEnd, programEndUnknown, "programEndDate", "Enter the date, or tick I don't know yet.");
       if (end === false) return;
       // The date must fit the answer: shown as the field's error, never saved.
       if (programEndProblem(situation, end, today)) return;
-      await save({ situation, programEndDate: end });
+      toStepThree({ situation, programEndDate: end });
     } else if (situation === "applied_waiting") {
       const end = dateOrNull(programEnd, false, "programEndDate", "Enter your program end date.");
       const start = dateOrNull(requestedStart, requestedStartUnknown, "requestedStartDate");
       if (end === false || start === false) return;
-      await save({ situation, programEndDate: end, requestedStartDate: start });
+      toStepThree({ situation, programEndDate: end, requestedStartDate: start });
     } else if (situation === "have_ead") {
       // The card's dates become an OPT period; then the answer is saved.
       await savePeriodThenAnswer({ type: "opt", startDate: eadStart, endDate: eadEnd || null, note: null }, "have_ead");
@@ -336,9 +440,196 @@ export function SetupFlow({
     </Dialog>
   );
 
+  // --- Step 3 (docs/mockups/Setup · still a student, CPT and pre-completion step)
+  function stepThreeDialog() {
+    const who = STEP_TWO_LABEL[situation!];
+    const schedule = (value: WorkSchedule | null, onPick: (v: WorkSchedule) => void) => (
+      <fieldset className={`form-wide auth-segmented auth-segmented--two${fieldErrors.workSchedule ? " field-invalid" : ""}`}>
+        <legend className="field-label">Full-time or part-time</legend>
+        <div className="auth-segmented-options">
+          {(["full_time", "part_time"] as const).map((v) => (
+            <label key={v} className={value === v ? "auth-segment auth-segment--on" : "auth-segment"}>
+              <input type="radio" name="survey-schedule" value={v} checked={value === v} onChange={() => onPick(v)} />
+              {v === "full_time" ? "Full-time" : "Part-time"}
+            </label>
+          ))}
+        </div>
+        {fieldErrors.workSchedule && <span className="field-error">{fieldErrors.workSchedule}</span>}
+      </fieldset>
+    );
+    const dates = (start: string, setStart: (v: string) => void, end: string, setEnd: (v: string) => void, help: string, warning?: string) => (
+      <>
+        <Field label="Start date" error={fieldErrors.startDate}>
+          <input type="date" min={AUTHORIZATION_DATE_MIN} max={AUTHORIZATION_DATE_MAX} value={start} onChange={(e) => setStart(e.target.value)} />
+        </Field>
+        <Field label="End date" error={fieldErrors.endDate} warning={warning}>
+          <input type="date" min={start || AUTHORIZATION_DATE_MIN} max={AUTHORIZATION_DATE_MAX} value={end} onChange={(e) => setEnd(e.target.value)} />
+        </Field>
+        <p className="form-wide field-help">{help}</p>
+      </>
+    );
+    const backToChoice = () => {
+      setFieldErrors({});
+      setFormError(null);
+      setStepThree("choose");
+    };
+
+    if (stepThree === "cpt") {
+      return dialog(
+        "Step 3 of 3 · CPT",
+        "Your CPT",
+        <form
+          className="form-grid"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveStepThreePeriod("cpt");
+          }}
+        >
+          <Field label="Employer" error={fieldErrors.employer} wide>
+            <input type="text" placeholder="Company" value={cptEmployer} onChange={(e) => setCptEmployer(e.target.value)} />
+          </Field>
+          {dates(cptStart, setCptStart, cptEnd, setCptEnd, "Use the dates on your I-20.")}
+          {schedule(cptSchedule, setCptSchedule)}
+          {errorBlock}
+          <Actions onBack={backToChoice} saving={saving} saveLabel="Save CPT" />
+        </form>,
+      );
+    }
+
+    if (stepThree === "pre") {
+      const warning = periodLengthWarning("pre_completion_opt", preStart, preEnd || null)
+        ? "Pre-completion OPT is part of your 12 months of OPT. Check your EAD card."
+        : undefined;
+      return dialog(
+        "Step 3 of 3 · Pre-completion OPT",
+        "Your pre-completion OPT",
+        <form
+          className="form-grid"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveStepThreePeriod("pre");
+          }}
+        >
+          {dates(preStart, setPreStart, preEnd, setPreEnd, "Use the dates on your EAD card.", warning)}
+          {schedule(preSchedule, setPreSchedule)}
+          {errorBlock}
+          <Actions onBack={backToChoice} saving={saving} saveLabel="Save pre-completion OPT" />
+        </form>,
+      );
+    }
+
+    if (stepThree === "added") {
+      return dialog(
+        `Step 3 of 3 · ${who}`,
+        "Added so far",
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (pending) void save(pending);
+          }}
+        >
+          <ul className="setup-added">
+            {added.map((period) => (
+              <li key={period.id} className="setup-added-item">
+                <strong>{period.type === "cpt" ? `CPT · ${period.employer ?? ""}` : "Pre-completion OPT"}</strong>
+                <span className="auth-small">
+                  {formatRange(period.startDate, period.endDate)}
+                  {period.workSchedule ? ` · ${period.workSchedule === "full_time" ? "Full-time" : "Part-time"}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="auth-small">You can add more from the Authorization page.</p>
+          {ticks.cpt && (
+            <button
+              type="button"
+              className="button-secondary setup-add-another"
+              onClick={() => {
+                setQueue(["cpt"]);
+                setStepThree("cpt");
+              }}
+            >
+              + Add another CPT
+            </button>
+          )}
+          {errorBlock}
+          {/* Back at the left edge, save at the right (the mockup's fourth dialog). */}
+          <div className="form-actions setup-actions-split">
+            <button type="button" className="button-secondary" onClick={backToChoice}>
+              Back
+            </button>
+            <button type="submit" className="button-primary" disabled={saving}>
+              {saving ? "Saving…" : "Save and see my timeline"}
+            </button>
+          </div>
+        </form>,
+      );
+    }
+
+    // "CPT or pre-completion OPT?" Neither clears the others; either of the
+    // others clears Neither.
+    const anyTick = ticks.cpt || ticks.pre || ticks.neither;
+    return dialog(
+      `Step 3 of 3 · ${who}`,
+      "CPT or pre-completion OPT?",
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!anyTick || !pending) return;
+          if (ticks.neither) {
+            void save(pending); // nothing else is saved
+            return;
+          }
+          const next = [...(ticks.cpt ? (["cpt"] as const) : []), ...(ticks.pre ? (["pre"] as const) : [])];
+          setQueue(next);
+          setStepThree(next[0]!);
+        }}
+      >
+        <p className="auth-small setup-intro">
+          Both happen while you study. Neither has an unemployment counter. Tick what you have, and add the details next.
+        </p>
+        <fieldset className="setup-options">
+          <legend className="visually-hidden">CPT or pre-completion OPT?</legend>
+          <TickBox row checked={ticks.cpt} onChange={(c) => setTicks((t) => ({ ...t, cpt: c, neither: c ? false : t.neither }))}>
+            I have CPT
+          </TickBox>
+          <TickBox row checked={ticks.pre} onChange={(c) => setTicks((t) => ({ ...t, pre: c, neither: c ? false : t.neither }))}>
+            I have pre-completion OPT
+          </TickBox>
+          <TickBox row checked={ticks.neither} onChange={(c) => setTicks(c ? { cpt: false, pre: false, neither: true } : (t) => ({ ...t, neither: false }))}>
+            Neither, or I'll add it later
+          </TickBox>
+        </fieldset>
+        {errorBlock}
+        <div className="form-actions">
+          <button
+            type="button"
+            className="button-secondary"
+            onClick={() => {
+              setFieldErrors({});
+              setFormError(null);
+              setStep(2);
+            }}
+          >
+            Back
+          </button>
+          <button type="submit" className="button-primary" disabled={!anyTick || saving}>
+            {saving ? "Saving…" : "Next"}
+          </button>
+        </div>
+      </form>,
+    );
+  }
+
+  // Students and both graduate paths have three steps; the others two. Until
+  // something is picked, the longest path is shown.
+  const totalSteps = situation === null || situation === "student" || situation === "graduated_not_applied" || situation === "applied_waiting" ? 3 : 2;
+
   if (step === 1) {
     return dialog(
-      "Step 1 of 2",
+      `Step 1 of ${totalSteps}`,
       "Where are you right now?",
       <>
         <p className="auth-small setup-intro">Pick the closest one. You can skip this and add things yourself later.</p>
@@ -386,12 +677,13 @@ export function SetupFlow({
     );
   }
 
-  const label = `Step 2 of 2 · ${STEP_TWO_LABEL[situation!]}`;
+  const label = `Step 2 of ${totalSteps} · ${STEP_TWO_LABEL[situation!]}`;
   const errorBlock = (
     <div className="form-wide">
       <FormError message={formError} />
     </div>
   );
+  if (step === 3) return stepThreeDialog();
 
   if (situation === "student" || situation === "graduated_not_applied") {
     const enteredEnd = !programEndUnknown && isCalendarDay(programEnd) ? programEnd : null;
@@ -407,6 +699,7 @@ export function SetupFlow({
             help={I20_HELP}
             value={programEnd}
             unknown={programEndUnknown}
+            unknownLabel="I don't know yet"
             error={problem ? PROGRAM_END_PROBLEM_TEXT[problem] : fieldErrors.programEndDate}
             onChange={setProgramEnd}
             onUnknown={(unknown) => {
@@ -414,7 +707,6 @@ export function SetupFlow({
               setFieldErrors(({ programEndDate: _resolved, ...rest }) => rest);
             }}
           />
-          {situation === "student" && <p className="form-wide auth-small">{STUDENT_CPT_LINE}</p>}
           {situation === "graduated_not_applied" && (
             <div className="form-wide">
               {showWindow ? (
@@ -426,7 +718,7 @@ export function SetupFlow({
             </div>
           )}
           {errorBlock}
-          <Actions onBack={back} saving={saving} />
+          <Actions onBack={back} saving={saving} saveLabel="Next" />
         </form>
       </>,
     );
@@ -470,7 +762,7 @@ export function SetupFlow({
             <p className="auth-small setup-why">{WAITING_TEXT}</p>
           </div>
           {errorBlock}
-          <Actions onBack={back} saving={saving} />
+          <Actions onBack={back} saving={saving} saveLabel="Next" />
         </form>
       </>,
     );
@@ -587,20 +879,19 @@ export function SetupFlow({
               onChange={(e) => setPriorDays(e.target.value)}
             />
           </Field>
-          <label className="form-wide auth-check setup-unknown">
-            <input
-              type="checkbox"
-              checked={priorUnknown}
-              onChange={(e) => {
-                setPriorUnknown(e.target.checked);
-                if (e.target.checked) {
-                  setPriorDays("");
-                  setFieldErrors(({ priorUnemploymentDays: _resolved, ...rest }) => rest);
-                }
-              }}
-            />
+          <TickBox
+            className="form-wide setup-unknown"
+            checked={priorUnknown}
+            onChange={(checked) => {
+              setPriorUnknown(checked);
+              if (checked) {
+                setPriorDays("");
+                setFieldErrors(({ priorUnemploymentDays: _resolved, ...rest }) => rest);
+              }
+            }}
+          >
             I don't know, ask my DSO
-          </label>
+          </TickBox>
           <p className="form-wide setup-note">Without this number, Dogear counts your days on STEM OPT but shows no days left.</p>
           {errorBlock}
           <Actions onBack={back} saving={saving} saveLabel="Save and see my timeline" />

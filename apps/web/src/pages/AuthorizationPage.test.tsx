@@ -31,6 +31,14 @@ import { AuthorizationPage, ESTIMATE_NOTE } from "./AuthorizationPage";
 type Mocked = { [K in keyof typeof api]: ReturnType<typeof vi.fn> };
 const mocked = api as unknown as Mocked;
 
+// Students and both graduate paths: Next on step 2, then "Neither" on step 3
+// (docs/mockups/Setup · still a student, CPT and pre-completion step).
+async function nextThenNeither() {
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: "Neither, or I'll add it later" }));
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+}
+
 const globex: EmploymentRecord = {
   id: "job-1",
   employer: "Globex",
@@ -475,7 +483,7 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     const dialog = (await screen.findByRole("dialog", { name: "Where are you right now?" })) as HTMLDialogElement;
     expect(dialog.open).toBe(true);
     expect(dialog.className).toBe("dialog"); // the same dialog and styling as Add job
-    expect(within(dialog).getByText("Step 1 of 2")).toBeTruthy();
+    expect(within(dialog).getByText("Step 1 of 3")).toBeTruthy();
     // Behind it: the normal empty state and the estimate note.
     expect(screen.getByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByText(ESTIMATE_NOTE)).toBeTruthy();
@@ -570,9 +578,9 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
   it("graduated, not applied: the approved card 2 wording and the mockup's dates", async () => {
     renderPage();
     await choose("I've graduated and haven't applied for OPT");
-    expect(screen.getByText("Step 2 of 2 · Graduated, not applied yet")).toBeTruthy();
+    expect(screen.getByText("Step 2 of 3 · Graduated, not applied yet")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Your program end date" })).toBeTruthy();
-    expect(screen.getByText("Use the end date on your I-20. It can differ from your graduation ceremony.")).toBeTruthy();
+    expect(screen.getByText("Use the end date on your I-20.")).toBeTruthy();
     fireEvent.change(dateField("Program end date"), { target: { value: "2026-12-12" } });
 
     const card = screen.getByRole("region", { name: "When to apply for OPT (estimates)" });
@@ -593,7 +601,7 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     // Never called a deadline, and never a 30-day OPT deadline.
     expect(document.body.textContent).not.toMatch(/deadline/i);
 
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await nextThenNeither();
     await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "graduated_not_applied", programEndDate: "2026-12-12" }));
     // Afterwards the page keeps showing the dates, with a way to change them.
     const summary = (await screen.findByRole("heading", { name: "Graduated, not applied yet" })).closest("section")!;
@@ -602,15 +610,15 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     expect(document.body.textContent).not.toMatch(/deadline/i);
   });
 
-  it("'I don't know it yet' computes nothing and saves no date", async () => {
+  it("'I don't know yet' computes nothing and saves no date", async () => {
     renderPage();
     await choose("I've graduated and haven't applied for OPT");
     fireEvent.change(dateField("Program end date"), { target: { value: "2026-12-12" } });
-    fireEvent.click(screen.getByLabelText("I don't know it yet"));
+    fireEvent.click(screen.getByLabelText("I don't know yet"));
     expect(dateField("Program end date").disabled).toBe(true);
     expect(screen.queryByRole("region", { name: "When to apply for OPT (estimates)" })).toBeNull();
     expect(screen.getByText("Add your program end date to see when to apply.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await nextThenNeither();
     await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "graduated_not_applied", programEndDate: null }));
     expect(await screen.findByText("Add your program end date to see when to apply.")).toBeTruthy();
   });
@@ -618,30 +626,30 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
   it("a date or the box is required", async () => {
     renderPage();
     await choose("I'm still a student");
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(await screen.findByText("Enter the date, or tick I don't know it yet.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Enter the date, or tick I don't know yet.")).toBeTruthy();
     expect(mocked.saveSetup).not.toHaveBeenCalled();
   });
 
   it("still a student: the program end date only, then the filing window opens date", async () => {
     renderPage();
     await choose("I'm still a student");
-    expect(screen.getByText("Step 2 of 2 · Still a student")).toBeTruthy();
+    expect(screen.getByText("Step 2 of 3 · Still a student")).toBeTruthy();
     expect(document.querySelectorAll("input[type=date]")).toHaveLength(1); // no requested start date
     expect(screen.queryByRole("region", { name: "When to apply for OPT (estimates)" })).toBeNull();
     fireEvent.change(dateField("Program end date"), { target: { value: "2027-05-15" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await nextThenNeither();
     await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "student", programEndDate: "2027-05-15" }));
     expect(await screen.findByText(/You could apply for OPT from Feb 14, 2027 \(an estimate\)\./)).toBeTruthy();
   });
 
-  it("still a student: CPT and pre-completion OPT go in as periods (step 2 and the saved panel, with or without a date)", async () => {
+  it("still a student: the saved panel says CPT and pre-completion OPT go in as periods (step 3 asks in the survey)", async () => {
     const LINE = "If you have CPT or pre-completion OPT, add it as a period. Neither has an unemployment counter.";
     renderPage();
     await choose("I'm still a student");
-    expect(within(screen.getByRole("dialog")).getByText(LINE)).toBeTruthy();
-    fireEvent.click(screen.getByLabelText("I don't know it yet"));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(within(screen.getByRole("dialog")).queryByText(LINE)).toBeNull();
+    fireEvent.click(screen.getByLabelText("I don't know yet"));
+    await nextThenNeither();
     await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "student", programEndDate: null }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByText(LINE)).toBeTruthy();
@@ -660,11 +668,11 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     expect(screen.getByText("Not started yet")).toBeTruthy();
     expect(screen.getByText(/Dogear won't count anything until it has a real date\./)).toBeTruthy();
     fireEvent.click(screen.getByLabelText("I don't know it yet"));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(await screen.findByText("Enter your program end date.")).toBeTruthy();
 
     fireEvent.change(dateField("Program end date"), { target: { value: "2026-12-12" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await nextThenNeither();
     await waitFor(() =>
       expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "applied_waiting", programEndDate: "2026-12-12", requestedStartDate: null }),
     );
@@ -736,7 +744,7 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
       "I'm not sure",
     ]) {
       await choose(label);
-      expect(screen.getByText(/^Step 2 of 2/)).toBeTruthy();
+      expect(screen.getByText(/^Step 2 of [23]/)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Back" }));
       expect(await screen.findByRole("dialog", { name: "Where are you right now?" })).toBeTruthy();
       expect((screen.getByLabelText(label) as HTMLInputElement).checked).toBe(true);
@@ -775,14 +783,14 @@ describe("bug 1: setup date checks (today Dec 20, 2026)", () => {
     await step2("I'm still a student");
     fireEvent.change(dateField("Program end date"), { target: { value: "2026-12-19" } });
     expect(screen.getByText(PASSED)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await new Promise((r) => setTimeout(r, 50));
     expect(mocked.saveSetup).not.toHaveBeenCalled();
     expect(screen.getByText(PASSED)).toBeTruthy();
 
     fireEvent.change(dateField("Program end date"), { target: { value: "2026-12-20" } }); // today is fine
     expect(screen.queryByText(PASSED)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await nextThenNeither();
     await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "student", programEndDate: "2026-12-20" }));
   });
 
@@ -791,7 +799,7 @@ describe("bug 1: setup date checks (today Dec 20, 2026)", () => {
     fireEvent.change(dateField("Program end date"), { target: { value: "2027-01-05" } });
     expect(screen.getByText(NOT_YET)).toBeTruthy();
     expect(screen.queryByRole("region", { name: "When to apply for OPT (estimates)" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await new Promise((r) => setTimeout(r, 50));
     expect(mocked.saveSetup).not.toHaveBeenCalled();
   });
@@ -800,7 +808,7 @@ describe("bug 1: setup date checks (today Dec 20, 2026)", () => {
     await step2("I've applied and I'm waiting for my EAD");
     fireEvent.change(dateField("Program end date"), { target: { value: "2027-05-15" } });
     fireEvent.click(screen.getByLabelText("I don't know it yet"));
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await nextThenNeither();
     await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "applied_waiting", programEndDate: "2027-05-15", requestedStartDate: null }));
   });
 
