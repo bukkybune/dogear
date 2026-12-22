@@ -151,11 +151,11 @@ export function optMonthsLeftNote(
   period: SchedulePeriod,
   periods: SchedulePeriod[],
   today: CalendarDay,
-): { optTenths: number; usedTenths: number; leftTenths: number } | null {
+): { optTenths: number; usedTenths: number; leftTenths: number; daysLeft: number } | null {
   if (period.type !== "opt" || period.endDate === null) return null;
   const left = optMonthsLeft(periods, today);
   if (left === null) return null;
   const optDays = dayNumber(period.endDate) - dayNumber(period.startDate) + 1;
   if (optDays <= left.daysLeft) return null;
-  return { optTenths: monthsTenths(2 * optDays), usedTenths: left.usedTenths, leftTenths: left.leftTenths };
+  return { optTenths: monthsTenths(2 * optDays), usedTenths: left.usedTenths, leftTenths: left.leftTenths, daysLeft: left.daysLeft };
 }

@@ -141,9 +141,15 @@ function JobsSection({
   );
 }
 
+// When pre-completion OPT used all 12 months (the dialog and the card).
+export const ALL_OPT_MONTHS_USED =
+  "Your pre-completion OPT used all 12 of your 12 months, so at the same degree level no OPT months are left. Check your EAD card.";
+
 // The OPT card's months-left warning (OPT only, never blocking).
 const monthsOf = (tenths: number) => `${formatMonths(tenths)} ${tenths === 10 ? "month" : "months"}`;
-export function optMonthsLeftText(note: { optTenths: number; usedTenths: number; leftTenths: number }) {
+export function optMonthsLeftText(note: { optTenths: number; usedTenths: number; leftTenths: number; daysLeft: number }) {
+  // "All used" goes by days, like the dialog (12 rounded months can still leave a day).
+  if (note.daysLeft === 0) return ALL_OPT_MONTHS_USED;
   const areLeft = note.leftTenths === 10 ? "is left" : "are left";
   return `This OPT is ${monthsOf(note.optTenths)}. Your pre-completion OPT used about ${formatMonths(note.usedTenths)} of your 12, so about ${monthsOf(note.leftTenths)} ${areLeft} at the same degree level. Check your EAD card.`;
 }

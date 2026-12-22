@@ -232,9 +232,9 @@ describe("optMonthsLeftNote: the OPT card's warning, in either entry order", () 
   const fullOpt = opt("2027-02-01", "2028-01-31"); // 12 months
 
   it("a 12-month OPT after about 10 months of pre-completion: 12, 10 and 2", () => {
-    expect(optMonthsLeftNote(fullOpt, [fullOpt, tenMonths], today)).toEqual({ optTenths: 120, usedTenths: 100, leftTenths: 20 });
+    expect(optMonthsLeftNote(fullOpt, [fullOpt, tenMonths], today)).toEqual({ optTenths: 120, usedTenths: 100, leftTenths: 20, daysLeft: 61 });
     // Added the other way round: the same.
-    expect(optMonthsLeftNote(fullOpt, [tenMonths, fullOpt], today)).toEqual({ optTenths: 120, usedTenths: 100, leftTenths: 20 });
+    expect(optMonthsLeftNote(fullOpt, [tenMonths, fullOpt], today)).toEqual({ optTenths: 120, usedTenths: 100, leftTenths: 20, daysLeft: 61 });
   });
 
   it("no note when the OPT fits the days left, without pre-completion, without an end date, or for STEM", () => {
@@ -245,8 +245,12 @@ describe("optMonthsLeftNote: the OPT card's warning, in either entry order", () 
     expect(optMonthsLeftNote(stem, [stem, tenMonths], today)).toBeNull();
   });
 
+  it("364 days used rounds to 12 months, but 1 day is left: daysLeft says so", () => {
+    expect(optMonthsLeftNote(opt("2027-02-01", "2027-02-28"), [pre("2025-06-01", "2026-05-30")], today)).toMatchObject({ daysLeft: 1 });
+  });
+
   it("0 left: any OPT gets the note", () => {
     const all = pre("2025-06-01", "2026-05-31");
-    expect(optMonthsLeftNote(opt("2027-02-01", "2027-02-28"), [all], today)).toEqual({ optTenths: 9, usedTenths: 120, leftTenths: 0 });
+    expect(optMonthsLeftNote(opt("2027-02-01", "2027-02-28"), [all], today)).toEqual({ optTenths: 9, usedTenths: 120, leftTenths: 0, daysLeft: 0 });
   });
 });

@@ -553,7 +553,10 @@ describe("'Full-time CPT so far' only when there is full-time CPT (or a row that
 describe("Part A: months of OPT left after pre-completion OPT (docs/mockups/Add OPT · months left after pre-completion OPT)", () => {
   // Jun 1, 2025 to Mar 31, 2026: 304 full-time days, about 10 months; 61 days left.
   const tenMonths = period("pre-10", "pre_completion_opt", "2025-06-01", "2026-03-31", { workSchedule: "full_time" });
+  const fullOpt = period("opt-12", "opt", "2027-02-01", "2028-01-31");
   const HINT = "You had pre-completion OPT (about 10 months). If it was at the same degree level, you have about 2 months of OPT left. Check your EAD card.";
+  const ALL_USED =
+    "Your pre-completion OPT used all 12 of your 12 months, so at the same degree level no OPT months are left. Check your EAD card.";
   const TOO_LONG =
     "This OPT is longer than the 2 months you may have left. If your pre-completion OPT was at a different degree level, or your end date is for cap-gap, keep your dates. Check your EAD card.";
 
@@ -587,7 +590,21 @@ describe("Part A: months of OPT left after pre-completion OPT (docs/mockups/Add 
     const dialog = await pick("OPT");
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
     expect(field(dialog, "End date").value).toBe("");
-    expect(within(dialog).getByText(/This OPT is longer than the 0 months you may have left\./)).toBeTruthy();
+    expect(within(dialog).getByText(ALL_USED)).toBeTruthy();
+    expect(within(dialog).queryByText(/you may have left|months of OPT left/)).toBeNull(); // one message, not the template
+    // A typed date is never changed, and saving still works.
+    fireEvent.change(field(dialog, "End date"), { target: { value: "2027-07-31" } });
+    expect(field(dialog, "End date").value).toBe("2027-07-31");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save period" }));
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ endDate: "2027-07-31" })));
+  });
+
+  it("0 months left: the OPT card says the same", async () => {
+    server.periods = [period("pre-12", "pre_completion_opt", "2025-06-01", "2026-05-31", { workSchedule: "full_time" }), fullOpt];
+    renderPage();
+    const card = await screen.findByRole("article", { name: "OPT, Feb 1, 2027 – Jan 31, 2028" });
+    expect(within(card).getByText(ALL_USED)).toBeTruthy();
+    expect(within(card).queryByText(/This OPT is/)).toBeNull();
   });
 
   it("part-time counts as half: a year of part-time leaves about 6 months", async () => {
@@ -610,7 +627,6 @@ describe("Part A: months of OPT left after pre-completion OPT (docs/mockups/Add 
 
   const CARD_NOTE =
     "This OPT is 12 months. Your pre-completion OPT used about 10 of your 12, so about 2 months are left at the same degree level. Check your EAD card.";
-  const fullOpt = period("opt-12", "opt", "2027-02-01", "2028-01-31");
 
   it.each([
     ["OPT added first", [fullOpt, tenMonths]],

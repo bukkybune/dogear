@@ -58,6 +58,7 @@ import { deleteAllSummary, formatLegalDay, PRIOR_DAYS_LABEL, TYPE_LABELS } from 
 import { FormError } from "../FormError";
 import { JobsStepDialog, showsJobsStep } from "./JobsStep";
 import { TypePill } from "./parts";
+import { ALL_OPT_MONTHS_USED } from "./PeriodCards";
 
 type FieldErrors = Partial<Record<string, string>>;
 
@@ -533,8 +534,16 @@ function PeriodForm({
       </Field>
 
       {type === "cpt" && <p className="form-wide setup-note">{CPT_DSO_NOTE}</p>}
-      {monthsLeft && <p className="form-wide setup-note">{optAfterPreHint(monthsLeft)}</p>}
-      {monthsLeft && tooLong && <p className="form-wide setup-note">{optTooLongWarning(monthsLeft)}</p>}
+      {monthsLeft &&
+        (monthsLeft.daysLeft === 0 ? (
+          // All 12 months used: one message (never blocking; a typed date stays).
+          <p className="form-wide setup-note">{ALL_OPT_MONTHS_USED}</p>
+        ) : (
+          <>
+            <p className="form-wide setup-note">{optAfterPreHint(monthsLeft)}</p>
+            {tooLong && <p className="form-wide setup-note">{optTooLongWarning(monthsLeft)}</p>}
+          </>
+        ))}
 
       {type === "stem_opt" &&
         (pairedOpt ? (
