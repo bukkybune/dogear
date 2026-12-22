@@ -2458,3 +2458,11 @@ td > .tag:first-child {
   outline: 2px solid var(--clay);
   outline-offset: 3px;
 }
+
+/* A full-width soft warning in a form (a light straw box, words first). */
+p.field-warning {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--straw);
+  border-radius: var(--radius-input);
+}

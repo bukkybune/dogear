@@ -11,6 +11,9 @@ import {
   EMPLOYER_MAX,
   findBaseOpt,
   isCalendarDay,
+  jobOutsidePeriodMessage,
+  jobOverlapsPeriod,
+  jobStartsBeforeOpt,
   periodLengthWarning,
   PRIOR_UNEMPLOYMENT_DAYS_MAX,
   HOURS_PER_WEEK_MAX,
@@ -382,6 +385,11 @@ function JobForm({ state, onDone }: { state: JobDialogState; onDone: () => void 
       setFieldErrors({ endDate: "Enter an end date, or tick I still work here." });
       return;
     }
+    // A job must share at least one day with its period (the API checks too).
+    if (isCalendarDay(startDate) && !jobOverlapsPeriod({ startDate, endDate: stillThere ? null : endDate }, period)) {
+      setFormError(jobOutsidePeriodMessage(period));
+      return;
+    }
     const input = {
       employer,
       jobTitle: jobTitle.trim() || null,
@@ -418,6 +426,10 @@ function JobForm({ state, onDone }: { state: JobDialogState; onDone: () => void 
   }
 
   const saving = create.isPending || update.isPending;
+  // OPT only: a job that starts before the OPT start date (a soft warning).
+  const startsBeforeOpt =
+    isCalendarDay(startDate) &&
+    jobStartsBeforeOpt({ startDate, endDate: stillThere || !isCalendarDay(endDate) ? null : endDate }, period);
 
   return (
     <form className="form-grid" onSubmit={handleSubmit} noValidate>
@@ -447,6 +459,12 @@ function JobForm({ state, onDone }: { state: JobDialogState; onDone: () => void 
           onChange={(e) => setEndDate(e.target.value)}
         />
       </Field>
+      {startsBeforeOpt && (
+        <p className="form-wide field-warning" role="note">
+          This job starts before your OPT start date ({formatLegalDay(period.startDate)}). You can't work on OPT before the
+          start date on your EAD card. If this is a typo, fix it. Dogear counts only the days inside the period.
+        </p>
+      )}
       <label className="form-wide auth-check">
         <input
           type="checkbox"

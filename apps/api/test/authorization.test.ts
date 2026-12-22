@@ -491,3 +491,94 @@ describe("STEM OPT: days used before (priorUnemploymentDays)", () => {
     expect(text).not.toContain("prior_unemployment_days");
   });
 });
+
+describe("job dates against the period", () => {
+  // An OPT from Dec 22, 2025 to Dec 21, 2026.
+  const OPT_2026 = { type: "opt", startDate: "2025-12-22", endDate: "2026-12-21" };
+  const OUTSIDE = "These dates are outside your OPT period (Dec 22, 2025 – Dec 21, 2026). Pick dates inside it.";
+  const postJob = (periodId: string, overrides: Record<string, unknown>, token = tokenA) =>
+    call({ method: "POST", url: `/authorization/periods/${periodId}/jobs`, body: jobBody(overrides), token });
+
+  it("refuses a job with no overlap (Mar 30 to Apr 10, 2027): 422 job_outside_period, nothing saved", async () => {
+    const period = await addPeriod(OPT_2026);
+    const res = await postJob(period.id, { employer: "Micro", startDate: "2027-03-30", endDate: "2027-04-10" });
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toEqual({ error: { code: "job_outside_period", message: OUTSIDE } });
+    expect((await page()).periods[0]!.jobs).toEqual([]);
+  });
+
+  it("refuses a job that ended before the period, and an ongoing job that starts after it", async () => {
+    const period = await addPeriod(OPT_2026);
+    expect((await postJob(period.id, { startDate: "2025-06-01", endDate: "2025-12-21" })).statusCode).toBe(422);
+    expect((await postJob(period.id, { startDate: "2026-12-22", endDate: null })).statusCode).toBe(422);
+  });
+
+  it("names the real type: a STEM OPT period", async () => {
+    const stem = await addPeriod(STEM);
+    const res = await postJob(stem.id, { startDate: "2030-01-01", endDate: "2030-02-01" });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.message).toBe("These dates are outside your STEM OPT period (Oct 1, 2027 – Sep 30, 2029). Pick dates inside it.");
+  });
+
+  it("allows partial overlap: starting before, continuing after, ongoing, touching an end day", async () => {
+    const period = await addPeriod(OPT_2026);
+    for (const dates of [
+      { startDate: "2025-11-01", endDate: "2026-01-15" },
+      { startDate: "2026-11-01", endDate: "2027-02-28" },
+      { startDate: "2025-01-01", endDate: null },
+      { startDate: "2026-12-21", endDate: "2027-01-31" },
+    ]) {
+      expect((await postJob(period.id, dates)).statusCode, JSON.stringify(dates)).toBe(201);
+    }
+  });
+
+  it("refuses an edit that moves a job outside, and keeps it as it was", async () => {
+    const period = await addPeriod(OPT_2026);
+    const job = await addJob(period.id, { startDate: "2026-03-01", endDate: "2026-06-30" });
+    const res = await call({
+      method: "PATCH",
+      url: `/authorization/periods/${period.id}/jobs/${job.id}`,
+      body: { startDate: "2027-03-30", endDate: "2027-04-10" },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error.code).toBe("job_outside_period");
+    expect((await page()).periods[0]!.jobs[0]).toMatchObject({ startDate: "2026-03-01", endDate: "2026-06-30" });
+  });
+
+  it("still lets the period be edited so a job falls outside it (the job is kept, just not counted)", async () => {
+    const period = await addPeriod(OPT_2026);
+    await addJob(period.id, { startDate: "2026-03-01", endDate: "2026-06-30" });
+    const res = await call({ method: "PATCH", url: `/authorization/periods/${period.id}`, body: { startDate: "2026-07-01" } });
+    expect(res.statusCode).toBe(200);
+    expect((await page()).periods[0]!.jobs).toHaveLength(1);
+  });
+
+  it("another user gets 404, never the 422 (which would reveal the period's dates)", async () => {
+    const period = await addPeriod(OPT_2026);
+    const res = await postJob(period.id, { startDate: "2027-03-30", endDate: "2027-04-10" }, tokenB);
+    expect(res.statusCode).toBe(404);
+    expect(res.body).not.toContain("Dec 22, 2025");
+  });
+
+  it("no job values in the logs, on success or on a 422", async () => {
+    const period = await addPeriod(OPT_2026);
+    const lines: string[] = [];
+    const stream = new Writable({ write(chunk, _e, done) { lines.push(chunk.toString()); done(); } });
+    const logged = buildApp({ logger: { ...loggerOptions, stream } });
+    const marker = `Micro-${randomUUID()}`;
+    for (const dates of [{ startDate: "2026-03-01", endDate: "2026-06-30" }, { startDate: "2027-03-30", endDate: "2027-04-10" }]) {
+      await logged.inject({
+        method: "POST",
+        url: `/authorization/periods/${period.id}/jobs`,
+        headers: { ...bearer(tokenA), "content-type": "application/json" },
+        payload: JSON.stringify(jobBody({ employer: marker, jobTitle: marker, ...dates })),
+      });
+    }
+    await logged.close();
+    const text = lines.join("");
+    expect(text).toContain('"statusCode":422');
+    for (const value of [marker, "2026-03-01", "2027-03-30", "Dec 22, 2025", "outside your"]) {
+      expect(text, value).not.toContain(value);
+    }
+  });
+});

@@ -437,3 +437,80 @@ describe("bug fixes from Chrome testing", () => {
     await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ endDate: "2029-02-01" })));
   });
 });
+
+describe("job dates against the period (today Mar 1, 2027)", () => {
+  // An OPT from Dec 22, 2025 to Dec 21, 2026.
+  const opt2026 = period("opt-26", "opt", "2025-12-22", "2026-12-21");
+  const OUTSIDE = "These dates are outside your OPT period (Dec 22, 2025 – Dec 21, 2026). Pick dates inside it.";
+  const BEFORE_WARNING =
+    "This job starts before your OPT start date (Dec 22, 2025). You can't work on OPT before the start date on your EAD card. If this is a typo, fix it. Dogear counts only the days inside the period.";
+
+  async function openJobForm(target: AuthorizationPeriodWithJobs, label: string) {
+    server.periods = [target];
+    renderPage();
+    const card = await screen.findByRole("article", { name: label });
+    fireEvent.click(within(card).getByRole("button", { name: "+ Add job" }));
+    return screen.getByRole("dialog", { name: "Add a job" });
+  }
+  function fill(dialog: HTMLElement, start: string, end: string | null) {
+    fireEvent.change(field(dialog, "Employer"), { target: { value: "Micro" } });
+    fireEvent.change(field(dialog, "Start date"), { target: { value: start } });
+    if (end) fireEvent.change(field(dialog, "End date"), { target: { value: end } });
+    else fireEvent.click(within(dialog).getByLabelText("I still work here"));
+    fireEvent.change(field(dialog, "Hours a week"), { target: { value: "40" } });
+    fireEvent.click(within(dialog).getByLabelText("Related to my field of study"));
+  }
+
+  it("no overlap: the message with the real type and dates, and nothing is sent", async () => {
+    const dialog = await openJobForm(opt2026, "OPT, Dec 22, 2025 – Dec 21, 2026");
+    fill(dialog, "2027-03-30", "2027-04-10");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save job" }));
+    expect(await within(dialog).findByText(OUTSIDE)).toBeTruthy();
+    expect(mocked.createJob).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's 422 message too (if the period changed meanwhile)", async () => {
+    const { ApiRequestError } = await import("../lib/api");
+    mocked.createJob.mockRejectedValue(new ApiRequestError(422, "job_outside_period", OUTSIDE));
+    const dialog = await openJobForm(opt2026, "OPT, Dec 22, 2025 – Dec 21, 2026");
+    fill(dialog, "2026-03-01", "2026-06-30");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save job" }));
+    expect(await within(dialog).findByText(OUTSIDE)).toBeTruthy();
+  });
+
+  it("OPT: a job starting before the period gets the yellow warning, and still saves", async () => {
+    const dialog = await openJobForm(opt2026, "OPT, Dec 22, 2025 – Dec 21, 2026");
+    fill(dialog, "2025-11-01", "2026-01-15");
+    expect(within(dialog).getByText(BEFORE_WARNING).classList.contains("field-warning")).toBe(true);
+    mocked.createJob.mockResolvedValue(job("new", "Micro", "2025-11-01", "2026-01-15", 40));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save job" }));
+    await waitFor(() => expect(mocked.createJob).toHaveBeenCalledWith("opt-26", expect.objectContaining({ startDate: "2025-11-01" })));
+  });
+
+  it("no warning on the start date itself, for a job that only continues past the end, or on STEM OPT", async () => {
+    let dialog = await openJobForm(opt2026, "OPT, Dec 22, 2025 – Dec 21, 2026");
+    fill(dialog, "2025-12-22", null);
+    expect(within(dialog).queryByText(BEFORE_WARNING)).toBeNull();
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-11-01" } });
+    expect(within(dialog).queryByText(BEFORE_WARNING)).toBeNull();
+    cleanup();
+
+    dialog = await openJobForm(stemPeriod(), "STEM OPT, Feb 1, 2027 – Jan 31, 2029");
+    fill(dialog, "2026-12-01", null);
+    expect(within(dialog).queryByText(/starts before your/)).toBeNull();
+  });
+
+  it("after saving, a job that starts before the period says only the days inside it count", async () => {
+    server.periods = [{ ...opt2026, jobs: [job("early", "Micro", "2025-11-01", "2026-01-15", 40)] }];
+    renderPage();
+    const card = await screen.findByRole("article", { name: "OPT, Dec 22, 2025 – Dec 21, 2026" });
+    expect(within(card).getByText("Starts before this period. Only the days inside it count.")).toBeTruthy();
+  });
+
+  it("a period edited around an existing job keeps the job, marked as not counted", async () => {
+    server.periods = [{ ...opt2026, startDate: "2026-07-01", jobs: [job("old", "Micro", "2026-03-01", "2026-06-30", 40)] }];
+    renderPage();
+    const card = await screen.findByRole("article", { name: "OPT, Jul 1 – Dec 21, 2026" });
+    expect(within(card).getByText("Outside this period's dates: not counted here.")).toBeTruthy();
+  });
+});

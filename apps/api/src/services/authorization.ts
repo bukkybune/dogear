@@ -6,6 +6,8 @@ import type { z } from "zod";
 import {
   MAX_JOBS_PER_PERIOD,
   MAX_PERIODS_PER_USER,
+  jobOutsidePeriodMessage,
+  jobOverlapsPeriod,
   NON_OVERLAPPING_TYPES,
   rangesOverlap,
   type AuthorizationResponse,
@@ -332,6 +334,17 @@ export async function saveSetup(db: Db, userId: string, input: SetupInput): Prom
 
 // --- Jobs -------------------------------------------------------------------
 
+// A job must share at least one day with its period: 422 with a stable code
+// otherwise. (Checked only after ownership, so another user gets the 404,
+// never this message, which names the period's dates.) Starting before or
+// running past the period is fine; only the days inside count.
+function assertJobInsidePeriod(
+  job: { startDate: CalendarDay; endDate: CalendarDay | null },
+  period: { type: AuthorizationType; startDate: CalendarDay; endDate: CalendarDay | null },
+) {
+  if (!jobOverlapsPeriod(job, period)) throw new ApiError(422, "job_outside_period", jobOutsidePeriodMessage(period));
+}
+
 const toJob = (row: typeof employmentRecords.$inferSelect) => ({
   id: row.id,
   employer: row.employer,
@@ -350,11 +363,17 @@ export async function createJob(db: Db, userId: string, periodId: string, input:
     // Lock the caller's period: proves ownership, and makes concurrent adds
     // wait, so the count below cannot be raced past the cap.
     const [period] = await tx
-      .select({ id: authorizationPeriods.id })
+      .select({
+        id: authorizationPeriods.id,
+        type: authorizationPeriods.type,
+        startDate: authorizationPeriods.startDate,
+        endDate: authorizationPeriods.endDate,
+      })
       .from(authorizationPeriods)
       .where(and(eq(authorizationPeriods.id, periodId), eq(authorizationPeriods.userId, userId)))
       .for("update");
     if (!period) throw notFoundPeriod();
+    assertJobInsidePeriod({ startDate: input.startDate, endDate: input.endDate ?? null }, period);
 
     const [existing] = await tx
       .select({ n: count() })
@@ -399,6 +418,14 @@ export async function updateJob(db: Db, userId: string, periodId: string, jobId:
     const startDate = input.startDate ?? current.startDate;
     const endDate = input.endDate === undefined ? current.endDate : input.endDate;
     if (endDate !== null && endDate < startDate) throw endBeforeStart();
+    if (input.startDate !== undefined || input.endDate !== undefined) {
+      const [period] = await tx
+        .select({ type: authorizationPeriods.type, startDate: authorizationPeriods.startDate, endDate: authorizationPeriods.endDate })
+        .from(authorizationPeriods)
+        .where(and(eq(authorizationPeriods.id, periodId), eq(authorizationPeriods.userId, userId)));
+      if (!period) throw notFoundJob();
+      assertJobInsidePeriod({ startDate, endDate }, period);
+    }
 
     const [row] = await tx
       .update(employmentRecords)

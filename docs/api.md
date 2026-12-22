@@ -38,6 +38,7 @@ Every error has one shape:
 | 409 | `period_overlap` | An OPT or STEM OPT period (created or edited) would share a day with another OPT or STEM OPT period |
 | 409 | `too_many_periods` | Adding a 21st authorization period |
 | 409 | `too_many_jobs` | Adding a 51st job to a period |
+| 422 | `job_outside_period` | A job (created or edited) shares no day with its period. The message names the period: "These dates are outside your OPT period (Dec 22, 2025 – Dec 21, 2026). Pick dates inside it." |
 | 500 | `internal` | Server bug. Details are logged, never returned |
 
 ## Routes
@@ -188,7 +189,7 @@ Deletes all of the caller's periods, jobs and setup answers, in one transaction.
 | `paid` | required boolean (no pay amount is stored) |
 | `relatedToField` | required boolean |
 
-A job may be dated partly or fully outside its period (the counter clips it). `201` with the job. `409 too_many_jobs` past 50 per period (counted with the period row locked).
+A job must share at least one day with its period (`422 job_outside_period` otherwise, also on edit); it may start before or run past the period, and only the days inside count. Editing the period itself is never refused because of its jobs (a job left outside is kept and not counted). `201` with the job. `409 too_many_jobs` past 50 per period (counted with the period row locked).
 
 #### `PATCH /authorization/periods/:id/jobs/:jobId`
 Same fields, optional; `null` clears `jobTitle` and `endDate`. Empty body `400`. `200` with the job.

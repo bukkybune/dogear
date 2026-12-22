@@ -103,7 +103,7 @@ export function verdictLabel(verdict: JobVerdict): { text: string; tone: Tone } 
 
 export const PLACEMENT_NOTE: Record<JobPlacement, string | null> = {
   inside: null,
-  starts_before: "Started before this period: counted from the period's start.",
+  starts_before: "Starts before this period. Only the days inside it count.",
   ends_after: null,
   outside: "Outside this period's dates: not counted here.",
 };
