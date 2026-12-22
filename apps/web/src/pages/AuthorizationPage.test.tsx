@@ -514,10 +514,10 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
       "I've graduated and haven't applied for OPT",
       "I've applied and I'm waiting for my EAD",
       "I have my EAD card",
-      "I'm on STEM OPTComing soon",
+      "I'm on STEM OPT",
       "I'm not sure",
     ]);
-    expect(radios[4]!.disabled).toBe(true);
+    expect(radios[4]!.disabled).toBe(false); // STEM OPT is selectable now
     expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -774,5 +774,133 @@ describe("bug 3: no decisions on a stale cache", () => {
     expect(await screen.findByText("Unemployment days")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(mocked.saveSetup).not.toHaveBeenCalled();
+  });
+});
+
+describe("the survey's 'On STEM OPT' branch (docs/mockups/Setup · on STEM OPT), today Dec 20, 2026", () => {
+  const STEM_HINT = "Without this number, Dogear counts your days on STEM OPT but shows no days left.";
+  const PRIOR = "Unemployment days you had already used before STEM OPT";
+
+  beforeEach(() => {
+    server = { enabled: true, setup: null, periods: [] };
+    mocked.saveSetup.mockImplementation(async (input: Record<string, unknown>) => {
+      server.setup = { ...SKIPPED, skippedAt: null, situation: input.situation as AuthorizationSetup["situation"] };
+      return server.setup;
+    });
+    mocked.createPeriod.mockImplementation(async (input: Record<string, unknown>) => {
+      const created = { ...mockupOpt, id: "stem-new", ...input, jobs: [] } as AuthorizationPeriodWithJobs;
+      server.periods = [created];
+      return created;
+    });
+  });
+
+  const inDialog = (label: string) =>
+    within(screen.getByRole("dialog")).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input")! as HTMLInputElement;
+  async function stemStep() {
+    renderPage();
+    fireEvent.click(await screen.findByLabelText("I'm on STEM OPT"));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    return screen.getByRole("dialog", { name: "Your STEM OPT dates" });
+  }
+
+  it("step 2 as in the mockup: its own step line, dates, the days field, the box and the hint", async () => {
+    const dialog = await stemStep();
+    expect(within(dialog).getByText("Step 2 of 2 · I'm on STEM OPT")).toBeTruthy();
+    expect(dialog.textContent).toContain("Copy both dates from your card. Check it, because it can differ from 24 months.");
+    expect(inDialog(PRIOR).closest("label")!.textContent).toContain("Ask your DSO. They can see it in SEVIS.");
+    expect(within(dialog).getByLabelText("I don't know, ask my DSO")).toBeTruthy();
+    expect(within(dialog).getByText(STEM_HINT).classList.contains("setup-note")).toBe(true);
+    expect(within(dialog).getByRole("button", { name: "Save and see my timeline" })).toBeTruthy();
+  });
+
+  it("suggests the end (start + 24 months - 1 day) and never replaces a typed one", async () => {
+    await stemStep();
+    fireEvent.change(inDialog("Start date"), { target: { value: "2027-02-01" } });
+    expect(inDialog("End date").value).toBe("2029-01-31");
+    fireEvent.change(inDialog("End date"), { target: { value: "2028-12-31" } });
+    fireEvent.change(inDialog("Start date"), { target: { value: "2027-01-15" } });
+    expect(inDialog("End date").value).toBe("2028-12-31");
+  });
+
+  it("43 typed: the STEM period first (with the number), then the answer", async () => {
+    await stemStep();
+    fireEvent.change(inDialog("Start date"), { target: { value: "2027-02-01" } });
+    fireEvent.change(inDialog(PRIOR), { target: { value: "43" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and see my timeline" }));
+    await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "on_stem" }));
+    expect(mocked.createPeriod).toHaveBeenCalledWith({
+      type: "stem_opt",
+      startDate: "2027-02-01",
+      endDate: "2029-01-31",
+      note: null,
+      priorUnemploymentDays: 43,
+    });
+    expect(mocked.createPeriod.mock.invocationCallOrder[0]!).toBeLessThan(mocked.saveSetup.mock.invocationCallOrder[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull()); // starts in the future: no jobs step
+  });
+
+  it("'I don't know, ask my DSO' clears and disables the field and saves it as unknown, never 0", async () => {
+    await stemStep();
+    fireEvent.change(inDialog("Start date"), { target: { value: "2027-02-01" } });
+    fireEvent.change(inDialog(PRIOR), { target: { value: "12" } });
+    fireEvent.click(screen.getByLabelText("I don't know, ask my DSO"));
+    expect(inDialog(PRIOR).disabled).toBe(true);
+    expect(inDialog(PRIOR).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Save and see my timeline" }));
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ priorUnemploymentDays: null })));
+  });
+
+  it("asks for the number or the box; above 90 shows the DSO message; neither saves", async () => {
+    await stemStep();
+    fireEvent.change(inDialog("Start date"), { target: { value: "2027-02-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and see my timeline" }));
+    expect(await screen.findByText("Enter the number, or tick I don't know, ask my DSO.")).toBeTruthy();
+    fireEvent.change(inDialog(PRIOR), { target: { value: "91" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and see my timeline" }));
+    expect(await screen.findByText("OPT allows at most 90 days. If you had more, talk to your DSO.")).toBeTruthy();
+    expect(mocked.createPeriod).not.toHaveBeenCalled();
+    expect(mocked.saveSetup).not.toHaveBeenCalled();
+  });
+
+  it("the period rules apply: the firm limit refuses, past 24 months only warns", async () => {
+    await stemStep();
+    fireEvent.change(inDialog("Start date"), { target: { value: "2027-02-01" } });
+    fireEvent.click(screen.getByLabelText("I don't know, ask my DSO"));
+    fireEvent.change(inDialog("End date"), { target: { value: "2029-02-01" } });
+    expect(screen.getByText("STEM OPT usually lasts 24 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates.")).toBeTruthy();
+    fireEvent.change(inDialog("End date"), { target: { value: "2030-02-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and see my timeline" }));
+    expect(await screen.findByText("That's longer than any STEM OPT period we know of. Check the dates on your EAD card.")).toBeTruthy();
+    expect(mocked.createPeriod).not.toHaveBeenCalled();
+  });
+
+  it("if the period is refused (an overlap), the answer is not saved and the reason shows", async () => {
+    mocked.createPeriod.mockRejectedValue(new ApiRequestError(409, "period_overlap", "These dates overlap your OPT period."));
+    await stemStep();
+    fireEvent.change(inDialog("Start date"), { target: { value: "2027-02-01" } });
+    fireEvent.click(screen.getByLabelText("I don't know, ask my DSO"));
+    fireEvent.click(screen.getByRole("button", { name: "Save and see my timeline" }));
+    expect(await screen.findByText("These dates overlap your OPT period.")).toBeTruthy();
+    expect(mocked.saveSetup).not.toHaveBeenCalled();
+  });
+
+  it("a STEM period that has started is followed by the jobs step; Escape there never saves a skip", async () => {
+    await stemStep();
+    fireEvent.change(inDialog("Start date"), { target: { value: "2026-10-01" } });
+    fireEvent.change(inDialog(PRIOR), { target: { value: "43" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and see my timeline" }));
+    const step = (await screen.findByRole("dialog", { name: "Did you work during this period?" })) as HTMLDialogElement;
+    expect(within(step).getByText("Period saved · STEM OPT · Oct 1, 2026 – Sep 30, 2028")).toBeTruthy();
+    step.dispatchEvent(new Event("cancel"));
+    step.close();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocked.saveSetup).toHaveBeenCalledTimes(1);
+    expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "on_stem" });
+  });
+
+  it("Back returns to step 1 with STEM OPT still chosen", async () => {
+    await stemStep();
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect((await screen.findByLabelText("I'm on STEM OPT") as HTMLInputElement).checked).toBe(true);
   });
 });

@@ -6,6 +6,10 @@ import {
   isCalendarDay,
   notAppliedDates,
   optFilingWindow,
+  periodLengthWarning,
+  periodTooLong,
+  periodTooLongMessage,
+  PRIOR_UNEMPLOYMENT_DAYS_MAX,
   programEndProblem,
   setupSchema,
   suggestedEndDate,
@@ -35,7 +39,7 @@ const OPTIONS: { value: AuthorizationSituation; label: string; comingSoon?: bool
   { value: "graduated_not_applied", label: "I've graduated and haven't applied for OPT" },
   { value: "applied_waiting", label: "I've applied and I'm waiting for my EAD" },
   { value: "have_ead", label: "I have my EAD card" },
-  { value: "on_stem", label: "I'm on STEM OPT", comingSoon: true },
+  { value: "on_stem", label: "I'm on STEM OPT" },
   { value: "not_sure", label: "I'm not sure" },
 ];
 
@@ -44,7 +48,7 @@ export const STEP_TWO_LABEL: Record<AuthorizationSituation, string> = {
   graduated_not_applied: "Graduated, not applied yet",
   applied_waiting: "Applied, waiting for my EAD",
   have_ead: "I have my EAD card",
-  on_stem: "On STEM OPT",
+  on_stem: "I'm on STEM OPT",
   not_sure: "Not sure",
 };
 
@@ -179,6 +183,12 @@ export function SetupFlow({
   const [eadStart, setEadStart] = useState("");
   const [eadEnd, setEadEnd] = useState("");
   const [eadEndSuggested, setEadEndSuggested] = useState(false);
+  // "I'm on STEM OPT": the STEM dates and the days used before it.
+  const [stemStart, setStemStart] = useState("");
+  const [stemEnd, setStemEnd] = useState("");
+  const [stemEndSuggested, setStemEndSuggested] = useState(false);
+  const [priorDays, setPriorDays] = useState("");
+  const [priorUnknown, setPriorUnknown] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const saveSetup = useSaveSetup();
@@ -229,6 +239,41 @@ export function SetupFlow({
     return value;
   };
 
+  // "I have my EAD card" and "I'm on STEM OPT": the period first (with the
+  // same rules as the Add period form: dates, firm limit, overlap), then the
+  // answer. If the period is refused, the answer is not saved. A period that
+  // has started is followed by the "your jobs" step.
+  async function savePeriodThenAnswer(
+    period: { type: "opt" | "stem_opt"; startDate: string; endDate: string | null; note: null; priorUnemploymentDays?: number | null },
+    answer: "have_ead" | "on_stem",
+  ) {
+    const check = createPeriodSchema.safeParse(period);
+    if (!check.success) {
+      setFieldErrors(toFieldErrors(check.error.issues));
+      return;
+    }
+    if (periodTooLong(period.type, period.startDate, period.endDate)) {
+      setFormError(periodTooLongMessage(period.type));
+      return;
+    }
+    let created: AuthorizationPeriodWithJobs;
+    try {
+      created = await createPeriod.mutateAsync(period);
+    } catch (error) {
+      fail(error, period.type === "opt" ? "Could not add your OPT period." : "Could not add your STEM OPT period.");
+      return;
+    }
+    try {
+      await saveSetup.mutateAsync({ situation: answer });
+    } catch (error) {
+      fail(error, "Could not save your answers.");
+      return;
+    }
+    // The answer is saved from here on: closing never means "skip" again.
+    if (showsJobsStep(created, today)) setSavedPeriod(created);
+    else onDone();
+  }
+
   async function handleStepTwo(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setFieldErrors({});
@@ -247,30 +292,24 @@ export function SetupFlow({
       if (end === false || start === false) return;
       await save({ situation, programEndDate: end, requestedStartDate: start });
     } else if (situation === "have_ead") {
-      // The card's dates become an OPT period (the period route checks
-      // overlaps); then the answer is saved.
-      const period = { type: "opt" as const, startDate: eadStart, endDate: eadEnd || null, note: null };
-      const check = createPeriodSchema.safeParse(period);
-      if (!check.success) {
-        setFieldErrors(toFieldErrors(check.error.issues));
+      // The card's dates become an OPT period; then the answer is saved.
+      await savePeriodThenAnswer({ type: "opt", startDate: eadStart, endDate: eadEnd || null, note: null }, "have_ead");
+    } else if (situation === "on_stem") {
+      // The days before STEM: a number, or "I don't know" (unknown, never 0).
+      if (!priorUnknown && priorDays.trim() === "") {
+        setFieldErrors({ priorUnemploymentDays: "Enter the number, or tick I don't know, ask my DSO." });
         return;
       }
-      let created: AuthorizationPeriodWithJobs;
-      try {
-        created = await createPeriod.mutateAsync(period);
-      } catch (error) {
-        fail(error, "Could not add your OPT period.");
-        return;
-      }
-      try {
-        await saveSetup.mutateAsync({ situation: "have_ead" });
-      } catch (error) {
-        fail(error, "Could not save your answers.");
-        return;
-      }
-      // The answer is saved from here on: closing never means "skip" again.
-      if (showsJobsStep(created, today)) setSavedPeriod(created);
-      else onDone();
+      await savePeriodThenAnswer(
+        {
+          type: "stem_opt",
+          startDate: stemStart,
+          endDate: stemEnd || null,
+          note: null,
+          priorUnemploymentDays: priorUnknown ? null : Number(priorDays),
+        },
+        "on_stem",
+      );
     } else if (situation === "not_sure") {
       await save({ situation: "not_sure" });
     }
@@ -303,7 +342,7 @@ export function SetupFlow({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (situation && situation !== "on_stem") setStep(2);
+            if (situation) setStep(2);
           }}
         >
           <fieldset className="setup-options">
@@ -335,7 +374,7 @@ export function SetupFlow({
             <button type="button" className="button-secondary" onClick={onDismiss} disabled={saving}>
               Skip for now
             </button>
-            <button type="submit" className="button-primary" disabled={!situation || situation === "on_stem"}>
+            <button type="submit" className="button-primary" disabled={!situation}>
               Next
             </button>
           </div>
@@ -479,6 +518,86 @@ export function SetupFlow({
           <p className="form-wide setup-note">
             This adds your OPT period. Dogear shows days without a job as an estimate. Confirm with your DSO.
           </p>
+          {errorBlock}
+          <Actions onBack={back} saving={saving} saveLabel="Save and see my timeline" />
+        </form>
+      </>,
+    );
+  }
+
+  if (situation === "on_stem") {
+    const lengthWarning = periodLengthWarning("stem_opt", stemStart, stemEnd || null);
+    return dialog(
+      label,
+      "Your STEM OPT dates",
+      <>
+        <form className="form-grid" onSubmit={handleStepTwo} noValidate>
+          <Field label="Start date" error={fieldErrors.startDate}>
+            <input
+              type="date"
+              required
+              min={AUTHORIZATION_DATE_MIN}
+              max={AUTHORIZATION_DATE_MAX}
+              value={stemStart}
+              onChange={(e) => {
+                setStemStart(e.target.value);
+                // Start + 24 months - 1 day; a typed end date stays.
+                if (stemEnd === "" || stemEndSuggested) {
+                  const suggestion = suggestedEndDate("stem_opt", e.target.value);
+                  setStemEnd(suggestion ?? "");
+                  setStemEndSuggested(suggestion !== null);
+                }
+              }}
+            />
+          </Field>
+          <Field
+            label="End date"
+            warning={
+              lengthWarning
+                ? "STEM OPT usually lasts 24 months or less. Check your EAD card. If your DSO extended it for an H-1B (cap-gap), check your I-20 and keep your dates."
+                : undefined
+            }
+            error={fieldErrors.endDate}
+          >
+            <input
+              type="date"
+              min={stemStart || AUTHORIZATION_DATE_MIN}
+              max={AUTHORIZATION_DATE_MAX}
+              value={stemEnd}
+              onChange={(e) => {
+                setStemEnd(e.target.value);
+                setStemEndSuggested(false);
+              }}
+            />
+          </Field>
+          <p className="form-wide auth-small">Copy both dates from your card. Check it, because it can differ from 24 months.</p>
+          <Field label="Unemployment days you had already used before STEM OPT" help="Ask your DSO. They can see it in SEVIS." error={fieldErrors.priorUnemploymentDays} wide>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={PRIOR_UNEMPLOYMENT_DAYS_MAX}
+              step={1}
+              disabled={priorUnknown}
+              value={priorUnknown ? "" : priorDays}
+              onChange={(e) => setPriorDays(e.target.value)}
+            />
+          </Field>
+          <label className="form-wide auth-check setup-unknown">
+            <input
+              type="checkbox"
+              checked={priorUnknown}
+              onChange={(e) => {
+                setPriorUnknown(e.target.checked);
+                if (e.target.checked) {
+                  setPriorDays("");
+                  setFieldErrors(({ priorUnemploymentDays: _resolved, ...rest }) => rest);
+                }
+              }}
+            />
+            I don't know, ask my DSO
+          </label>
+          <p className="form-wide setup-note">Without this number, Dogear counts your days on STEM OPT but shows no days left.</p>
           {errorBlock}
           <Actions onBack={back} saving={saving} saveLabel="Save and see my timeline" />
         </form>

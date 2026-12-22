@@ -72,7 +72,7 @@ export function SetupSummary({
       body = <p>Add the dates on your EAD card to start the count.</p>;
       break;
     case "on_stem":
-      body = <p>STEM OPT is coming soon. For now you can add your OPT period.</p>;
+      body = <p>Add your STEM OPT period to see your days.</p>;
       break;
     case "not_sure":
       body = (

@@ -160,3 +160,29 @@ describe("logs", () => {
     expect(text).not.toContain('"situation"');
   });
 });
+
+describe("on STEM OPT (survey): another user sees none of it", () => {
+  it("A's STEM period with typed days and A's answer stay A's", async () => {
+    await put({ situation: "on_stem" }, tokenA);
+    const created = await app.inject({
+      method: "POST",
+      url: "/authorization/periods",
+      headers: { ...bearer(tokenA), "content-type": "application/json" },
+      payload: JSON.stringify({ type: "stem_opt", startDate: "2027-02-01", endDate: "2029-01-31", priorUnemploymentDays: 43 }),
+    });
+    expect(created.statusCode).toBe(201);
+    const b = await page(tokenB);
+    expect(b.setup).toBeNull();
+    expect(b.periods).toEqual([]);
+    const a = await page(tokenA);
+    expect(a.setup).toMatchObject({ situation: "on_stem" });
+    expect(a.periods[0]).toMatchObject({ type: "stem_opt", priorUnemploymentDays: 43 });
+    const res = await app.inject({
+      method: "PATCH",
+      url: `/authorization/periods/${created.json().id}`,
+      headers: { ...bearer(tokenB), "content-type": "application/json" },
+      payload: JSON.stringify({ priorUnemploymentDays: 1 }),
+    });
+    expect(res.statusCode).toBe(404);
+  });
+});
