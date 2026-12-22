@@ -30,23 +30,46 @@ function LimitValue({ level }: { level: StemWarningLevel }) {
   return tone ? <ToneTag tone={tone}>{LEVEL_TEXT[level]}</ToneTag> : <>{LEVEL_TEXT[level]}</>;
 }
 
-const OverNote = ({ limit }: { limit: number }) => (
-  <p className="auth-small auth-over">Your entries show more than {limit} days. Talk to your DSO now.</p>
+// While the counted period has no jobs, the most likely reason for a high
+// number is jobs not added yet, so the red line says so first.
+const OverNote = ({ limit, noJobs }: { limit: number; noJobs: boolean }) => (
+  <p className="auth-small auth-over">
+    {noJobs
+      ? `Your entries show more than ${limit} days. If you had jobs, add them. If not, talk to your DSO now.`
+      : `Your entries show more than ${limit} days. Talk to your DSO now.`}
+  </p>
 );
+
+// "No jobs added yet" (docs/mockups/Authorization · OPT, no jobs yet): for a
+// counted period that has started and has no jobs. The number stays as is.
+function NoJobsBlock({ onAddJobs }: { onAddJobs: () => void }) {
+  return (
+    <section className="auth-nojobs" aria-labelledby="auth-nojobs-title">
+      <h3 id="auth-nojobs-title">No jobs added yet</h3>
+      <p className="auth-small">Every day counts until you add the jobs you had. If you didn't work, this number is right.</p>
+      <button type="button" className="button-secondary" onClick={onAddJobs}>
+        Add my jobs
+      </button>
+    </section>
+  );
+}
 
 // "Unemployment days" and "Where things stand", for the current OPT period.
 export function SummaryCards({
   period,
   periods,
   today,
+  onAddJobs,
 }: {
   period: OptPeriod;
   periods: AuthorizationPeriodWithJobs[];
   today: CalendarDay;
+  onAddJobs: () => void;
 }) {
   const summary = optSummary(period, today);
   const { count } = summary;
   const level = warningLevel(summary, count.employedToday, count.status);
+  const noJobs = count.status !== "not_started" && period.jobs.length === 0;
   // The non-binding nudge: only while no STEM period exists, from 90 days
   // before this OPT ends through its end.
   const window = periods.some((p) => p.type === "stem_opt") ? null : stemWindow(period.endDate, today);
@@ -70,6 +93,7 @@ export function SummaryCards({
               exists, or this OPT ends within 90 days. */}
           {showStemTotal(periods, period.endDate, today) && stemLimitText(leftWithStem(summary.used))}
         </p>
+        {noJobs && <NoJobsBlock onAddJobs={onAddJobs} />}
       </section>
 
       <section className="panel auth-standing" aria-labelledby="auth-standing-title">
@@ -100,7 +124,7 @@ export function SummaryCards({
             </div>
           )}
         </dl>
-        {level === "over" && <OverNote limit={AUTHORIZATION_RULES.opt.unemploymentLimitDays} />}
+        {level === "over" && <OverNote limit={AUTHORIZATION_RULES.opt.unemploymentLimitDays} noJobs={noJobs} />}
       </section>
     </div>
   );
@@ -114,17 +138,20 @@ export function StemSummaryCards({
   periods,
   today,
   onAddOptDays,
+  onAddJobs,
 }: {
   period: StemPeriod;
   periods: AuthorizationPeriodWithJobs[];
   today: CalendarDay;
   onAddOptDays: () => void;
+  onAddJobs: () => void;
 }) {
   const summary = stemSummary(period, periods, today);
   const { before, count, stemUsed, limit } = summary;
   const level = stemWarningLevel(summary);
   // Counting runs from the OPT start when the OPT's days are included.
   const countingFrom = before.source === "paired_opt" ? before.opt.startDate : period.startDate;
+  const noJobs = count.status !== "not_started" && period.jobs.length === 0;
 
   return (
     <div className="auth-summary">
@@ -162,6 +189,7 @@ export function StemSummaryCards({
             </button>
           </>
         )}
+        {noJobs && <NoJobsBlock onAddJobs={onAddJobs} />}
       </section>
 
       <section className="panel auth-standing" aria-labelledby="auth-standing-title">
@@ -182,7 +210,7 @@ export function StemSummaryCards({
             <dd>{period.endDate ? formatLegalDay(period.endDate) : "End date not set"}</dd>
           </div>
         </dl>
-        {level === "over" && <OverNote limit={limit} />}
+        {level === "over" && <OverNote limit={limit} noJobs={noJobs} />}
       </section>
     </div>
   );

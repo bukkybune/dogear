@@ -2466,3 +2466,62 @@ p.field-warning {
   background: var(--straw);
   border-radius: var(--radius-input);
 }
+
+/* "Your jobs" step (docs/mockups/Add period · step 2 your jobs). */
+.dialog-tag {
+  margin-bottom: 10px;
+}
+
+.setup-option-text {
+  display: grid;
+  gap: 2px;
+}
+
+.setup-option-label {
+  font-weight: 700;
+}
+
+.setup-option--on .setup-option-label ~ .auth-small {
+  font-weight: 400;
+}
+
+.jobs-step-list {
+  border-top: 1px dashed var(--border);
+}
+
+.jobs-step-total {
+  margin-top: 16px;
+  padding: 14px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+}
+
+.jobs-step-total h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.jobs-step-total p {
+  margin: 0 0 8px;
+}
+
+.jobs-step-actions {
+  justify-content: space-between;
+}
+
+/* "No jobs added yet" in the summary card. */
+.auth-nojobs {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-card);
+}
+
+.auth-nojobs h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.auth-nojobs .auth-small {
+  margin: 0 0 10px;
+}

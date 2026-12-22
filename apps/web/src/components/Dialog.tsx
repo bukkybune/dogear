@@ -24,6 +24,7 @@ export function Dialog({
   title,
   subtitle,
   eyebrow,
+  tag,
   variant = "modal",
   dismissOnBackdrop = false,
   children,
@@ -34,6 +35,8 @@ export function Dialog({
   subtitle?: string;
   // A small line above the title (e.g. "Step 1 of 2").
   eyebrow?: string;
+  // A tag above that line (e.g. "Period saved · OPT · …").
+  tag?: ReactNode;
   variant?: "modal" | "drawer";
   // Close when the dimmed area outside the dialog is clicked. Off by default:
   // a stray click must not throw away a half-filled form.
@@ -91,6 +94,7 @@ export function Dialog({
     >
       <div className="dialog-header">
         <div>
+          {tag && <div className="dialog-tag">{tag}</div>}
           {eyebrow && <p className="dialog-eyebrow">{eyebrow}</p>}
           <h2 id={titleId}>{title}</h2>
           {subtitle && <p className="dialog-subtitle">{subtitle}</p>}

@@ -514,3 +514,170 @@ describe("job dates against the period (today Mar 1, 2027)", () => {
     expect(within(card).getByText("Outside this period's dates: not counted here.")).toBeTruthy();
   });
 });
+
+describe("step 3: 'Did you work during this period?' after adding a period (today Mar 1, 2027)", () => {
+  // The worked example's OPT: Feb 1, 2026 to Jan 31, 2027, saved with no jobs.
+  const savedOpt = period("opt-new", "opt", "2026-02-01", "2027-01-31");
+
+  beforeEach(() => {
+    mocked.createPeriod.mockImplementation(async (input: { type: AuthorizationPeriodWithJobs["type"]; startDate: string; endDate: string | null }) => {
+      const created = { ...savedOpt, id: `p-${input.type}-${input.startDate}`, ...input, priorUnemploymentDays: null, jobs: [] };
+      server.periods = [...server.periods, created];
+      return created;
+    });
+    mocked.createJob.mockImplementation(async (periodId: string, input: Omit<EmploymentRecord, "id" | "createdAt" | "updatedAt">) => {
+      const created = { ...input, id: `j-${input.employer}`, jobTitle: input.jobTitle ?? null, endDate: input.endDate ?? null, createdAt: "", updatedAt: "" } as EmploymentRecord;
+      server.periods = server.periods.map((p) => (p.id === periodId ? { ...p, jobs: [...p.jobs, created] } : p));
+      return created;
+    });
+  });
+
+  async function addPeriodThroughForm(type: "OPT" | "STEM OPT", start: string, end: string) {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: server.periods.length ? "+ Add period" : "+ Add a period" }));
+    const dialog = screen.getByRole("dialog", { name: "Add a period" });
+    fireEvent.click(within(dialog).getByRole("radio", { name: type }));
+    fireEvent.change(field(dialog, "Start date"), { target: { value: start } });
+    fireEvent.change(field(dialog, "End date"), { target: { value: end } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save period" }));
+  }
+  const jobsStep = () => screen.findByRole("dialog", { name: "Did you work during this period?" });
+  async function addJobInStep(employer: string, start: string, end: string, hours: string) {
+    const form = await screen.findByRole("dialog", { name: "Add a job" });
+    fireEvent.change(field(form, "Employer"), { target: { value: employer } });
+    fireEvent.change(field(form, "Job title"), { target: { value: "Software engineer" } });
+    fireEvent.change(field(form, "Start date"), { target: { value: start } });
+    fireEvent.change(field(form, "End date"), { target: { value: end } });
+    fireEvent.change(field(form, "Hours a week"), { target: { value: hours } });
+    fireEvent.click(within(form).getByLabelText("Related to my field of study"));
+    fireEvent.click(within(form).getByRole("button", { name: "Save job" }));
+  }
+  const NO_JOBS_BLOCK = "Every day counts until you add the jobs you had. If you didn't work, this number is right.";
+
+  it("shows after saving an OPT that has started: 'Period saved', Step 2 of 2, three choices, no Back", async () => {
+    await addPeriodThroughForm("OPT", "2026-02-01", "2027-01-31");
+    const step = await jobsStep();
+    expect(within(step).getByText("Period saved · OPT · Feb 1, 2026 – Jan 31, 2027")).toBeTruthy();
+    expect(within(step).getByText("Step 2 of 2")).toBeTruthy();
+    expect(step.textContent).toContain("Days without a job count toward your 90 days. If you had a job, add it now so Dogear stops counting those days.");
+    const choices = within(step).getAllByRole("radio").map((r) => r.closest("label")!.textContent);
+    expect(choices).toEqual([
+      "Yes, I'll add my jobs nowOne at a time. You can add more later.",
+      "No, I wasn't workingEvery day in this period counts.",
+      "I'll add them laterEvery day counts until you add your jobs.",
+    ]);
+    expect(within(step).queryByRole("button", { name: "Back" })).toBeNull();
+    expect((within(step).getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("not for a period that starts in the future: the dialog just closes", async () => {
+    await addPeriodThroughForm("OPT", "2027-06-01", "2028-05-31");
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("also for a STEM OPT period that has started", async () => {
+    await addPeriodThroughForm("STEM OPT", "2027-02-01", "2029-01-31");
+    const step = await jobsStep();
+    expect(within(step).getByText("Period saved · STEM OPT · Feb 1, 2027 – Jan 31, 2029")).toBeTruthy();
+  });
+
+  it.each([["No, I wasn't working"], ["I'll add them later"]])(
+    "'%s' just closes the dialog, stores nothing more, and leaves the 'No jobs added yet' block",
+    async (choice) => {
+      await addPeriodThroughForm("OPT", "2026-02-01", "2027-01-31");
+      const step = await jobsStep();
+      fireEvent.click(within(step).getByLabelText(new RegExp(choice.replace(/'/g, "."))));
+      fireEvent.click(within(step).getByRole("button", { name: "Continue" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(mocked.createJob).not.toHaveBeenCalled();
+      expect(mocked.updatePeriod).not.toHaveBeenCalled();
+      expect(mocked.saveSetup).not.toHaveBeenCalled();
+      expect(await screen.findByText(NO_JOBS_BLOCK)).toBeTruthy();
+    },
+  );
+
+  it("Yes: the job form in the dialog, then the list with a live total; two jobs make 43 of 90; Finish", async () => {
+    await addPeriodThroughForm("OPT", "2026-02-01", "2027-01-31");
+    const step = await jobsStep();
+    fireEvent.click(within(step).getByLabelText(/Yes, I'll add my jobs now/));
+    fireEvent.click(within(step).getByRole("button", { name: "Continue" }));
+
+    const form = await screen.findByRole("dialog", { name: "Add a job" });
+    expect(within(form).getByText("For your OPT · Feb 1, 2026 – Jan 31, 2027")).toBeTruthy();
+    expect(form.textContent).toContain("A job that started before the period, or goes on after it, is fine. Dogear counts only the days inside the period.");
+    await addJobInStep("Acme Co", "2026-03-02", "2026-06-30", "40");
+
+    let list = await screen.findByRole("dialog", { name: "Your jobs in this period" });
+    expect(within(list).getByText("Acme Co")).toBeTruthy();
+    await waitFor(() => expect(within(list).getByRole("region", { name: "With these jobs" }).textContent).toContain("244 of 90 days"));
+
+    fireEvent.click(within(list).getByRole("button", { name: "+ Add another job" }));
+    await addJobInStep("Globex", "2026-07-15", "2027-01-31", "25");
+    list = await screen.findByRole("dialog", { name: "Your jobs in this period" });
+    await waitFor(() => expect(within(list).getByRole("region", { name: "With these jobs" }).textContent).toContain("43 of 90 days"));
+    expect(within(list).getAllByText("Counts as employed")).toHaveLength(2);
+
+    fireEvent.click(within(list).getByRole("button", { name: "Finish" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText(NO_JOBS_BLOCK)).toBeNull();
+  });
+
+  it("the same rules as the normal job form: no overlap is refused, with the real dates", async () => {
+    await addPeriodThroughForm("OPT", "2026-02-01", "2027-01-31");
+    const step = await jobsStep();
+    fireEvent.click(within(step).getByLabelText(/Yes, I'll add my jobs now/));
+    fireEvent.click(within(step).getByRole("button", { name: "Continue" }));
+    await addJobInStep("Micro", "2027-03-30", "2027-04-10", "40");
+    const form = screen.getByRole("dialog", { name: "Add a job" });
+    expect(await within(form).findByText("These dates are outside your OPT period (Feb 1, 2026 – Jan 31, 2027). Pick dates inside it.")).toBeTruthy();
+    expect(mocked.createJob).not.toHaveBeenCalled();
+  });
+});
+
+describe("step 3: 'No jobs added yet' (the mockup: OPT Feb 1, 2026 to Jan 31, 2027, no jobs, today Mar 1, 2027)", () => {
+  const noJobs = period("opt-empty", "opt", "2026-02-01", "2027-01-31");
+  const OLD_RED = "Your entries show more than 90 days. Talk to your DSO now.";
+  const NEW_RED = "Your entries show more than 90 days. If you had jobs, add them. If not, talk to your DSO now.";
+
+  it("the block with the mockup's words; the number and 'Over the limit' stay; the new red line; the card's text", async () => {
+    server.periods = [noJobs];
+    renderPage();
+    const days = await screen.findByRole("region", { name: "Unemployment days" });
+    expect(days.textContent).toContain("365 of 90 used");
+    expect(within(days).getByText("275 over")).toBeTruthy();
+    const block = within(days).getByRole("region", { name: "No jobs added yet" });
+    expect(block.textContent).toContain("Every day counts until you add the jobs you had. If you didn't work, this number is right.");
+    const standing = screen.getByRole("region", { name: "Where things stand" });
+    expect(within(standing).getByText("Over the limit")).toBeTruthy();
+    expect(within(standing).getByText(NEW_RED)).toBeTruthy();
+    expect(within(screen.getByRole("article")).getByText("No jobs yet. Every day counts until you add the jobs you had.")).toBeTruthy();
+
+    fireEvent.click(within(block).getByRole("button", { name: "Add my jobs" }));
+    const form = screen.getByRole("dialog", { name: "Add a job" });
+    expect(form).toBeTruthy();
+  });
+
+  it("gone once the period has a job, and the red line goes back to the usual text", async () => {
+    server.periods = [{ ...noJobs, jobs: [job("j", "Acme Co", "2026-03-02", "2026-03-10", 40)] }];
+    renderPage();
+    const days = await screen.findByRole("region", { name: "Unemployment days" });
+    expect(within(days).queryByRole("region", { name: "No jobs added yet" })).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Where things stand" })).getByText(OLD_RED)).toBeTruthy();
+  });
+
+  it("not for a period that has not started", async () => {
+    server.periods = [period("future", "opt", "2027-06-01", "2028-05-31")];
+    renderPage();
+    const days = await screen.findByRole("region", { name: "Unemployment days" });
+    expect(within(days).queryByRole("region", { name: "No jobs added yet" })).toBeNull();
+  });
+
+  it("also for a started STEM period with no jobs; the STEM card keeps its own empty-jobs text", async () => {
+    server.periods = [stemPeriod(null)];
+    renderPage();
+    const days = await screen.findByRole("region", { name: "Unemployment days" });
+    expect(within(days).getByRole("region", { name: "No jobs added yet" })).toBeTruthy();
+    expect(within(stemCard()).getByText("No jobs yet. Add one to stop the count from its start date.")).toBeTruthy();
+  });
+});

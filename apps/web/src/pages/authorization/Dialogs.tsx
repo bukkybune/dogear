@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from "react";
+import { useEffect, useState, type SubmitEvent } from "react";
 import {
   AUTHORIZATION_DATE_MAX,
   AUTHORIZATION_DATE_MIN,
@@ -48,6 +48,7 @@ import {
 } from "../../lib/authorization";
 import { AVAILABLE_TYPES, deleteAllSummary, formatLegalDay, PRIOR_DAYS_LABEL, TYPE_LABELS } from "../../lib/authorization-view";
 import { FormError } from "../FormError";
+import { JobsStepDialog, showsJobsStep } from "./JobsStep";
 
 type FieldErrors = Partial<Record<string, string>>;
 
@@ -98,10 +99,34 @@ export function PeriodDialog({
   periods: AuthorizationPeriodWithJobs[];
   today: string;
 }) {
+  // A newly saved OPT/STEM period that has started: step 2, "your jobs".
+  const [saved, setSaved] = useState<AuthorizationPeriodWithJobs | null>(null);
+  useEffect(() => {
+    if (state === null) setSaved(null);
+  }, [state]);
+
   return (
-    <Dialog open={state !== null} onClose={onClose} title={state?.mode === "edit" ? "Edit period" : "Add a period"}>
-      {state && <PeriodForm state={state} periods={periods} today={today} onDone={onClose} />}
-    </Dialog>
+    <>
+      <Dialog
+        open={state !== null && saved === null}
+        // Moving on to step 2 closes this dialog too; that is not a cancel.
+        onClose={() => {
+          if (!saved) onClose();
+        }}
+        title={state?.mode === "edit" ? "Edit period" : "Add a period"}
+      >
+        {state && (
+          <PeriodForm
+            state={state}
+            periods={periods}
+            today={today}
+            onDone={onClose}
+            onCreated={(period) => (showsJobsStep(period, today) ? setSaved(period) : onClose())}
+          />
+        )}
+      </Dialog>
+      {saved && <JobsStepDialog open={state !== null} period={saved} periods={periods} today={today} onClose={onClose} />}
+    </>
   );
 }
 
@@ -110,11 +135,14 @@ function PeriodForm({
   periods,
   today,
   onDone,
+  onCreated,
 }: {
   state: PeriodDialogState;
   periods: AuthorizationPeriodWithJobs[];
   today: string;
   onDone: () => void;
+  // After a new period is saved (instead of onDone).
+  onCreated: (period: AuthorizationPeriodWithJobs) => void;
 }) {
   const editing = state.mode === "edit" ? state.period : null;
   const [type, setType] = useState<AuthorizationType>(editing?.type ?? (state.mode === "add" ? state.type : "opt"));
@@ -157,9 +185,12 @@ function PeriodForm({
       return;
     }
     try {
-      if (editing) await update.mutateAsync({ id: editing.id, input });
-      else await create.mutateAsync({ ...input, type });
-      onDone();
+      if (editing) {
+        await update.mutateAsync({ id: editing.id, input });
+        onDone();
+      } else {
+        onCreated(await create.mutateAsync({ ...input, type }));
+      }
     } catch (error) {
       const { fields, message } = describeError(error, "Could not save the period.");
       setFieldErrors(fields);
@@ -357,7 +388,18 @@ export function JobDialog({ state, onClose }: { state: JobDialogState | null; on
   );
 }
 
-function JobForm({ state, onDone }: { state: JobDialogState; onDone: () => void }) {
+export function JobForm({
+  state,
+  onDone,
+  onCancel = onDone,
+  extraHelp,
+}: {
+  state: JobDialogState;
+  onDone: () => void;
+  onCancel?: () => void;
+  // An extra line under the usual help (the jobs step's period hint).
+  extraHelp?: string;
+}) {
   const { period, job } = state;
   const [employer, setEmployer] = useState(job?.employer ?? "");
   const [jobTitle, setJobTitle] = useState(job?.jobTitle ?? "");
@@ -503,6 +545,7 @@ function JobForm({ state, onDone }: { state: JobDialogState; onDone: () => void 
         Related to my field of study
       </label>
       <p className="form-wide field-help">{JOB_HELP}</p>
+      {extraHelp && <p className="form-wide field-help">{extraHelp}</p>}
 
       <div className="form-wide">
         <FormError message={formError} />
@@ -514,7 +557,7 @@ function JobForm({ state, onDone }: { state: JobDialogState; onDone: () => void 
             Delete job
           </button>
         )}
-        <button type="button" className="button-secondary" onClick={onDone}>
+        <button type="button" className="button-secondary" onClick={onCancel}>
           Cancel
         </button>
         <button type="submit" className="button-primary" disabled={saving}>

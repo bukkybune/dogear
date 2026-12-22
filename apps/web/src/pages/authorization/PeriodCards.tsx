@@ -73,6 +73,11 @@ function JobsSection({
   onAddJob,
   onEditJob,
 }: Pick<Actions, "onAddJob" | "onEditJob"> & { period: AuthorizationPeriodWithJobs; type: CountedType }) {
+  // OPT: the "no jobs yet" wording of the no-jobs state; STEM keeps its own.
+  const emptyText =
+    type === "opt"
+      ? "No jobs yet. Every day counts until you add the jobs you had."
+      : "No jobs yet. Add one to stop the count from its start date.";
   return (
     <>
       <div className="auth-jobs-head">
@@ -82,7 +87,7 @@ function JobsSection({
         </button>
       </div>
       {period.jobs.length === 0 ? (
-        <p className="auth-small">No jobs yet. Add one to stop the count from its start date.</p>
+        <p className="auth-small">{emptyText}</p>
       ) : (
         <ul className="auth-list auth-jobs">
           {period.jobs.map((job) => {

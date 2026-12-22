@@ -9,6 +9,7 @@ import {
   programEndProblem,
   setupSchema,
   suggestedEndDate,
+  type AuthorizationPeriodWithJobs,
   type AuthorizationSetup,
   type AuthorizationSituation,
   type CalendarDay,
@@ -19,7 +20,9 @@ import { Field, toFieldErrors } from "../../components/Field";
 import { ApiRequestError } from "../../lib/api";
 import { useCreatePeriod, useSaveSetup } from "../../lib/authorization";
 import { daysLeftText, formatLegalDay, opensText } from "../../lib/authorization-view";
+import { useAuthorization } from "../../lib/authorization";
 import { FormError } from "../FormError";
+import { JobsStepDialog, showsJobsStep } from "./JobsStep";
 
 // The first-visit setup (docs/mockups/Authorization · setup flow). Two steps:
 // where you are, then the dates that situation needs. Every step 2 has Back;
@@ -179,6 +182,9 @@ export function SetupFlow({
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const saveSetup = useSaveSetup();
+  // "I have my EAD card" saved a period that has started: the jobs step.
+  const [savedPeriod, setSavedPeriod] = useState<AuthorizationPeriodWithJobs | null>(null);
+  const authorization = useAuthorization();
   const createPeriod = useCreatePeriod();
   const saving = saveSetup.isPending || createPeriod.isPending;
 
@@ -249,16 +255,38 @@ export function SetupFlow({
         setFieldErrors(toFieldErrors(check.error.issues));
         return;
       }
+      let created: AuthorizationPeriodWithJobs;
       try {
-        await createPeriod.mutateAsync(period);
+        created = await createPeriod.mutateAsync(period);
       } catch (error) {
         fail(error, "Could not add your OPT period.");
         return;
       }
-      await save({ situation: "have_ead" });
+      try {
+        await saveSetup.mutateAsync({ situation: "have_ead" });
+      } catch (error) {
+        fail(error, "Could not save your answers.");
+        return;
+      }
+      // The answer is saved from here on: closing never means "skip" again.
+      if (showsJobsStep(created, today)) setSavedPeriod(created);
+      else onDone();
     } else if (situation === "not_sure") {
       await save({ situation: "not_sure" });
     }
+  }
+
+  if (savedPeriod) {
+    return (
+      <JobsStepDialog
+        open={open}
+        period={savedPeriod}
+        periods={authorization.data?.periods ?? [savedPeriod]}
+        today={today}
+        eyebrow={null}
+        onClose={onDone}
+      />
+    );
   }
 
   const dialog = (eyebrow: string, title: string, body: ReactNode) => (

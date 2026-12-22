@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { rulesAge, setupStage, type AuthorizationPeriodWithJobs, type AuthorizationType, type EmploymentRecord } from "@dogear/shared";
 import { PageHeader } from "../layout/PageHeader";
@@ -194,6 +194,17 @@ export function AuthorizationPage() {
     </>
   );
 
+  // The dialogs always sit in the same place (second child), whichever page
+  // state shows. Saving a first period switches the page from the empty
+  // state to the data view; if the dialogs moved with it, React would throw
+  // them away mid-flow (e.g. the "your jobs" step after Add period).
+  const withDialogs = (body: ReactNode) => (
+    <>
+      {body}
+      {dialogs}
+    </>
+  );
+
   if (!data.enabled) {
     return (
       <>
@@ -213,7 +224,7 @@ export function AuthorizationPage() {
 
   if (periods.length === 0) {
     const answered = data.setup !== null && data.setup.situation !== null;
-    return (
+    return withDialogs(
       <>
         {header()}
         {note}
@@ -265,8 +276,7 @@ export function AuthorizationPage() {
             </li>
           ))}
         </ul>
-        {dialogs}
-      </>
+      </>,
     );
   }
 
@@ -289,17 +299,25 @@ export function AuthorizationPage() {
     return a.startDate < b.startDate ? 1 : -1;
   });
 
-  return (
+  return withDialogs(
     <>
       {header()}
       {note}
-      {current && current.type === "opt" && <SummaryCards period={{ ...current, type: "opt" }} periods={periods} today={today} />}
+      {current && current.type === "opt" && (
+        <SummaryCards
+          period={{ ...current, type: "opt" }}
+          periods={periods}
+          today={today}
+          onAddJobs={() => setJobDialog({ period: current })}
+        />
+      )}
       {current && current.type === "stem_opt" && (
         <StemSummaryCards
           period={{ ...current, type: "stem_opt" }}
           periods={periods}
           today={today}
           onAddOptDays={() => showBeforeBlock(current.id)}
+          onAddJobs={() => setJobDialog({ period: current })}
         />
       )}
       {timeline && <TimelineCard model={timeline} />}
@@ -331,7 +349,6 @@ export function AuthorizationPage() {
           </li>
         </ul>
       </section>
-      {dialogs}
-    </>
+    </>,
   );
 }

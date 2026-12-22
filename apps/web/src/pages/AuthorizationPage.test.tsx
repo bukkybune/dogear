@@ -628,7 +628,26 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "have_ead" }));
     expect(mocked.createPeriod).toHaveBeenCalledWith({ type: "opt", startDate: "2026-10-01", endDate: "2027-09-30", note: null });
     expect(mocked.createPeriod.mock.invocationCallOrder[0]!).toBeLessThan(mocked.saveSetup.mock.invocationCallOrder[0]!);
+    // The card's start is in the past: the same "your jobs" step follows.
+    expect(await screen.findByRole("heading", { name: "Did you work during this period?" })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText(/I'll add them later/));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(await screen.findByText("Unemployment days")).toBeTruthy();
+    expect(mocked.saveSetup).toHaveBeenCalledTimes(1); // the answer, never a skip on top
+  });
+
+  it("I have my EAD card: Escape on the jobs step only closes; the saved answer is not overwritten by a skip", async () => {
+    renderPage();
+    await choose("I have my EAD card");
+    fireEvent.change(dateField("Start date"), { target: { value: "2026-10-01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save and see my timeline" }));
+    const dialog = (await screen.findByRole("dialog", { name: "Did you work during this period?" })) as HTMLDialogElement;
+    dialog.dispatchEvent(new Event("cancel"));
+    dialog.close();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocked.saveSetup).toHaveBeenCalledTimes(1);
+    expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "have_ead" });
   });
 
   it("I have my EAD card: if the period is refused, nothing is saved and the reason shows", async () => {
