@@ -35,10 +35,10 @@ Every error has one shape:
 | 409 | `already_in_status` | Status change to the current status with neither a note nor a close reason. A safety net: the web app never sends this |
 | 409 | `last_event` | Deleting the only timeline entry of an application |
 | 409 | `too_many_interviews` | Adding a 51st interview to an application |
-| 409 | `period_overlap` | An OPT or STEM OPT period (created or edited) would share a day with another OPT or STEM OPT period |
+| 409 | `period_overlap` | An OPT, STEM OPT or pre-completion OPT period (created or edited) would share a day with another period of those types |
 | 409 | `too_many_periods` | Adding a 21st authorization period |
 | 409 | `too_many_jobs` | Adding a 51st job to a period |
-| 422 | `period_too_long` | An OPT period longer than 18 months or a STEM OPT period longer than 30 (calendar months; exactly 18 or 30 is fine), on create or edit. An app choice, not a government rule: "That's longer than any OPT period we know of. Check the dates on your EAD card." (with the real type) |
+| 422 | `period_too_long` | An OPT or pre-completion OPT period longer than 24 months, or a STEM OPT period longer than 36 (calendar months; exactly 24 or 36 is fine), on create or edit. An app choice, not a government rule: "That's longer than any OPT period we know of. Check the dates on your EAD card." (with the real type, "pre-completion OPT" in lower case). CPT and Other have no length limit |
 | 422 | `job_outside_period` | A job (created or edited) shares no day with its period. The message names the period: "These dates are outside your OPT period (Dec 22, 2025 – Dec 21, 2026). Pick dates inside it." |
 | 500 | `internal` | Server bug. Details are logged, never returned |
 
@@ -142,7 +142,7 @@ Immigration data. Owner-only: every route filters by the caller (jobs through th
 
 Dates are calendar days (`YYYY-MM-DD`), real dates between `2000-01-01` and `2100-12-31`; an end date (when set) is on or after the start. On a PATCH that sends only one date, the merged values are checked (`400` on `endDate`).
 
-**OPT and STEM OPT periods may not overlap each other** (`409 period_overlap`), on create and on every edit (dates, clearing the end date, or changing the type). An open end date runs forever, so it overlaps every later OPT or STEM OPT period; the message says which period clashes and, for an open end, which end date to set. A rejected edit changes nothing. CPT and Other periods may overlap anything. Period writes lock the user's profile row, so two overlapping periods sent at once cannot both be saved.
+**OPT, STEM OPT and pre-completion OPT periods may not overlap each other** (`409 period_overlap`), on create and on every edit (dates, clearing the end date, or changing the type): "These dates overlap your pre-completion OPT period (Jun 1, 2026 to Aug 31, 2026). OPT periods cannot overlap, including pre-completion OPT and STEM OPT." An open end date runs forever, so it overlaps every later period of those types; the message says which period clashes and, for an open end, which end date to set. A rejected edit changes nothing. CPT and Other periods may overlap anything. Period writes lock the user's profile row, so two overlapping periods sent at once cannot both be saved.
 
 #### `GET /authorization`
 `200 { enabled, setup, periods: AuthorizationPeriodWithJobs[] }`: periods by `startDate`, each with `jobs` by `startDate`. `enabled` is `profiles.authorization_enabled`. `setup` is the first-visit answers (`AuthorizationSetup`) or `null` until they are answered or skipped.
@@ -162,16 +162,18 @@ Every column is written each time, so switching situation clears the dates the n
 #### `POST /authorization/periods`
 | Field | Rule |
 |---|---|
-| `type` | required; `opt`, `stem_opt`, `cpt`, `other` |
+| `type` | required; `opt`, `stem_opt`, `cpt`, `other`, `pre_completion_opt` |
 | `startDate` | required |
 | `endDate` | optional or null (not known yet) |
 | `note` | optional or null; up to 2000 characters; blank counts as none |
+| `employer` | **CPT only, required for CPT** ("Enter the employer."); trimmed, 1–200 characters |
+| `workSchedule` | `full_time` or `part_time`; **CPT and pre-completion OPT only, required for them** ("Choose full-time or part-time.") |
 | `priorUnemploymentDays` | optional or null; integer 0–90; **STEM OPT periods only** (400 otherwise; database CHECKs too). The unemployment days used before this STEM period, as the user typed them. Used only when no OPT period is paired with it; unknown (null) is never treated as 0 |
 
-`201` with the period and `jobs: []`. `409 too_many_periods` past 20 per user, `409 period_overlap`.
+For CPT, `endDate` is required ("Enter the end date."). `201` with the period and `jobs: []`. `409 too_many_periods` past 20 per user, `409 period_overlap`.
 
 #### `PATCH /authorization/periods/:id`
-Same fields, all optional; `null` clears `endDate`, `note` and `priorUnemploymentDays`. `type` can change only while the period has no jobs (`400` on `type`). `priorUnemploymentDays` is checked against the type the period will have (`400` on that field if not STEM OPT); changing a STEM OPT period to another type clears it. An empty body is `400`. `200` with the period (without jobs).
+Same fields, all optional; `null` clears `endDate`, `note` and `priorUnemploymentDays`. `type` can change only while the period has no jobs (`400` on `type`). `priorUnemploymentDays` is checked against the type the period will have (`400` on that field if not STEM OPT); changing a STEM OPT period to another type clears it. `employer` and `workSchedule` can be set or changed (checked against the type the period will have) but never cleared (`null` is `400`), and a CPT end date cannot be cleared. A CPT period saved before these fields existed keeps its nulls until they are set. A type change drops what the new type cannot have; changing into CPT needs `employer`, `workSchedule` and an end date, into pre-completion OPT needs `workSchedule`. An empty body is `400`. `200` with the period (without jobs).
 
 #### `DELETE /authorization/periods/:id`
 `204`; its jobs go too (`ON DELETE CASCADE`). `404` the second time.
@@ -190,7 +192,7 @@ Deletes all of the caller's periods, jobs and setup answers, in one transaction.
 | `paid` | required boolean (no pay amount is stored) |
 | `relatedToField` | required boolean |
 
-A job must share at least one day with its period (`422 job_outside_period` otherwise, also on edit); it may start before or run past the period, and only the days inside count. Editing the period itself is never refused because of its jobs (a job left outside is kept and not counted). `201` with the job. `409 too_many_jobs` past 50 per period (counted with the period row locked).
+Only OPT and STEM OPT periods take jobs: any other type is `400` ("Jobs can be added only to OPT and STEM OPT periods."). A job must share at least one day with its period (`422 job_outside_period` otherwise, also on edit); it may start before or run past the period, and only the days inside count. Editing the period itself is never refused because of its jobs (a job left outside is kept and not counted). `201` with the job. `409 too_many_jobs` past 50 per period (counted with the period row locked).
 
 #### `PATCH /authorization/periods/:id/jobs/:jobId`
 Same fields, optional; `null` clears `jobTitle` and `endDate`. Empty body `400`. `200` with the job.
@@ -206,7 +208,7 @@ ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduled
 ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
 Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, createdAt, updatedAt }
-AuthorizationPeriod = { id, type, startDate, endDate, note, priorUnemploymentDays, createdAt, updatedAt }   // no userId, no limit
+AuthorizationPeriod = { id, type, startDate, endDate, note, priorUnemploymentDays, employer, workSchedule, createdAt, updatedAt }   // no userId, no limit
 AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: EmploymentRecord[] }
 EmploymentRecord = { id, employer, jobTitle, startDate, endDate, hoursPerWeek, paid, relatedToField, createdAt, updatedAt }
 AuthorizationSetup = { situation, programEndDate, requestedStartDate, skippedAt, updatedAt }   // situation null when skipped
