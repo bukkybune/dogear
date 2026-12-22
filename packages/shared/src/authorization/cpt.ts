@@ -4,7 +4,7 @@
 // (RULE_BASIS.cptYearDays), and the months are an estimate. The page always
 // says "estimate, confirm with your DSO".
 import type { AuthorizationType, WorkSchedule } from "./constants";
-import { dayNumber, minDay, rangesOverlap, type CalendarDay } from "./days";
+import { addDays, dayNumber, minDay, rangesOverlap, type CalendarDay } from "./days";
 import { CPT_GETTING_CLOSE_DAYS, CPT_YEAR_DAYS } from "./rules";
 
 export type SchedulePeriod = {
@@ -113,3 +113,49 @@ export function cptNotes(period: SchedulePeriod, periods: SchedulePeriod[], prog
 
 export const preCompletionNotes = (period: SchedulePeriod, programEnd: CalendarDay | null): ScheduleNote[] =>
   endsAfter(period, programEnd);
+
+// --- Months of OPT left after pre-completion OPT (stage 3 follow-up) ------------
+
+// 12 months of OPT (365 days, as above) minus every pre-completion OPT period
+// on file, whichever was added first. Never below 0, computed on the fly,
+// never stored. The degree level is not tracked, so this only ever warns: a
+// pre-completion period at another level, or cap-gap, makes a longer OPT
+// right. Null without pre-completion OPT.
+export type OptMonthsLeft = { usedTenths: number; leftTenths: number; daysLeft: number };
+
+export function optMonthsLeft(periods: SchedulePeriod[], today: CalendarDay): OptMonthsLeft | null {
+  const used = preCompletionUsed(periods, today);
+  if (used === null) return null;
+  const usedTenths = used.tenths;
+  return {
+    usedTenths,
+    leftTenths: Math.max(0, 120 - usedTenths),
+    // Whole days; half a day of part-time rounds the days left down.
+    daysLeft: Math.max(0, Math.floor((2 * 365 - used.halfDays) / 2)),
+  };
+}
+
+// The OPT end the Add form suggests: start + days left - 1 day (none at 0).
+export const suggestedOptEndAfterPre = (start: CalendarDay, daysLeft: number): CalendarDay | null =>
+  daysLeft > 0 ? addDays(start, daysLeft - 1) : null;
+
+// The form's warning: an end past the suggested one, or any OPT at 0 left.
+export function optEndTooLong(start: CalendarDay, end: CalendarDay | null, daysLeft: number): boolean {
+  if (daysLeft === 0) return true;
+  return end !== null && end > addDays(start, daysLeft - 1);
+}
+
+// The OPT card's warning, for an OPT longer than the months left. Needs an
+// end date ("This OPT is 12 months"). OPT only: STEM never gets it.
+export function optMonthsLeftNote(
+  period: SchedulePeriod,
+  periods: SchedulePeriod[],
+  today: CalendarDay,
+): { optTenths: number; usedTenths: number; leftTenths: number } | null {
+  if (period.type !== "opt" || period.endDate === null) return null;
+  const left = optMonthsLeft(periods, today);
+  if (left === null) return null;
+  const optDays = dayNumber(period.endDate) - dayNumber(period.startDate) + 1;
+  if (optDays <= left.daysLeft) return null;
+  return { optTenths: monthsTenths(2 * optDays), usedTenths: left.usedTenths, leftTenths: left.leftTenths };
+}

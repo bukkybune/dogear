@@ -9,6 +9,10 @@ import {
   createPeriodSchema,
   EMPLOYER_MAX,
   findBaseOpt,
+  formatMonths,
+  optEndTooLong,
+  optMonthsLeft,
+  suggestedOptEndAfterPre,
   isCalendarDay,
   jobOutsidePeriodMessage,
   jobOverlapsPeriod,
@@ -33,6 +37,7 @@ import {
   type AuthorizationType,
   type CalendarDay,
   type EmploymentRecord,
+  type OptMonthsLeft,
   type SourceKey,
   type UpdatePeriodInput,
   type WorkSchedule,
@@ -98,8 +103,13 @@ const LENGTH_WARNING = {
 
 const END_FROM_STEM_HINT = "Your OPT usually ends the day before STEM OPT starts. Check your EAD card.";
 const CPT_DSO_NOTE = "Your DSO must authorize CPT before you start. You cannot start before the start date on your I-20.";
-const OPT_AFTER_PRE_HINT =
-  "You had pre-completion OPT. If it was at the same degree level, your OPT is shorter than 12 months. Check your EAD card.";
+// docs/mockups/Add OPT · months left after pre-completion OPT. Numbers are
+// computed (one decimal, ".0" dropped); never blocking.
+const monthsText = (tenths: number) => `${formatMonths(tenths)} ${tenths === 10 ? "month" : "months"}`;
+const optAfterPreHint = (left: OptMonthsLeft) =>
+  `You had pre-completion OPT (about ${monthsText(left.usedTenths)}). If it was at the same degree level, you have about ${monthsText(left.leftTenths)} of OPT left. Check your EAD card.`;
+const optTooLongWarning = (left: OptMonthsLeft) =>
+  `This OPT is longer than the ${monthsText(left.leftTenths)} you may have left. If your pre-completion OPT was at a different degree level, or your end date is for cap-gap, keep your dates. Check your EAD card.`;
 const SCHEDULE_HELP: Partial<Record<AuthorizationType, string>> = {
   cpt: "Full-time is more than 20 hours a week. Your I-20 says which.",
   pre_completion_opt: "Part-time while school is in session.",
@@ -390,6 +400,14 @@ function PeriodForm({
   function suggestEnd(nextType: AuthorizationType, nextStart: string) {
     if (endDate !== "" && !endSuggested) return; // never replace a typed date
     let suggestion = suggestedEndDate(nextType, nextStart);
+    // After pre-completion OPT, an OPT is suggested only the days left (none
+    // at 0). Computed here, not from the render's value, so a type change
+    // from step 1 uses it too.
+    const left = nextType === "opt" ? optMonthsLeft(periods.filter((p) => p.id !== editing?.id), today) : null;
+    if (suggestion !== null && left !== null) {
+      const capped = suggestedOptEndAfterPre(nextStart, left.daysLeft);
+      suggestion = capped === null ? null : capped < suggestion ? capped : suggestion;
+    }
     // An OPT ends no later than the day before a STEM period that overlaps
     // the suggested dates; if that day falls before the start, nothing is
     // suggested. (A STEM period that ended before this start is ignored.)
@@ -415,11 +433,20 @@ function PeriodForm({
     type === "stem_opt" && isCalendarDay(startDate) ? findBaseOpt({ type, startDate, endDate: endDate || null }, others) : null;
   const pairedOptDays = pairedOpt ? countUnemployment({ ...pairedOpt, type: "opt" }, pairedOpt.jobs, today).used : null;
   const secondOpt = type === "opt" && others.some((p) => p.type === "opt");
-  const afterPreCompletion = type === "opt" && others.some((p) => p.type === "pre_completion_opt");
+  // Months of OPT left after pre-completion OPT (null without it, or not OPT).
+  const monthsLeft = type === "opt" ? optMonthsLeft(others, today) : null;
+  const tooLong = monthsLeft !== null && (monthsLeft.daysLeft === 0 || (isCalendarDay(startDate) && optEndTooLong(startDate, endDate || null, monthsLeft.daysLeft)));
   const limitHelp =
     LIMIT_TEXT[type].help + (type === "opt" && showStemTotal(others, endDate || null, today) ? STEM_TOTAL_HELP : "");
   const startHelp = type === "cpt" ? "Use the start date on your I-20." : counted || type === "pre_completion_opt" ? "Use the start date on your EAD card." : undefined;
-  const endHelp = type === "cpt" ? "Use the end date on your I-20." : endSuggested && endDate ? "Check your EAD card. It can be shorter." : undefined;
+  const endHelp =
+    type === "cpt"
+      ? "Use the end date on your I-20."
+      : monthsLeft && endSuggested && endDate
+        ? "Suggested from the months left. Change it if your EAD card says otherwise."
+        : (endSuggested || monthsLeft) && endDate
+          ? "Check your EAD card. It can be shorter."
+          : undefined;
   const scheduleHelp = SCHEDULE_HELP[type];
 
   return (
@@ -506,7 +533,8 @@ function PeriodForm({
       </Field>
 
       {type === "cpt" && <p className="form-wide setup-note">{CPT_DSO_NOTE}</p>}
-      {afterPreCompletion && <p className="form-wide setup-note">{OPT_AFTER_PRE_HINT}</p>}
+      {monthsLeft && <p className="form-wide setup-note">{optAfterPreHint(monthsLeft)}</p>}
+      {monthsLeft && tooLong && <p className="form-wide setup-note">{optTooLongWarning(monthsLeft)}</p>}
 
       {type === "stem_opt" &&
         (pairedOpt ? (

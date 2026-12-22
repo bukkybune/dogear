@@ -262,7 +262,8 @@ describe("the pre-completion form, and OPT after it", () => {
     server.periods = [preOpt];
     renderPage();
     const dialog = await pick("OPT");
-    const HINT = "You had pre-completion OPT. If it was at the same degree level, your OPT is shorter than 12 months. Check your EAD card.";
+    // 82 full-time days: about 2.7 months used, about 9.3 left.
+    const HINT = "You had pre-completion OPT (about 2.7 months). If it was at the same degree level, you have about 9.3 months of OPT left. Check your EAD card.";
     expect(within(dialog).getByText(HINT)).toBeTruthy();
     cleanup();
     server.periods = [acme];
@@ -546,5 +547,85 @@ describe("'Full-time CPT so far' only when there is full-time CPT (or a row that
     renderPage();
     const card = await screen.findByRole("region", { name: "Full-time CPT so far" });
     expect(within(card).getByText("1 CPT period without full-time or part-time is not included.")).toBeTruthy();
+  });
+});
+
+describe("Part A: months of OPT left after pre-completion OPT (docs/mockups/Add OPT · months left after pre-completion OPT)", () => {
+  // Jun 1, 2025 to Mar 31, 2026: 304 full-time days, about 10 months; 61 days left.
+  const tenMonths = period("pre-10", "pre_completion_opt", "2025-06-01", "2026-03-31", { workSchedule: "full_time" });
+  const HINT = "You had pre-completion OPT (about 10 months). If it was at the same degree level, you have about 2 months of OPT left. Check your EAD card.";
+  const TOO_LONG =
+    "This OPT is longer than the 2 months you may have left. If your pre-completion OPT was at a different degree level, or your end date is for cap-gap, keep your dates. Check your EAD card.";
+
+  it("1. the suggested end uses the months left, with the hint and the mockup's help", async () => {
+    server.periods = [tenMonths];
+    renderPage();
+    const dialog = await pick("OPT");
+    expect(within(dialog).getByText(HINT)).toBeTruthy();
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
+    expect(field(dialog, "End date").value).toBe("2027-04-02"); // Feb 1 + 61 days - 1
+    expect(helpOf(dialog, "End date")).toBe("Suggested from the months left. Change it if your EAD card says otherwise.");
+    expect(within(dialog).queryByText(TOO_LONG)).toBeNull();
+  });
+
+  it("2. a longer typed end date: the warning, the typed date kept, saving not blocked", async () => {
+    server.periods = [tenMonths];
+    renderPage();
+    const dialog = await pick("OPT");
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
+    fireEvent.change(field(dialog, "End date"), { target: { value: "2028-01-31" } });
+    expect(field(dialog, "End date").value).toBe("2028-01-31");
+    expect(helpOf(dialog, "End date")).toBe("Check your EAD card. It can be shorter.");
+    expect(within(dialog).getByText(TOO_LONG)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save period" }));
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ type: "opt", endDate: "2028-01-31" })));
+  });
+
+  it("0 months left: no end date suggested, and the warning", async () => {
+    server.periods = [period("pre-12", "pre_completion_opt", "2025-06-01", "2026-05-31", { workSchedule: "full_time" })];
+    renderPage();
+    const dialog = await pick("OPT");
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
+    expect(field(dialog, "End date").value).toBe("");
+    expect(within(dialog).getByText(/This OPT is longer than the 0 months you may have left\./)).toBeTruthy();
+  });
+
+  it("part-time counts as half: a year of part-time leaves about 6 months", async () => {
+    server.periods = [period("pre-pt", "pre_completion_opt", "2025-09-01", "2026-08-31", { workSchedule: "part_time" })];
+    renderPage();
+    const dialog = await pick("OPT");
+    expect(within(dialog).getByText(/You had pre-completion OPT \(about 6 months\)\. If it was at the same degree level, you have about 6 months of OPT left\./)).toBeTruthy();
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
+    expect(field(dialog, "End date").value).toBe("2027-08-01"); // 182 days
+  });
+
+  it("no pre-completion OPT: no hint, the usual 12-month suggestion", async () => {
+    server.periods = [acme];
+    renderPage();
+    const dialog = await pick("OPT");
+    expect(within(dialog).queryByText(/You had pre-completion OPT/)).toBeNull();
+    fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
+    expect(field(dialog, "End date").value).toBe("2028-01-31");
+  });
+
+  const CARD_NOTE =
+    "This OPT is 12 months. Your pre-completion OPT used about 10 of your 12, so about 2 months are left at the same degree level. Check your EAD card.";
+  const fullOpt = period("opt-12", "opt", "2027-02-01", "2028-01-31");
+
+  it.each([
+    ["OPT added first", [fullOpt, tenMonths]],
+    ["pre-completion added first", [tenMonths, fullOpt]],
+  ])("the OPT card warns, %s", async (_label, periods) => {
+    server.periods = periods;
+    renderPage();
+    const card = await screen.findByRole("article", { name: "OPT, Feb 1, 2027 – Jan 31, 2028" });
+    expect(within(card).getByText(CARD_NOTE)).toBeTruthy();
+  });
+
+  it("no card warning for an OPT that fits, without pre-completion, or on STEM OPT", async () => {
+    server.periods = [period("opt-short", "opt", "2027-02-01", "2027-04-02"), tenMonths, period("stem", "stem_opt", "2027-04-03", "2029-04-02")];
+    renderPage();
+    await screen.findByRole("article", { name: "OPT, Feb 1 – Apr 2, 2027" });
+    expect(screen.queryByText(/Your pre-completion OPT used about/)).toBeNull();
   });
 });

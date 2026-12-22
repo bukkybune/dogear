@@ -4,6 +4,7 @@ import {
   cptNotes,
   explainJob,
   formatMonths,
+  optMonthsLeftNote,
   preCompletionNotes,
   preCompletionUsed,
   jobPlacement,
@@ -140,19 +141,29 @@ function JobsSection({
   );
 }
 
+// The OPT card's months-left warning (OPT only, never blocking).
+const monthsOf = (tenths: number) => `${formatMonths(tenths)} ${tenths === 10 ? "month" : "months"}`;
+export function optMonthsLeftText(note: { optTenths: number; usedTenths: number; leftTenths: number }) {
+  const areLeft = note.leftTenths === 10 ? "is left" : "are left";
+  return `This OPT is ${monthsOf(note.optTenths)}. Your pre-completion OPT used about ${formatMonths(note.usedTenths)} of your 12, so about ${monthsOf(note.leftTenths)} ${areLeft} at the same degree level. Check your EAD card.`;
+}
+
 export function OptPeriodCard({
   period,
+  periods = [],
   today,
   onEditPeriod,
   onAddJob,
   onEditJob,
-}: Actions & { period: AuthorizationPeriodWithJobs & { type: "opt" }; today: CalendarDay }) {
+}: Actions & { period: AuthorizationPeriodWithJobs & { type: "opt" }; periods?: AuthorizationPeriodWithJobs[]; today: CalendarDay }) {
   const summary = optSummary(period, today);
   const { count } = summary;
+  const monthsLeftNote = optMonthsLeftNote(period, periods, today);
 
   return (
     <article className="panel auth-period" aria-label={`OPT, ${formatRange(period.startDate, period.endDate)}`}>
       <CardHead period={period} status={STATUS_TEXT[count.status]} onEdit={() => onEditPeriod(period)} />
+      {monthsLeftNote && <p className="setup-note auth-card-warning">{optMonthsLeftText(monthsLeftNote)}</p>}
 
       <p className="auth-period-count">
         <span className="auth-mid-number">

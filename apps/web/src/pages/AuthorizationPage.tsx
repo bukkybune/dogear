@@ -374,7 +374,7 @@ export function AuthorizationPage() {
       <div className="auth-periods">
         {ordered.map((period) =>
           period.type === "opt" ? (
-            <OptPeriodCard key={period.id} period={{ ...period, type: "opt" }} today={today} {...cardActions} />
+            <OptPeriodCard key={period.id} period={{ ...period, type: "opt" }} periods={periods} today={today} {...cardActions} />
           ) : period.type === "stem_opt" ? (
             <StemPeriodCard
               key={period.id}

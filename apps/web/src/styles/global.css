@@ -2651,3 +2651,8 @@ p.field-warning {
 .auth-tile .link-button {
   text-align: left;
 }
+
+/* The OPT card's months-left warning (Part A). */
+.auth-card-warning {
+  margin-top: 12px;
+}

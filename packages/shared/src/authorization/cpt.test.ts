@@ -173,3 +173,80 @@ describe("soft notes (never blocking)", () => {
     expect(preCompletionNotes(pre("2026-06-01", null), "2027-05-15")).toEqual([]);
   });
 });
+
+// --- Part A: months of OPT left after pre-completion OPT -------------------------
+import { optEndTooLong, optMonthsLeft, optMonthsLeftNote, suggestedOptEndAfterPre } from "./cpt";
+
+describe("optMonthsLeft: 12 months minus pre-completion OPT, never below 0, never stored", () => {
+  const today = "2026-12-21";
+  // Jun 1, 2025 to Mar 31, 2026: 304 full-time days, about 10 months.
+  const tenMonths = pre("2025-06-01", "2026-03-31");
+
+  it("is null without pre-completion OPT", () => {
+    expect(optMonthsLeft([opt("2027-02-01", "2028-01-31"), cpt("2026-01-01", "2026-03-31")], today)).toBeNull();
+  });
+
+  it("about 10 used: about 2 left, 61 days", () => {
+    expect(optMonthsLeft([tenMonths], today)).toEqual({ usedTenths: 100, leftTenths: 20, daysLeft: 61 });
+  });
+
+  it("11 months used (334 days): about 1 left, 31 days", () => {
+    expect(optMonthsLeft([pre("2025-06-01", "2026-04-30")], today)).toEqual({ usedTenths: 110, leftTenths: 10, daysLeft: 31 });
+  });
+
+  it("exactly 12 used (365 days): 0 left; more than 12 is still 0", () => {
+    expect(optMonthsLeft([pre("2025-06-01", "2026-05-31")], today)).toEqual({ usedTenths: 120, leftTenths: 0, daysLeft: 0 });
+    expect(optMonthsLeft([pre("2025-01-01", "2026-05-31")], today)).toMatchObject({ leftTenths: 0, daysLeft: 0 });
+  });
+
+  it("part-time counts as half: a year of part-time leaves 6 months (182 days)", () => {
+    expect(optMonthsLeft([pre("2025-09-01", "2026-08-31", "part_time")], today)).toEqual({ usedTenths: 60, leftTenths: 60, daysLeft: 182 });
+  });
+});
+
+describe("suggestedOptEndAfterPre: start + days left - 1 day; none when 0 left", () => {
+  it.each([
+    [61, "2027-02-01", "2027-04-02"],
+    [30, "2027-02-01", "2027-03-02"],
+    [182, "2027-02-01", "2027-08-01"],
+    [365, "2027-02-01", "2028-01-31"],
+    [0, "2027-02-01", null],
+  ] as const)("%i days left from %s: %s", (daysLeft, start, end) => {
+    expect(suggestedOptEndAfterPre(start, daysLeft)).toBe(end);
+  });
+});
+
+describe("optEndTooLong: the dialog's non-blocking warning", () => {
+  it("only past start + days left - 1; always when 0 are left; never without an end", () => {
+    expect(optEndTooLong("2027-02-01", "2027-04-02", 61)).toBe(false);
+    expect(optEndTooLong("2027-02-01", "2027-04-03", 61)).toBe(true);
+    expect(optEndTooLong("2027-02-01", null, 61)).toBe(false);
+    expect(optEndTooLong("2027-02-01", null, 0)).toBe(true);
+    expect(optEndTooLong("2027-02-01", "2027-02-01", 0)).toBe(true);
+  });
+});
+
+describe("optMonthsLeftNote: the OPT card's warning, in either entry order", () => {
+  const today = "2026-12-21";
+  const tenMonths = pre("2025-06-01", "2026-03-31");
+  const fullOpt = opt("2027-02-01", "2028-01-31"); // 12 months
+
+  it("a 12-month OPT after about 10 months of pre-completion: 12, 10 and 2", () => {
+    expect(optMonthsLeftNote(fullOpt, [fullOpt, tenMonths], today)).toEqual({ optTenths: 120, usedTenths: 100, leftTenths: 20 });
+    // Added the other way round: the same.
+    expect(optMonthsLeftNote(fullOpt, [tenMonths, fullOpt], today)).toEqual({ optTenths: 120, usedTenths: 100, leftTenths: 20 });
+  });
+
+  it("no note when the OPT fits the days left, without pre-completion, without an end date, or for STEM", () => {
+    expect(optMonthsLeftNote(opt("2027-02-01", "2027-04-02"), [tenMonths], today)).toBeNull();
+    expect(optMonthsLeftNote(fullOpt, [fullOpt], today)).toBeNull();
+    expect(optMonthsLeftNote(opt("2027-02-01", null), [tenMonths], today)).toBeNull();
+    const stem: SchedulePeriod = { type: "stem_opt", startDate: "2027-02-01", endDate: "2029-01-31", workSchedule: null };
+    expect(optMonthsLeftNote(stem, [stem, tenMonths], today)).toBeNull();
+  });
+
+  it("0 left: any OPT gets the note", () => {
+    const all = pre("2025-06-01", "2026-05-31");
+    expect(optMonthsLeftNote(opt("2027-02-01", "2027-02-28"), [all], today)).toEqual({ optTenths: 9, usedTenths: 120, leftTenths: 0 });
+  });
+});

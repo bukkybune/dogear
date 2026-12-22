@@ -339,3 +339,36 @@ describe("jobs saved on CPT or Other before stage 3 are kept", () => {
     }
   });
 });
+
+describe("months of OPT left after pre-completion OPT: computed on the client, never stored, never blocking", () => {
+  it("a 12-month OPT after about 10 months of pre-completion OPT saves, in either order; no new fields; nothing logged", async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk, _e, done) {
+        lines.push(chunk.toString());
+        done();
+      },
+    });
+    const logged = buildApp({ logger: { ...loggerOptions, stream } });
+    const tenMonths = { type: "pre_completion_opt", startDate: "2025-06-01", endDate: "2026-03-31", workSchedule: "full_time" };
+    const fullOpt = { type: "opt", startDate: "2027-02-01", endDate: "2028-01-31" };
+
+    const opt = await call({ method: "POST", url: "/authorization/periods", body: fullOpt }, logged);
+    expect(opt.statusCode).toBe(201);
+    const pre = await call({ method: "POST", url: "/authorization/periods", body: tenMonths }, logged);
+    expect(pre.statusCode).toBe(201);
+    await call({ method: "GET", url: "/authorization" }, logged);
+    await logged.close();
+
+    const keys = ["createdAt", "employer", "endDate", "id", "jobs", "note", "priorUnemploymentDays", "startDate", "type", "updatedAt", "workSchedule"];
+    expect(Object.keys(opt.json()).sort()).toEqual(keys);
+    for (const p of (await page()).periods) expect(Object.keys(p).sort()).toEqual(keys);
+    const text = lines.join("");
+    for (const secret of ["2027-02-01", "2028-01-31", "2025-06-01", "2026-03-31", "full_time", "months"]) expect(text, secret).not.toContain(secret);
+
+    // The other order: pre-completion first, then the full OPT, still saves.
+    await cleanup();
+    await addPeriod(tenMonths);
+    await addPeriod(fullOpt);
+  });
+});
