@@ -21,8 +21,17 @@ const MARGIN = 8; // from the window's edges
 
 type Side = "right" | "left" | "below" | "above";
 
-function place(card: HTMLElement, anchor: HTMLElement): Side {
-  const a = anchor.getBoundingClientRect();
+// An agenda row's card sits outside the agenda panel, this far past its
+// edge (the mockup's space between the calendar and the card), level with
+// the row; the notch points back at the row across the gap.
+export const AGENDA_GAP = 30;
+
+export function place(card: HTMLElement, anchor: HTMLElement, column?: HTMLElement): Side {
+  const row = anchor.getBoundingClientRect();
+  // Up and down follow the row; left and right follow the panel, when there is one.
+  const across = column?.getBoundingClientRect() ?? row;
+  const a = { top: row.top, height: row.height, bottom: row.bottom, left: across.left, right: across.right };
+  const gap = column ? AGENDA_GAP : GAP;
   const w = card.offsetWidth;
   const h = card.offsetHeight;
   const vw = document.documentElement.clientWidth;
@@ -31,16 +40,16 @@ function place(card: HTMLElement, anchor: HTMLElement): Side {
   let side: Side;
   let left: number;
   let top: number;
-  if (a.right + GAP + w <= vw - MARGIN || a.left - GAP - w >= MARGIN) {
-    side = a.right + GAP + w <= vw - MARGIN ? "right" : "left";
-    left = side === "right" ? a.right + GAP : a.left - GAP - w;
+  if (a.right + gap + w <= vw - MARGIN || a.left - gap - w >= MARGIN) {
+    side = a.right + gap + w <= vw - MARGIN ? "right" : "left";
+    left = side === "right" ? a.right + gap : a.left - gap - w;
     top = clamp(a.top + a.height / 2 - 40, MARGIN, vh - h - MARGIN);
     card.style.setProperty("--cal-notch", `${clamp(a.top + a.height / 2 - top, 18, h - 18)}px`);
   } else {
     side = a.bottom + GAP + h <= vh - MARGIN || a.top - GAP - h < MARGIN ? "below" : "above";
     top = side === "below" ? a.bottom + GAP : a.top - GAP - h;
-    left = clamp(a.left + Math.min(a.width, w) / 2 - w / 2, MARGIN, vw - w - MARGIN);
-    card.style.setProperty("--cal-notch", `${clamp(a.left + a.width / 2 - left, 18, w - 18)}px`);
+    left = clamp(row.left + Math.min(row.width, w) / 2 - w / 2, MARGIN, vw - w - MARGIN);
+    card.style.setProperty("--cal-notch", `${clamp(row.left + row.width / 2 - left, 18, w - 18)}px`);
   }
   card.style.left = `${Math.round(left)}px`;
   card.style.top = `${Math.round(top)}px`;
@@ -105,9 +114,11 @@ export function ItemCard({
       card.style.removeProperty("--cal-notch");
       return;
     }
-    // Beside the whole agenda tile (its Mark done included), or the chip.
-    const box = anchor.closest<HTMLElement>(".cal-tile") ?? anchor;
-    const update = () => setSide(place(card, box));
+    // An agenda row: level with the whole tile, outside the agenda panel.
+    // A month chip: beside the chip.
+    const tile = anchor.closest<HTMLElement>(".cal-tile");
+    const panel = tile ? (anchor.closest<HTMLElement>(".cal-agenda") ?? undefined) : undefined;
+    const update = () => setSide(place(card, tile ?? anchor, panel));
     update();
     window.addEventListener("resize", update);
     window.addEventListener("scroll", update, true);
