@@ -249,6 +249,11 @@ export const RULE_BASIS = {
     quote: "DHS grants the STEM OPT 24-month extension for a fixed and uninterrupted period of 24 consecutive months.",
     note: "The form warns (never blocks) when a STEM OPT period is longer than 24 months: \"STEM OPT usually lasts 24 months or less. Check your EAD card.\"",
   },
+  periodMaxLength: {
+    status: "app_choice",
+    sources: [],
+    note: "Dogear refuses an OPT period longer than 18 months or a STEM OPT period longer than 30 (12 or 24 months plus room for a cap-gap extension): \"That's longer than any OPT period we know of. Check the dates on your EAD card.\" Not a government rule.",
+  },
   prefillEndDate: {
     status: "app_choice",
     sources: [],
@@ -319,6 +324,12 @@ export const RULE_BASIS = {
 // the form (start + months - 1 day). The EAD card decides; the user can
 // change it, and only what is in the field is saved.
 export const PERIOD_LENGTH_MONTHS = { opt: 12, stem_opt: 24 } as const;
+
+// App choice, not a government rule: the longest period Dogear accepts at
+// all (a firm limit, 422 period_too_long). OPT is 12 months; 18 leaves room
+// for a cap-gap extension. STEM OPT is 24 months; 30 leaves the same room.
+// Between 12 and 18 (or 24 and 30) months the form only warns.
+export const PERIOD_MAX_MONTHS = { opt: 18, stem_opt: 30 } as const;
 
 // App choice: mention STEM OPT's 150-day total only when it is relevant, that
 // is when a STEM OPT period exists or the OPT ends within this many days.

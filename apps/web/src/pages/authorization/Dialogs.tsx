@@ -3,7 +3,6 @@ import {
   AUTHORIZATION_DATE_MAX,
   AUTHORIZATION_DATE_MIN,
   AUTHORIZATION_RULES,
-  addDays,
   AUTHORIZATION_TYPES,
   countUnemployment,
   createJobSchema,
@@ -15,6 +14,8 @@ import {
   jobOverlapsPeriod,
   jobStartsBeforeOpt,
   periodLengthWarning,
+  periodTooLong,
+  periodTooLongMessage,
   PRIOR_UNEMPLOYMENT_DAYS_MAX,
   HOURS_PER_WEEK_MAX,
   HOURS_PER_WEEK_MIN,
@@ -147,8 +148,10 @@ function PeriodForm({
   const editing = state.mode === "edit" ? state.period : null;
   const [type, setType] = useState<AuthorizationType>(editing?.type ?? (state.mode === "add" ? state.type : "opt"));
   const [startDate, setStartDate] = useState(editing?.startDate ?? "");
-  const endFromStem = state.mode === "add" && state.endBefore ? addDays(state.endBefore, -1) : null;
-  const [endDate, setEndDate] = useState(editing?.endDate ?? endFromStem ?? "");
+  // Adding the OPT a STEM period extends: no date is guessed, but a hint
+  // says where its end usually falls.
+  const addingOptForStem = state.mode === "add" && state.endBefore !== undefined;
+  const [endDate, setEndDate] = useState(editing?.endDate ?? "");
   // True while the end date is our suggestion (start + 12 months - 1 day),
   // not something the user typed. Only then may a new start replace it.
   const [endSuggested, setEndSuggested] = useState(false);
@@ -179,6 +182,12 @@ function PeriodForm({
       note: note.trim() || null,
       ...(priorUnemploymentDays !== undefined && { priorUnemploymentDays }),
     };
+    // The firm length limit (the API checks too): longer than 18 months
+    // (OPT) or 30 (STEM OPT) is refused; between, the form only warns.
+    if (periodTooLong(type, startDate, endDate || null)) {
+      setFormError(periodTooLongMessage(type));
+      return;
+    }
     const check = (editing ? updatePeriodSchema : createPeriodSchema).safeParse(input);
     if (!check.success) {
       setFieldErrors(toFieldErrors(check.error.issues));
@@ -214,6 +223,8 @@ function PeriodForm({
   // Prefill an empty end date (or replace our own earlier suggestion) when
   // the start date or type changes. Anything the user typed stays.
   function suggestEnd(nextType: AuthorizationType, nextStart: string) {
+    // Adding the OPT for a STEM period: no date is guessed at all.
+    if (addingOptForStem) return;
     if (endDate !== "" && !endSuggested) return;
     const suggestion = suggestedEndDate(nextType, nextStart);
     setEndDate(suggestion ?? "");
@@ -290,7 +301,7 @@ function PeriodForm({
           return warning ? LENGTH_WARNING[warning] : undefined;
         })()}
         help={
-          endFromStem && endDate === endFromStem
+          addingOptForStem
             ? END_FROM_STEM_HINT
             : endSuggested && endDate
               ? "Check your EAD card. It can be shorter."

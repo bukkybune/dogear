@@ -366,7 +366,7 @@ describe("bug fixes from Chrome testing", () => {
     expect(document.activeElement).toBe(before);
   });
 
-  it("1 + 3. 'Add my OPT period' opens the Add dialog with OPT chosen, the end the day before STEM, no start", async () => {
+  it("1 + 3. 'Add my OPT period' opens the Add dialog with OPT chosen, both dates empty, and the hint", async () => {
     server.periods = [stemPeriod(null)];
     renderPage();
     await screen.findByText("Before STEM OPT");
@@ -374,12 +374,13 @@ describe("bug fixes from Chrome testing", () => {
     const add = screen.getByRole("dialog", { name: "Add a period" });
     expect(screen.queryByRole("dialog", { name: "Edit period" })).toBeNull();
     expect((within(add).getByRole("radio", { name: "OPT" }) as HTMLInputElement).checked).toBe(true);
+    // Neither date is guessed; the hint says where the end usually falls.
     expect(field(add, "Start date").value).toBe("");
-    expect(field(add, "End date").value).toBe("2027-01-31"); // STEM starts Feb 1, 2027
+    expect(field(add, "End date").value).toBe("");
     expect(within(add).getByText(OPT_FROM_STEM_HINT)).toBeTruthy();
-    // No other guessed dates: typing a start never replaces this end.
     fireEvent.change(field(add, "Start date"), { target: { value: "2026-02-01" } });
-    expect(field(add, "End date").value).toBe("2027-01-31");
+    expect(field(add, "End date").value).toBe(""); // still not guessed from the start either
+    fireEvent.change(field(add, "End date"), { target: { value: "2027-01-31" } });
     mocked.createPeriod.mockResolvedValue(workedOpt);
     fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
     await waitFor(() =>
@@ -679,5 +680,42 @@ describe("step 3: 'No jobs added yet' (the mockup: OPT Feb 1, 2026 to Jan 31, 20
     const days = await screen.findByRole("region", { name: "Unemployment days" });
     expect(within(days).getByRole("region", { name: "No jobs added yet" })).toBeTruthy();
     expect(within(stemCard()).getByText("No jobs yet. Add one to stop the count from its start date.")).toBeTruthy();
+  });
+});
+
+describe("firm length limit in the form", () => {
+  const TOO_LONG_OPT = "That's longer than any OPT period we know of. Check the dates on your EAD card.";
+
+  async function openAdd(type: "OPT" | "STEM OPT") {
+    server.periods = [];
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add a period" }));
+    const add = screen.getByRole("dialog", { name: "Add a period" });
+    fireEvent.click(within(add).getByRole("radio", { name: type }));
+    return add;
+  }
+
+  it("OPT over 18 months: the message, nothing sent; exactly 18 months saves (with the soft warning)", async () => {
+    const add = await openAdd("OPT");
+    fireEvent.change(field(add, "Start date"), { target: { value: "2026-02-01" } });
+    fireEvent.change(field(add, "End date"), { target: { value: "2027-08-01" } });
+    fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
+    expect(await within(add).findByText(TOO_LONG_OPT)).toBeTruthy();
+    expect(mocked.createPeriod).not.toHaveBeenCalled();
+
+    fireEvent.change(field(add, "End date"), { target: { value: "2027-07-31" } });
+    expect(within(add).getByText("OPT usually lasts 12 months or less. Check your EAD card.")).toBeTruthy();
+    mocked.createPeriod.mockResolvedValue(period("p", "opt", "2026-02-01", "2027-07-31"));
+    fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
+    await waitFor(() => expect(mocked.createPeriod).toHaveBeenCalledWith(expect.objectContaining({ endDate: "2027-07-31" })));
+  });
+
+  it("STEM OPT over 30 months: refused, naming STEM OPT", async () => {
+    const add = await openAdd("STEM OPT");
+    fireEvent.change(field(add, "Start date"), { target: { value: "2027-02-01" } });
+    fireEvent.change(field(add, "End date"), { target: { value: "2029-08-01" } });
+    fireEvent.click(within(add).getByRole("button", { name: "Save period" }));
+    expect(await within(add).findByText("That's longer than any STEM OPT period we know of. Check the dates on your EAD card.")).toBeTruthy();
+    expect(mocked.createPeriod).not.toHaveBeenCalled();
   });
 });

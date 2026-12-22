@@ -38,6 +38,7 @@ Every error has one shape:
 | 409 | `period_overlap` | An OPT or STEM OPT period (created or edited) would share a day with another OPT or STEM OPT period |
 | 409 | `too_many_periods` | Adding a 21st authorization period |
 | 409 | `too_many_jobs` | Adding a 51st job to a period |
+| 422 | `period_too_long` | An OPT period longer than 18 months or a STEM OPT period longer than 30 (calendar months; exactly 18 or 30 is fine), on create or edit. An app choice, not a government rule: "That's longer than any OPT period we know of. Check the dates on your EAD card." (with the real type) |
 | 422 | `job_outside_period` | A job (created or edited) shares no day with its period. The message names the period: "These dates are outside your OPT period (Dec 22, 2025 – Dec 21, 2026). Pick dates inside it." |
 | 500 | `internal` | Server bug. Details are logged, never returned |
 

@@ -5,6 +5,7 @@ import {
   RULES_STALE_AFTER_MONTHS,
   WATCH,
   PERIOD_LENGTH_MONTHS,
+  PERIOD_MAX_MONTHS,
   RULE_BASIS,
   RULES_CHECKED_ON,
   SOURCES,
@@ -34,6 +35,8 @@ describe("authorization rules (checked 2026-12-19)", () => {
       },
     });
     expect(PERIOD_LENGTH_MONTHS).toEqual({ opt: 12, stem_opt: 24 });
+    expect(PERIOD_MAX_MONTHS).toEqual({ opt: 18, stem_opt: 30 });
+    expect(RULE_BASIS.periodMaxLength.status).toBe("app_choice");
     expect(STEM_HINT_DAYS_BEFORE_OPT_END).toBe(90); // D-S7: the STEM window's 90 days
     expect(RULE_BASIS.prefillEndDate.status).toBe("app_choice");
     expect(RULE_BASIS.stemHintTiming.status).toBe("app_choice");

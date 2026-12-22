@@ -582,3 +582,64 @@ describe("job dates against the period", () => {
     }
   });
 });
+
+describe("firm length limit (period_too_long): OPT 18 months, STEM OPT 30", () => {
+  const TOO_LONG_OPT = "That's longer than any OPT period we know of. Check the dates on your EAD card.";
+  const post = (body: Record<string, unknown>, token = tokenA) => call({ method: "POST", url: "/authorization/periods", body, token });
+
+  it("OPT: exactly 18 months saves; one day more is 422 period_too_long, nothing saved", async () => {
+    expect((await post({ type: "opt", startDate: "2026-02-01", endDate: "2027-07-31" })).statusCode).toBe(201);
+    await cleanup();
+    const res = await post({ type: "opt", startDate: "2026-02-01", endDate: "2027-08-01" });
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toEqual({ error: { code: "period_too_long", message: TOO_LONG_OPT } });
+    expect((await page()).periods).toEqual([]);
+  });
+
+  it("STEM OPT: exactly 30 months saves; one day more is refused, naming STEM OPT", async () => {
+    expect((await post({ type: "stem_opt", startDate: "2027-02-01", endDate: "2029-07-31" })).statusCode).toBe(201);
+    await cleanup();
+    const res = await post({ type: "stem_opt", startDate: "2027-02-01", endDate: "2029-08-01" });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().error).toEqual({
+      code: "period_too_long",
+      message: "That's longer than any STEM OPT period we know of. Check the dates on your EAD card.",
+    });
+  });
+
+  it("between 12 and 18 months (OPT) saves", async () => {
+    expect((await post({ type: "opt", startDate: "2026-02-01", endDate: "2027-04-30" })).statusCode).toBe(201);
+  });
+
+  it("on edit: moving either date past the limit is refused, and the period stays as it was", async () => {
+    const created = (await post({ type: "opt", startDate: "2026-02-01", endDate: "2027-01-31" })).json();
+    for (const body of [{ endDate: "2027-08-01" }, { startDate: "2025-01-01" }]) {
+      const res = await call({ method: "PATCH", url: `/authorization/periods/${created.id}`, body });
+      expect(res.statusCode, JSON.stringify(body)).toBe(422);
+      expect(res.json().error.code).toBe("period_too_long");
+    }
+    expect((await page()).periods[0]).toMatchObject({ startDate: "2026-02-01", endDate: "2027-01-31" });
+  });
+
+  it("another user gets 404, never the 422", async () => {
+    const created = (await post({ type: "opt", startDate: "2026-02-01", endDate: "2027-01-31" })).json();
+    const res = await call({ method: "PATCH", url: `/authorization/periods/${created.id}`, body: { endDate: "2027-08-01" }, token: tokenB });
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("no dates in the logs on a 422", async () => {
+    const lines: string[] = [];
+    const stream = new Writable({ write(chunk, _e, done) { lines.push(chunk.toString()); done(); } });
+    const logged = buildApp({ logger: { ...loggerOptions, stream } });
+    await logged.inject({
+      method: "POST",
+      url: "/authorization/periods",
+      headers: { ...bearer(tokenA), "content-type": "application/json" },
+      payload: JSON.stringify({ type: "opt", startDate: "2026-02-01", endDate: "2027-08-01" }),
+    });
+    await logged.close();
+    const text = lines.join("");
+    expect(text).toContain('"statusCode":422');
+    for (const value of ["2026-02-01", "2027-08-01", "longer than"]) expect(text, value).not.toContain(value);
+  });
+});

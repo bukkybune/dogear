@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addMonths, addMonthsClamped } from "./days";
-import { periodLengthWarning, rulesAge, showStemTotal, stemWindow, suggestedEndDate } from "./periods";
+import { periodLengthWarning, periodTooLong, rulesAge, showStemTotal, stemWindow, suggestedEndDate } from "./periods";
 
 describe("addMonths", () => {
   it("keeps the day, and rolls over a day the month lacks", () => {
@@ -98,5 +98,25 @@ describe("periodLengthWarning (soft: never blocks saving)", () => {
     expect(periodLengthWarning("cpt", "2026-01-01", "2030-01-01")).toBeNull();
     expect(periodLengthWarning("opt", "2026-02-01", null)).toBeNull();
     expect(periodLengthWarning("opt", "2026-02-0", "2028-01-01")).toBeNull();
+  });
+});
+
+describe("periodTooLong (firm limit, an app choice: OPT 18 months, STEM OPT 30, calendar months)", () => {
+  it("OPT: exactly 18 months saves (Feb 1, 2026 to Jul 31, 2027); one day more is refused", () => {
+    expect(periodTooLong("opt", "2026-02-01", "2027-07-31")).toBe(false);
+    expect(periodTooLong("opt", "2026-02-01", "2027-08-01")).toBe(true);
+    expect(periodTooLong("opt", "2026-02-01", "2027-02-01")).toBe(false); // over 12: warned, still allowed
+  });
+
+  it("STEM OPT: exactly 30 months saves (Feb 1, 2027 to Jul 31, 2029); one day more is refused", () => {
+    expect(periodTooLong("stem_opt", "2027-02-01", "2029-07-31")).toBe(false);
+    expect(periodTooLong("stem_opt", "2027-02-01", "2029-08-01")).toBe(true);
+    expect(periodTooLong("stem_opt", "2027-02-01", "2029-02-01")).toBe(false); // over 24: warned, still allowed
+  });
+
+  it("only when both dates are present, and never for CPT or Other", () => {
+    expect(periodTooLong("opt", "2026-02-01", null)).toBe(false);
+    expect(periodTooLong("cpt", "2020-01-01", "2030-01-01")).toBe(false);
+    expect(periodTooLong("other", "2020-01-01", "2030-01-01")).toBe(false);
   });
 });

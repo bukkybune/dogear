@@ -2525,3 +2525,7 @@ p.field-warning {
 .auth-nojobs .auth-small {
   margin: 0 0 10px;
 }
+
+.jobs-step-actions {
+  margin-top: 16px;
+}

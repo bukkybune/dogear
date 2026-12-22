@@ -9,6 +9,8 @@ import {
   jobOutsidePeriodMessage,
   jobOverlapsPeriod,
   NON_OVERLAPPING_TYPES,
+  periodTooLong,
+  periodTooLongMessage,
   rangesOverlap,
   type AuthorizationResponse,
   type AuthorizationSetup,
@@ -175,6 +177,12 @@ async function assertNoOverlap(
   );
 }
 
+// The firm length limit (an app choice: OPT 18 months, STEM OPT 30), on
+// create and on edit, after ownership is checked.
+function assertNotTooLong(type: AuthorizationType, startDate: CalendarDay, endDate: CalendarDay | null) {
+  if (periodTooLong(type, startDate, endDate)) throw new ApiError(422, "period_too_long", periodTooLongMessage(type));
+}
+
 const toPeriod = (row: typeof authorizationPeriods.$inferSelect) => ({
   id: row.id,
   type: row.type,
@@ -199,6 +207,7 @@ export async function createPeriod(db: Db, userId: string, input: CreatePeriod) 
     }
 
     const endDate = input.endDate ?? null;
+    assertNotTooLong(input.type, input.startDate, endDate);
     await assertNoOverlap(tx, userId, { type: input.type, startDate: input.startDate, endDate });
 
     const [row] = await tx
@@ -234,6 +243,7 @@ export async function updatePeriod(db: Db, userId: string, periodId: string, inp
       endDate: input.endDate === undefined ? current.endDate : input.endDate,
     };
     if (next.endDate !== null && next.endDate < next.startDate) throw endBeforeStart();
+    assertNotTooLong(next.type, next.startDate, next.endDate);
 
     // The rules for a period's jobs depend on its type, so the type is fixed
     // once it has jobs.
