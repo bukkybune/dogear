@@ -4,6 +4,7 @@ import { AuthProvider } from "./auth/AuthProvider";
 import { RedirectIfSignedIn, RequireAuth } from "./auth/guards";
 import { AppShell } from "./layout/AppShell";
 import { AuthorizationPage } from "./pages/AuthorizationPage";
+import { CalendarPage } from "./pages/CalendarPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { queryClient } from "./lib/query";
 import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
@@ -39,6 +40,7 @@ const router = createBrowserRouter([
             // The drawer opens over the table: Back closes it.
             children: [{ path: ":id", element: <ApplicationDrawer /> }],
           },
+          { path: "/calendar", element: <CalendarPage /> },
           { path: "/authorization", element: <AuthorizationPage /> },
           { path: "/settings", element: <SettingsPage /> },
         ],

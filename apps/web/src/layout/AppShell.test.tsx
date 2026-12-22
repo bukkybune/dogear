@@ -58,7 +58,7 @@ const links = () => within(screen.getByRole("navigation", { name: "Main" })).que
 describe("sidebar", () => {
   it("shows Authorization while the module is on", async () => {
     renderShell();
-    await waitFor(() => expect(links()).toEqual(["Tracker", "Authorization", "Settings"]));
+    await waitFor(() => expect(links()).toEqual(["Tracker", "Calendar", "Authorization", "Settings"]));
   });
 
   it("has no Authorization link while the module is hidden", async () => {
@@ -66,16 +66,16 @@ describe("sidebar", () => {
     renderShell();
     await screen.findByRole("switch", { name: "Show Authorization" });
     await waitFor(() => expect(mocked.getMe).toHaveBeenCalled());
-    await waitFor(() => expect(links()).toEqual(["Tracker", "Settings"]));
+    await waitFor(() => expect(links()).toEqual(["Tracker", "Calendar", "Settings"]));
   });
 
   it("never flashes the link before /me answers", async () => {
     mocked.getMe.mockImplementation(() => new Promise((resolve) => (release = () => resolve({ id: "u", email: null, profile: { name: null, targetRoles: [], authorizationEnabled: false, createdAt: "" } }))));
     renderShell();
-    expect(links()).toEqual(["Tracker", "Settings"]);
+    expect(links()).toEqual(["Tracker", "Calendar", "Settings"]);
     release();
     await waitFor(() => expect(mocked.getMe).toHaveBeenCalled());
-    expect(links()).toEqual(["Tracker", "Settings"]);
+    expect(links()).toEqual(["Tracker", "Calendar", "Settings"]);
   });
 
   it("the Settings switch adds and removes the link right away", async () => {
@@ -83,8 +83,8 @@ describe("sidebar", () => {
     await waitFor(() => expect(links()).toContain("Authorization"));
     const toggle = screen.getByRole("switch", { name: "Show Authorization" });
     fireEvent.click(toggle);
-    await waitFor(() => expect(links()).toEqual(["Tracker", "Settings"]));
+    await waitFor(() => expect(links()).toEqual(["Tracker", "Calendar", "Settings"]));
     fireEvent.click(toggle);
-    await waitFor(() => expect(links()).toEqual(["Tracker", "Authorization", "Settings"]));
+    await waitFor(() => expect(links()).toEqual(["Tracker", "Calendar", "Authorization", "Settings"]));
   });
 });

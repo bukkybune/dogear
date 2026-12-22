@@ -1,5 +1,9 @@
 import type {
   Application,
+  CalendarCategory,
+  CalendarColor,
+  CalendarEvent,
+  CalendarResponse,
   AuthorizationPeriod,
   AuthorizationPeriodWithJobs,
   AuthorizationResponse,
@@ -23,6 +27,14 @@ import type {
   UpdateStatusInput,
 } from "@dogear/shared";
 import { createApiClient } from "./api-client";
+
+export type CalendarEventInput = {
+  title: string;
+  date: string;
+  time: string | null;
+  categoryId: string | null;
+  note: string | null;
+};
 import { supabase } from "./supabase";
 
 // The real API client, wired to Supabase. In dev, /api goes through the Vite
@@ -115,6 +127,27 @@ export const api = {
 
   saveSetup: (input: SetupInput) =>
     client.request<AuthorizationSetup>("/authorization/setup", { method: "PUT", body: input }),
+
+  // Calendar: one range read, own events, categories and their colors.
+  getCalendar: (from: string, to: string) => client.request<CalendarResponse>(`/calendar?from=${from}&to=${to}`),
+
+  createCalendarEvent: (input: CalendarEventInput) =>
+    client.request<CalendarEvent>("/calendar/events", { method: "POST", body: input }),
+
+  updateCalendarEvent: (id: string, input: Partial<CalendarEventInput>) =>
+    client.request<CalendarEvent>(`/calendar/events/${id}`, { method: "PATCH", body: input }),
+
+  deleteCalendarEvent: (id: string) => client.request<void>(`/calendar/events/${id}`, { method: "DELETE" }),
+
+  listCalendarCategories: () => client.request<{ categories: CalendarCategory[] }>("/calendar/categories"),
+
+  createCalendarCategory: (input: { name: string; color: CalendarColor }) =>
+    client.request<CalendarCategory>("/calendar/categories", { method: "POST", body: input }),
+
+  updateCalendarCategory: (id: string, input: { name?: string; color?: CalendarColor }) =>
+    client.request<CalendarCategory>(`/calendar/categories/${id}`, { method: "PATCH", body: input }),
+
+  deleteCalendarCategory: (id: string) => client.request<void>(`/calendar/categories/${id}`, { method: "DELETE" }),
 
   getMe: () => client.request<MeResponse>("/me"),
 

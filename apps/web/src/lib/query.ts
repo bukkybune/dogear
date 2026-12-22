@@ -24,4 +24,8 @@ export const queryKeys = {
   application: (id: string) => ["applications", id] as const,
   authorization: ["authorization"] as const,
   me: ["me"] as const,
+  // Every calendar range starts with "calendar", so one invalidation refreshes them all.
+  calendar: ["calendar"] as const,
+  calendarRange: (from: string, to: string) => ["calendar", "range", from, to] as const,
+  calendarCategories: ["calendar", "categories"] as const,
 };

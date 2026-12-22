@@ -1,0 +1,197 @@
+// The Calendar page's view logic: items from the API and the authorization
+// dates, their days, order, colors and labels. Every date written out.
+import { describe, expect, it } from "vitest";
+import type { AuthorizationDate, CalendarCategory, CalendarResponse } from "@dogear/shared";
+import {
+  agendaDayLabel,
+  authorizationLabel,
+  buildItems,
+  chipLabel,
+  dayPanelTitle,
+  formatWallTime,
+  groupAgenda,
+  itemsByDay,
+  monthTitle,
+  overdueDayLabel,
+  rangeLabel,
+} from "./calendar-view";
+
+const cat = (id: string, builtin: CalendarCategory["builtin"], name: string | null, color: CalendarCategory["color"]): CalendarCategory => ({
+  id,
+  builtin,
+  name,
+  color,
+  eventCount: 0,
+  createdAt: "2026-12-01T00:00:00.000Z",
+});
+const CATEGORIES = [
+  cat("i", "interviews", null, "clay"),
+  cat("f", "follow_ups", null, "straw"),
+  cat("a", "authorization", null, "sage"),
+  cat("n", null, "Networking", "blue"),
+];
+
+// An instant at a local wall-clock time, so the tests hold in any time zone.
+const at = (y: number, m: number, d: number, h: number, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
+
+const EMPTY: CalendarResponse = { interviews: [], followUps: [], events: [] };
+const interview = (id: string, scheduledAt: string, company = "Umbrella") => ({
+  id,
+  applicationId: `app-${id}`,
+  company,
+  roleTitle: "Software engineer",
+  scheduledAt,
+  type: "technical",
+  durationMinutes: 45,
+});
+const event = (id: string, date: string, time: string | null, categoryId: string | null = null) => ({
+  id,
+  title: `Event ${id}`,
+  date,
+  time,
+  categoryId,
+  note: null,
+  createdAt: "2026-12-01T00:00:00.000Z",
+  updatedAt: "2026-12-01T00:00:00.000Z",
+});
+
+describe("times and days", () => {
+  it("a wall-clock time reads the same everywhere: 14:00 is 2:00 PM; the chip drops :00", () => {
+    expect(formatWallTime("14:00")).toBe("2:00 PM");
+    expect(formatWallTime("00:05")).toBe("12:05 AM");
+    expect(formatWallTime("12:30")).toBe("12:30 PM");
+    expect(formatWallTime("14:00", "short")).toBe("2 PM");
+    expect(formatWallTime("10:30", "short")).toBe("10:30 AM");
+  });
+  it("labels from the mockups", () => {
+    expect(monthTitle("2026-12")).toBe("December 2026");
+    expect(dayPanelTitle("2026-12-24")).toBe("Thu, Dec 24");
+    expect(agendaDayLabel("2026-12-23", "2026-12-22")).toBe("Wed 23");
+    expect(agendaDayLabel("2027-01-01", "2026-12-22")).toBe("Fri Jan 1");
+    expect(overdueDayLabel("2026-12-18")).toBe("Dec 18");
+    expect(rangeLabel("2026-12-23", "2026-12-27")).toBe("Dec 23 – 27");
+    expect(rangeLabel("2026-12-28", "2027-01-03")).toBe("Dec 28 – Jan 3");
+  });
+});
+
+describe("items", () => {
+  it("an interview's day is its local day; outside the range it is dropped", () => {
+    const items = buildItems({
+      calendar: { ...EMPTY, interviews: [interview("in", at(2026, 12, 24, 14)), interview("out", at(2027, 1, 3, 10))] },
+      authorizationDates: [],
+      categories: CATEGORIES,
+      from: "2026-11-29",
+      to: "2027-01-02",
+    });
+    expect(items.map((i) => [i.key, i.day, i.time])).toEqual([["interview:in", "2026-12-24", "14:00"]]);
+  });
+
+  it("colors: built-ins from their category, own events from theirs, no category (or a deleted one) is stone", () => {
+    const items = buildItems({
+      calendar: {
+        interviews: [interview("x", at(2026, 12, 24, 14))],
+        followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24" }],
+        events: [event("own", "2026-12-24", null, "n"), event("none", "2026-12-24", null), event("gone", "2026-12-24", null, "deleted-id")],
+      },
+      authorizationDates: [{ key: "p:end", day: "2026-12-24", kind: "period_end", periodType: "opt" }],
+      categories: CATEGORIES,
+      from: "2026-12-01",
+      to: "2026-12-31",
+    });
+    expect(Object.fromEntries(items.map((i) => [i.key, i.color]))).toEqual({
+      "interview:x": "clay",
+      "follow_up:g": "straw",
+      "event:own": "blue",
+      "event:none": "stone",
+      "event:gone": "stone",
+      "authorization:p:end": "sage",
+    });
+  });
+
+  it("order on a day: timed items by time, then follow-ups, events (all day) and authorization dates", () => {
+    const items = buildItems({
+      calendar: {
+        interviews: [interview("pm", at(2026, 12, 24, 14))],
+        followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24" }],
+        events: [event("allday", "2026-12-24", null), event("am", "2026-12-24", "09:30")],
+      },
+      authorizationDates: [{ key: "p:end", day: "2026-12-24", kind: "period_end", periodType: "opt" }],
+      categories: CATEGORIES,
+      from: "2026-12-01",
+      to: "2026-12-31",
+    });
+    expect(itemsByDay(items).get("2026-12-24")!.map((i) => i.key)).toEqual([
+      "event:am",
+      "interview:pm",
+      "follow_up:g",
+      "event:allday",
+      "authorization:p:end",
+    ]);
+  });
+
+  it("chips (the mockup): '2 PM Umbrella', 'Globex', '10 AM Coffee chat', 'OPT ends', 'Filing opens'", () => {
+    const items = buildItems({
+      calendar: {
+        interviews: [interview("u", at(2026, 12, 24, 14))],
+        followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24" }],
+        events: [{ ...event("c", "2026-12-29", "10:00"), title: "Coffee chat" }],
+      },
+      authorizationDates: [
+        { key: "p:end", day: "2027-01-01", kind: "period_end", periodType: "opt" },
+        { key: "filing_opens", day: "2026-12-15", kind: "filing_opens" },
+      ],
+      categories: CATEGORIES,
+      from: "2026-11-29",
+      to: "2027-01-02",
+    });
+    expect(items.map(chipLabel)).toEqual(["Filing opens", "2 PM Umbrella", "Globex", "10 AM Coffee chat", "OPT ends"]);
+  });
+});
+
+describe("authorization labels (never 'deadline', never a limit date)", () => {
+  const label = (d: Omit<AuthorizationDate, "key" | "day">, length: "short" | "long") =>
+    authorizationLabel({ key: "k", day: "2026-12-24", ...d }, length);
+  it("short (month chips) and long (agenda, day panel)", () => {
+    expect(label({ kind: "period_end", periodType: "opt" }, "short")).toBe("OPT ends");
+    expect(label({ kind: "period_end", periodType: "opt" }, "long")).toBe("OPT period ends");
+    expect(label({ kind: "period_start", periodType: "stem_opt" }, "long")).toBe("STEM OPT period starts");
+    expect(label({ kind: "period_start", periodType: "pre_completion_opt" }, "short")).toBe("Pre-completion OPT starts");
+    expect(label({ kind: "filing_opens" }, "short")).toBe("Filing opens");
+    expect(label({ kind: "filing_opens" }, "long")).toBe("OPT filing window opens");
+    expect(label({ kind: "filing_closes" }, "long")).toBe("Usual last day to apply for OPT");
+    expect(label({ kind: "stem_window_opens" }, "long")).toBe("STEM OPT window opens");
+    expect(label({ kind: "program_end" }, "short")).toBe("Program ends");
+    for (const kind of ["period_start", "period_end", "filing_opens", "filing_closes", "stem_window_opens", "program_end"] as const) {
+      for (const length of ["short", "long"] as const) expect(label({ kind, periodType: "opt" }, length)).not.toMatch(/deadline/i);
+    }
+  });
+});
+
+describe("agenda grouping (today Tue, Dec 22, 2026)", () => {
+  it("Overdue: missed follow-ups only, oldest first; Today; This week; Later; past interviews and events dropped", () => {
+    const items = buildItems({
+      calendar: {
+        interviews: [interview("past", at(2026, 12, 20, 15)), interview("thu", at(2026, 12, 24, 14))],
+        followUps: [
+          { applicationId: "acme", company: "Acme", roleTitle: "Backend engineer", nextFollowUpOn: "2026-12-18" },
+          { applicationId: "old", company: "Old", roleTitle: "x", nextFollowUpOn: "2026-11-02" },
+          { applicationId: "wayne", company: "Wayne", roleTitle: "Platform engineer", nextFollowUpOn: "2026-12-28" },
+        ],
+        events: [event("past-event", "2026-12-21", null), event("today", "2026-12-22", "18:00")],
+      },
+      authorizationDates: [
+        { key: "p:end", day: "2027-01-01", kind: "period_end", periodType: "opt" },
+        { key: "p:start", day: "2026-02-02", kind: "period_start", periodType: "opt" },
+      ],
+      categories: CATEGORIES,
+      from: "2026-01-17",
+      to: "2027-02-20",
+    });
+    const groups = groupAgenda(items, "2026-12-22");
+    const keys = (g: keyof typeof groups) => groups[g].map((i) => i.key);
+    expect(keys("overdue")).toEqual(["follow_up:old", "follow_up:acme"]);
+    expect(keys("today")).toEqual(["event:today"]);
+    expect(keys("thisWeek")).toEqual(["interview:thu"]);
+    expect(keys("later")).toEqual(["follow_up:wayne", "authorization:p:end"]);
+  });
+});

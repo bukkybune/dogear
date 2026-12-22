@@ -7,12 +7,13 @@ import { supabase } from "../lib/supabase";
 import { ToastProvider } from "../lib/toast";
 
 // Pages appear here as their slice is built (decision: no links to empty
-// pages). The mockups also show Home and Calendar. Authorization shows only
+// pages). The mockups also show Home. Authorization shows only
 // while the module is on; it waits for /me, so a hidden module's link never
 // flashes in.
 function navItems(authorizationEnabled: boolean | undefined) {
   return [
     { to: "/tracker", label: "Tracker" },
+    { to: "/calendar", label: "Calendar" },
     ...(authorizationEnabled === true ? [{ to: "/authorization", label: "Authorization" }] : []),
     { to: "/settings", label: "Settings" },
   ];
