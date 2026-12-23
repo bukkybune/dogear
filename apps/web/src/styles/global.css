@@ -2606,9 +2606,14 @@ td > .tag:first-child {
   fill: var(--stem-during);
 }
 
+.auth-meter-legend li {
+  white-space: nowrap;
+}
+
 .auth-meter-legend {
   display: flex;
-  gap: 18px;
+  flex-wrap: wrap;
+  gap: 4px 18px;
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
@@ -3062,11 +3067,6 @@ p.field-warning {
   cursor: pointer;
 }
 
-.auth-caret {
-  width: 12px;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-}
 
 .auth-group-tag {
   margin-left: auto;
@@ -3326,7 +3326,9 @@ dialog {
   border-left: 7px solid var(--text);
   flex: none;
 }
-.auth-jobs-toggle[aria-expanded="true"] .auth-jobs-caret {
+/* Every fold's triangle (Jobs, How Dogear counts, Other periods): it points
+   down while its button is open. */
+[aria-expanded="true"] > .auth-jobs-caret {
   transform: rotate(90deg);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -3869,13 +3871,27 @@ dialog {
   align-items: center;
   gap: 8px 12px;
 }
+/* A category name never wraps: when the row is too narrow, "Choosing a
+   color…" (or Rename, Delete) moves under it instead. Built-in names always
+   show in full; a long own name ends in an ellipsis. */
 .cal-cat-label {
   flex: 1;
+}
+
+.cal-cat-row--own .cal-cat-label {
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 .cal-cat-name {
   font-weight: 700;
+  white-space: nowrap;
+}
+
+.cal-cat-row--own .cal-cat-name {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
 }
 .cal-cat-kind {
   font-size: 0.8125rem;
@@ -4721,9 +4737,6 @@ dialog {
   cursor: pointer;
 }
 
-.auth-how-toggle[aria-expanded="true"] .auth-jobs-caret {
-  transform: rotate(90deg);
-}
 
 .auth-how-fold .auth-how-list {
   margin-top: 8px;
@@ -4773,6 +4786,18 @@ dialog {
     padding-top: 6px;
     line-height: 1.15;
     white-space: normal;
+  }
+
+  /* Where things stand: a value that does not fit beside its label goes
+     under it, left aligned, instead of wrapping in the middle. */
+  .auth-standing .auth-rows > div {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    min-height: 44px;
+  }
+
+  .auth-standing .auth-rows dd {
+    text-align: left;
   }
 
   /* "About 10 of 12 months" one step smaller, on one or two clean lines. */

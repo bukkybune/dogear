@@ -144,7 +144,7 @@ function ColorsEditor({
           const kind = c.builtin === "authorization" ? "Built in, estimates" : c.builtin ? "Built in" : "Yours";
           const isChoosing = choosing === c.id;
           return (
-            <li key={c.id} className="cal-cat-row">
+            <li key={c.id} className={c.builtin ? "cal-cat-row" : "cal-cat-row cal-cat-row--own"}>
               <div className="cal-cat-line">
                 {c.builtin ? (
                   <span className={`cal-swatch cal-c-${c.color}${c.builtin === "authorization" ? " cal-estimate" : ""}`} aria-hidden="true" />

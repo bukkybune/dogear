@@ -284,3 +284,36 @@ describe("Authorization styles", () => {
     expect(cssRule(".auth-window-option")).toMatch(/min-height:\s*44px/);
   });
 });
+
+// ===== Cleanup after slice 5 =====
+describe("cleanup: tablet rows and legends, the Other periods triangles", () => {
+  it("Where things stand on tablet: a value that does not fit beside its label goes under it (no wrapping inside)", () => {
+    const tablet = inQuery("(min-width: 700px) and (max-width: 1100px)");
+    const row = cssRule(".auth-standing .auth-rows > div", tablet);
+    expect(row).toMatch(/flex-wrap:\s*wrap/);
+    expect(row).toMatch(/min-height:\s*44px/);
+    expect(cssRule(".auth-standing .auth-rows dd", tablet)).toMatch(/text-align:\s*left/);
+    // Desktop and phone keep the value on the right.
+    expect(cssRule(".auth-rows dd")).toMatch(/text-align:\s*right/);
+  });
+
+  it("legend items never wrap inside themselves; whole items wrap onto the next row", () => {
+    expect(cssRule(".auth-meter-legend")).toMatch(/flex-wrap:\s*wrap/);
+    expect(cssRule(".auth-meter-legend li")).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it("Other periods rows use the Jobs fold triangle (one shared style, turned by aria-expanded)", async () => {
+    emulateWidth(1440);
+    renderPage();
+    await loaded();
+    const toggles = [...document.querySelectorAll<HTMLButtonElement>(".auth-group-toggle")];
+    expect(toggles.length).toBeGreaterThan(0);
+    for (const t of toggles) {
+      expect(t.querySelector(":scope > .auth-jobs-caret")).toBeTruthy();
+      expect(t.textContent).not.toMatch(/[▾▸]/);
+    }
+    expect(document.querySelector(".auth-caret")).toBeNull();
+    expect(cssRule('[aria-expanded="true"] > .auth-jobs-caret')).toMatch(/rotate\(90deg\)/);
+    expect(css).not.toMatch(/\.auth-caret\s*\{/);
+  });
+});

@@ -1038,3 +1038,19 @@ describe("tablet: Month navigation", () => {
     expect(order).toEqual(["Previous month", "December 2026", "Next month", "Today"]);
   });
 });
+
+describe("cleanup: Calendar colors names stay on one line", () => {
+  it("names never wrap; built-in names show in full, long own names end in an ellipsis", async () => {
+    server.categories.push(own("cat-long", "A very long category name for a very long", "blue"));
+    renderPage();
+    await grid();
+    fireEvent.click(await screen.findByRole("button", { name: "Calendar colors" }));
+    const dialog = screen.getByRole("dialog", { name: "Calendar colors" });
+    await waitFor(() => expect(dialog.querySelectorAll(".cal-cat-row")).toHaveLength(4));
+    const own_ = [...dialog.querySelectorAll(".cal-cat-row")].find((r) => r.textContent!.includes("A very long"))!;
+    expect(own_.className).toContain("cal-cat-row--own");
+    expect(cssRule(".cal-cat-name")).toMatch(/white-space:\s*nowrap/);
+    expect(cssRule(".cal-cat-label")).not.toMatch(/overflow-wrap:\s*anywhere/);
+    expect(cssRule(".cal-cat-row--own .cal-cat-name")).toMatch(/text-overflow:\s*ellipsis/);
+  });
+});

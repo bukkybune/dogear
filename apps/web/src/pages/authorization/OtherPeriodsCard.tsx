@@ -60,9 +60,8 @@ export function OtherPeriodsCard({
               aria-controls={rowsId}
               onClick={() => toggle(group.type, index)}
             >
-              <span className="auth-caret" aria-hidden="true">
-                {isOpen ? "▾" : "▸"}
-              </span>
+              {/* The same triangle as the Jobs fold (turned by aria-expanded). */}
+              <span className="auth-jobs-caret" aria-hidden="true" />
               <TypePill type={group.type} />
               <strong className="auth-group-count">{summary.count}</strong>
               {summary.sub && <span className="auth-small auth-group-sub">{summary.sub}</span>}
