@@ -4480,14 +4480,6 @@ dialog {
     flex-wrap: nowrap;
   }
 
-  .cal-month-head h2 {
-    flex: 1;
-  }
-
-  .cal-month-head .cal-today-button {
-    margin-left: 0;
-  }
-
   .cal-grid {
     border-collapse: separate;
     border-spacing: 6px;
@@ -4579,14 +4571,12 @@ dialog {
   }
 
   .cal-month-head h2 {
-    flex: 1;
     min-width: 0;
     font-size: 1.0625rem;
     white-space: nowrap;
   }
 
   .cal-month-head .cal-today-button {
-    margin-left: 0;
     padding: 8px 12px;
   }
 

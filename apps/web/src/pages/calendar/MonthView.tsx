@@ -84,23 +84,12 @@ export function MonthView({
   return (
     <div className={`cal-layout cal-layout--${size}`}>
       <section className={`panel cal-month cal-month--${size}`} aria-labelledby="cal-month-title">
-        {/* Desktop: ‹ month › … Today (as before). Phone and tablet: ‹ month Today ›. */}
+        {/* The same order at every width: ‹ month ›, then Today on the right. */}
         <div className="cal-month-head">
-          {desktop ? (
-            <>
-              {prev}
-              {heading}
-              {next}
-              {todayButton}
-            </>
-          ) : (
-            <>
-              {prev}
-              {heading}
-              {todayButton}
-              {next}
-            </>
-          )}
+          {prev}
+          {heading}
+          {next}
+          {todayButton}
         </div>
         <table className="cal-grid" aria-label={title}>
           <thead>

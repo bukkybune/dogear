@@ -807,12 +807,12 @@ describe("phone: Month", () => {
   beforeEach(() => emulateWidth(390));
   afterEach(() => vi.unstubAllGlobals());
 
-  it("navigation in one row: ‹, the month, Today, ›; weekdays as single letters", async () => {
+  it("navigation in one row, in the desktop order: ‹ the month ›, then Today; weekdays as single letters", async () => {
     renderPage();
     const table = await grid();
     const head = document.querySelector(".cal-month-head")!;
     const order = [...head.querySelectorAll("button, h2")].map((e) => e.getAttribute("aria-label") ?? e.textContent);
-    expect(order).toEqual(["Previous month", "December 2026", "Today", "Next month"]);
+    expect(order).toEqual(["Previous month", "December 2026", "Next month", "Today"]);
     expect(within(table).getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["S", "M", "T", "W", "T", "F", "S"]);
     expect(within(table).getAllByRole("columnheader").map((h) => h.getAttribute("aria-label"))).toEqual(["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]);
   });
@@ -1024,5 +1024,17 @@ describe("Calendar styles", () => {
     expect(cssRule(".cal-day", phone)).toMatch(/min-height:\s*(4[4-9]|[5-9]\d)px/);
     const narrow = mediaBlocks().filter((b) => b.query === "(max-width: 1100px)").map((b) => b.body).join("\n");
     expect(cssRule(".cal-layout", narrow)).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  });
+});
+
+describe("tablet: Month navigation", () => {
+  beforeEach(() => emulateWidth(900));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("the desktop order: ‹ the month ›, then Today", async () => {
+    renderPage();
+    await grid();
+    const order = [...document.querySelector(".cal-month-head")!.querySelectorAll("button, h2")].map((e) => e.getAttribute("aria-label") ?? e.textContent);
+    expect(order).toEqual(["Previous month", "December 2026", "Next month", "Today"]);
   });
 });
