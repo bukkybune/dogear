@@ -39,12 +39,12 @@ export function SettingsPage() {
 
       <section className="panel settings-section" aria-labelledby="settings-modules">
         <h2 id="settings-modules">Modules</h2>
-        <div className="settings-row">
+        <div className="settings-row settings-row--switch">
           <div>
             <p id={labelId} className="settings-label">
               Show Authorization
             </p>
-            <p id={helpId} className="auth-small">
+            <p id={helpId} className="auth-small settings-help">
               Track OPT periods and an estimate of your unemployment days. Hiding it keeps your data.
             </p>
           </div>
@@ -69,7 +69,7 @@ export function SettingsPage() {
 
       <section className="panel settings-section" aria-labelledby="settings-authorization-data">
         <h2 id="settings-authorization-data">Work authorization data</h2>
-        <div className="settings-row">
+        <div className="settings-row settings-row--action">
           <p className="auth-small">
             {hasData
               ? "Delete everything you saved for work authorization: periods, jobs and setup answers. This cannot be undone."

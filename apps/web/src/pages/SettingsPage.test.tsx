@@ -173,3 +173,97 @@ describe("deleteAllSummary", () => {
     expect(deleteAllSummary(0, 0, true)).toBe("your setup answers");
   });
 });
+
+// ===== Responsive slice 5: Settings by width and the small controls =====
+import { readFileSync } from "node:fs";
+const css = readFileSync(`${process.cwd()}/src/styles/global.css`, "utf8");
+const cssRule = (selector: string, within = css) => {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(`(?:^|[\\s,}])${escaped}\\s*(?:,[^{}]*)?\\{([^}]*)\\}`, "gm");
+  return [...within.matchAll(re)].map((m) => m[1]).join("\n");
+};
+const inQuery = (query: string) => {
+  const parts: string[] = [];
+  for (let start = css.indexOf(`@media ${query} {`); start >= 0; start = css.indexOf(`@media ${query} {`, start + 1)) {
+    let depth = 0;
+    for (let i = css.indexOf("{", start); i < css.length; i++) {
+      if (css[i] === "{") depth++;
+      if (css[i] === "}" && --depth === 0) {
+        parts.push(css.slice(start, i + 1));
+        break;
+      }
+    }
+  }
+  return parts.join("\n");
+};
+const PHONE = "(max-width: 699px)";
+
+describe("Settings by width (slice 5)", () => {
+  it("Modules: the label and the switch share a line, the helper runs full width under them (phone)", async () => {
+    renderSettings();
+    const toggle = await screen.findByRole("switch", { name: "Show Authorization" });
+    const row = toggle.closest(".settings-row")!;
+    expect(row.className).toContain("settings-row--switch");
+    expect(row.querySelector(".settings-label")!.textContent).toBe("Show Authorization");
+    expect(row.querySelector(".settings-help")!.textContent).toBe(
+      "Track OPT periods and an estimate of your unemployment days. Hiding it keeps your data.",
+    );
+    const phone = inQuery(PHONE);
+    expect(cssRule(".settings-row--switch", phone)).toMatch(/grid-template-areas:\s*"label switch"\s*"help help"/);
+    expect(cssRule(".settings-row--switch > div", phone)).toMatch(/display:\s*contents/);
+  });
+
+  it("Work authorization data: on a phone the delete button sits under the text, full width, 48px, one line", async () => {
+    authorization.periods = [period("p1", 1)];
+    renderSettings();
+    const del = await screen.findByRole("button", { name: "Delete all authorization data" });
+    expect(del.closest(".settings-row")!.className).toContain("settings-row--action");
+    const phone = inQuery(PHONE);
+    expect(cssRule(".settings-row--action", phone)).toMatch(/flex-direction:\s*column/);
+    const button = cssRule(".settings-row--action .button-danger", phone);
+    expect(button).toMatch(/width:\s*100%/);
+    expect(button).toMatch(/min-height:\s*48px/);
+  });
+
+  it("the delete button never wraps or shrinks (tablet and desktop rows)", () => {
+    const rule = cssRule(".settings-row .button-danger");
+    expect(rule).toMatch(/white-space:\s*nowrap/);
+    expect(rule).toMatch(/flex:\s*none/);
+  });
+
+  it("Account (phone only) holds a full-width 46px Sign out", async () => {
+    renderSettings();
+    await screen.findByRole("switch", { name: "Show Authorization" });
+    expect(screen.getByRole("region", { name: "Account" })).toBeTruthy();
+    expect(cssRule(".settings-account")).toMatch(/display:\s*none/);
+    expect(cssRule(".settings-account", inQuery(PHONE))).toMatch(/display:\s*block/);
+    const signOut = cssRule(".settings-signout", inQuery(PHONE));
+    expect(signOut).toMatch(/width:\s*100%/);
+    expect(signOut).toMatch(/min-height:\s*46px/);
+  });
+});
+
+describe("small controls are at least 44px (slice 5)", () => {
+  it("the On/Off switch is 44px tall (Settings, Has a time)", () => {
+    expect(cssRule(".switch")).toMatch(/height:\s*44px/);
+  });
+
+  it("checkbox rows are 44px tap targets (survey ticks, Add/Edit job boxes)", () => {
+    expect(cssRule(".setup-tick")).toMatch(/min-height:\s*44px/);
+    expect(cssRule(".auth-check")).toMatch(/min-height:\s*44px/);
+  });
+
+  it("dialog and inline confirm buttons are at least 44px; the timeline entry form uses the normal buttons", () => {
+    expect(cssRule(".button-small")).toMatch(/min-height:\s*44px/);
+    expect(cssRule(".form-actions .button-primary")).toMatch(/min-height:\s*44px/);
+    const timeline = readFileSync(`${process.cwd()}/src/pages/tracker/Timeline.tsx`, "utf8");
+    const form = timeline.slice(timeline.indexOf('className="form-grid timeline-edit"'));
+    expect(form.slice(0, form.indexOf("</form>"))).not.toContain("button-small");
+  });
+
+  it("the 560px form rule stays, marked as an intentional exception", () => {
+    const at = css.indexOf("@media (max-width: 560px) {\n  .form-grid {");
+    expect(at).toBeGreaterThan(0);
+    expect(css.slice(Math.max(0, at - 400), at)).toMatch(/intentional exception/i);
+  });
+});

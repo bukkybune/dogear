@@ -842,6 +842,18 @@ td > .tag:first-child {
   gap: 12px;
 }
 
+/* Dialog buttons: at least 44px tall (responsive slice 5). */
+.form-actions .button-primary,
+.form-actions .button-secondary,
+.form-actions .button-danger {
+  min-height: 44px;
+}
+
+/* An intentional exception to the shared breakpoints (700 and 1100): this
+   rule is about the dialog's width, not the page's. Dialogs are at most
+   560px wide, so their two-column forms collapse once the window is too
+   narrow for that width; moving it to 699px would change every dialog
+   between 561 and 699px wide (checked in responsive slice 5). */
 @media (max-width: 560px) {
   .form-grid {
     grid-template-columns: 1fr;
@@ -1100,6 +1112,8 @@ td > .tag:first-child {
 }
 
 .button-small {
+  /* Compact, but still a 44px tap target (inline confirmations). */
+  min-height: 44px;
   padding: 4px 12px;
   font-size: 0.875rem;
 }
@@ -2325,6 +2339,10 @@ td > .tag:first-child {
   display: flex;
   align-items: center;
   gap: 10px;
+  /* The whole row is a 44px tap target; the negative margins keep the form's
+     spacing as it was. */
+  min-height: 44px;
+  margin-block: -10px;
 }
 
 .auth-check input {
@@ -2384,7 +2402,7 @@ td > .tag:first-child {
   align-items: center;
   flex: none;
   width: 72px;
-  height: 34px;
+  height: 44px;
   padding: 0 10px;
   font: inherit;
   font-size: 0.8125rem;
@@ -2392,7 +2410,7 @@ td > .tag:first-child {
   color: var(--text);
   background: var(--bar-track);
   border: 1px solid var(--bar-closed);
-  border-radius: 17px;
+  border-radius: 22px;
   cursor: pointer;
 }
 
@@ -2406,15 +2424,15 @@ td > .tag:first-child {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 26px;
-  height: 26px;
+  width: 36px;
+  height: 36px;
   background: var(--card);
   border-radius: 50%;
   transition: left 0.15s;
 }
 
 .switch[aria-checked="true"] .switch-thumb {
-  left: 41px;
+  left: 31px;
 }
 
 .switch-text {
@@ -3104,6 +3122,10 @@ p.field-warning {
   display: flex;
   align-items: center;
   gap: 10px;
+  /* The whole row is a 44px tap target; the negative margins keep the
+     spacing as it was. */
+  min-height: 44px;
+  margin-block: -10px;
   cursor: pointer;
   font-weight: 600;
 }
@@ -4814,5 +4836,60 @@ dialog {
   .auth-group-line,
   .auth-period-head {
     flex-wrap: wrap;
+  }
+}
+
+/* ==========================================================================
+   Settings by width (responsive slice 5; mockup "Settings and forms · phone
+   and tablet"). Tablet and desktop: rows side by side; the delete button
+   keeps one line and never shrinks, the text takes the rest of the row.
+   ========================================================================== */
+.settings-row .button-danger {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 699px) {
+  /* Modules: the label and the switch on one line, the helper under them. */
+  .settings-row--switch {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "label switch" "help help";
+    align-items: center;
+    gap: 8px 16px;
+  }
+
+  .settings-row--switch > div {
+    display: contents;
+  }
+
+  .settings-row--switch .settings-label {
+    grid-area: label;
+  }
+
+  .settings-row--switch .switch {
+    grid-area: switch;
+  }
+
+  .settings-row--switch .settings-help {
+    grid-area: help;
+    margin: 0;
+  }
+
+  /* Work authorization data: the text, then the button full width. */
+  .settings-row--action {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .settings-row--action .button-danger {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .settings-signout {
+    width: 100%;
+    min-height: 46px;
   }
 }

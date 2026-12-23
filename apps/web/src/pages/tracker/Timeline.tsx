@@ -196,10 +196,10 @@ function EditEntryForm({
         <FormError message={formError} />
       </div>
       <div className="form-actions form-wide">
-        <button type="button" className="button-secondary button-small" onClick={onDone}>
+        <button type="button" className="button-secondary" onClick={onDone}>
           Cancel
         </button>
-        <button type="submit" className="button-primary button-small" disabled={update.isPending}>
+        <button type="submit" className="button-primary" disabled={update.isPending}>
           {update.isPending ? "Saving…" : "Save"}
         </button>
       </div>
