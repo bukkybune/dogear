@@ -64,6 +64,7 @@ function setup({
   return { deps, calls, user, view };
 }
 
+const checked = () => screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true")?.textContent;
 const noStyleAttributes = (container: HTMLElement) => expect(container.querySelectorAll("[style]")).toHaveLength(0);
 const statusMove = (status: ApplicationStatus) => (call: Call) => ({
   ...application({ jobUrl: GH, currentStatus: (call.body as { status: ApplicationStatus }).status ?? status }),
@@ -118,13 +119,51 @@ describe("state 1: a new job", () => {
     const details = screen.getByRole("list", { name: "Job details" });
     expect(within(details).getByText("https://boards.greenhouse.io/acme/jobs/123")).toBeTruthy();
     expect(within(details).getByText("Greenhouse")).toBeTruthy();
-    expect(within(details).getByText("Saved")).toBeTruthy();
+    expect(within(screen.getByRole("banner")).getByText("Greenhouse")).toBeTruthy();
     expect(screen.queryByText(/Source/)).toBeNull();
     // Only the lookup so far: nothing is saved without a click.
     expect(calls.map((c) => c.path)).toEqual(["/applications/match"]);
     expect(calls[0]!.body).toEqual({ url: "https://boards.greenhouse.io/acme/jobs/123", company: "Acme", roleTitle: "Backend Engineer" });
     expect(screen.getAllByRole("button").filter((b) => b.classList.contains("button-primary"))).toHaveLength(1);
     noStyleAttributes(view.container);
+  });
+
+  it("offers status chips Saved to Offer as a radio group, Saved chosen", async () => {
+    setup();
+    const group = await screen.findByRole("radiogroup", { name: "Status" });
+    const radios = within(group).getAllByRole("radio");
+    expect(radios.map((r) => r.textContent)).toEqual(["Saved", "Applied", "Screen", "Interview", "Offer"]);
+    expect(checked()).toBe("Saved");
+    // Only the chosen chip is a Tab stop.
+    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+  });
+
+  it("creates the job with the chosen chip's status", async () => {
+    const { user, calls } = setup({ routes: { "POST /applications": () => application({ currentStatus: "applied" }) } });
+    await user.click(await screen.findByRole("radio", { name: "Applied" }));
+    expect(checked()).toBe("Applied");
+    expect(calls).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Save job" }));
+    await screen.findByRole("heading", { name: "Saved" });
+    expect(calls[1]!.body).toMatchObject({ status: "applied", via: "extension" });
+  });
+
+  it("arrow keys move between chips; Space or Enter selects", async () => {
+    const { user } = setup();
+    const saved = await screen.findByRole("radio", { name: "Saved" });
+    saved.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement?.textContent).toBe("Applied");
+    expect(checked()).toBe("Saved");
+    await user.keyboard("{ArrowRight}");
+    await user.keyboard(" ");
+    expect(checked()).toBe("Screen");
+    await user.keyboard("{ArrowLeft}");
+    await user.keyboard("{Enter}");
+    expect(checked()).toBe("Applied");
+    // Wraps around at the ends.
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(document.activeElement?.textContent).toBe("Offer");
   });
 
   it("saves the job (state 3) and opens it in Dogear", async () => {
@@ -149,6 +188,9 @@ describe("state 1: a new job", () => {
     });
     expect(screen.getByText("Backend Engineer II")).toBeTruthy();
     expect(screen.getByText("Acme")).toBeTruthy();
+    expect(view.container.querySelector(".sticker")?.textContent).toBe("Saved");
+    expect(view.container.querySelectorAll(".confetti span")).toHaveLength(5);
+    expect(view.container.querySelector(".confetti")?.getAttribute("aria-hidden")).toBe("true");
     noStyleAttributes(view.container);
     await user.click(screen.getByRole("button", { name: "Open in Dogear" }));
     expect(deps.openTab).toHaveBeenCalledWith(`http://localhost:5173/tracker/${saved.id}`);
@@ -198,27 +240,57 @@ describe("state 2: the same link is already saved", () => {
     });
     expect(await screen.findByRole("heading", { name: "Already saved" })).toBeTruthy();
     expect(screen.getByText("Backend Engineer")).toBeTruthy();
-    expect(screen.getByText("Saved", { selector: ".pill" })).toBeTruthy();
+    expect(checked()).toBe("Saved");
     noStyleAttributes(view.container);
 
     await user.click(screen.getByRole("button", { name: "Mark as Applied" }));
     expect(calls[1]).toMatchObject({ method: "PATCH", body: { status: "applied", via: "extension" } });
-    expect(await screen.findByText("Applied", { selector: ".pill" })).toBeTruthy();
+    await waitFor(() => expect(checked()).toBe("Applied"));
     expect(screen.getByRole("status").textContent).toBe("Moved to Applied.");
     expect(screen.getByRole("button", { name: "Mark as Screen" })).toBeTruthy();
   });
 
-  it("moves to any other status from the dropdown", async () => {
+  it("shows every status as a chip; picking one sends nothing until the button is pressed", async () => {
     const { user, calls } = setup({
       match: { kind: "link", application: application({ jobUrl: GH }) },
+      routes: { "PATCH /applications/11111111-1111-1111-1111-111111111111/status": statusMove("interview") },
+    });
+    const group = await screen.findByRole("radiogroup", { name: "Status" });
+    expect(within(group).getAllByRole("radio").map((r) => r.textContent)).toEqual([
+      "Saved",
+      "Applied",
+      "Screen",
+      "Interview",
+      "Offer",
+      "Closed",
+    ]);
+    await user.click(screen.getByRole("radio", { name: "Interview" }));
+    expect(checked()).toBe("Interview");
+    expect(calls).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Mark as Applied" })).toBeNull();
+
+    // Back to the current status: the usual button returns.
+    await user.click(screen.getByRole("radio", { name: "Saved" }));
+    expect(screen.getByRole("button", { name: "Mark as Applied" })).toBeTruthy();
+
+    await user.click(screen.getByRole("radio", { name: "Interview" }));
+    const move = screen.getByRole("button", { name: "Move to Interview" });
+    expect(move.classList.contains("button-primary")).toBe(true);
+    await user.click(move);
+    expect(calls[1]).toMatchObject({ method: "PATCH", body: { status: "interview", via: "extension" } });
+    expect(await screen.findByText("Moved to Interview.")).toBeTruthy();
+    expect(checked()).toBe("Interview");
+    expect(screen.getByRole("button", { name: "Mark as Offer" })).toBeTruthy();
+  });
+
+  it("closing from the chips saves no close reason", async () => {
+    const { user, calls } = setup({
+      match: { kind: "link", application: application({ jobUrl: GH, currentStatus: "offer" }) },
       routes: { "PATCH /applications/11111111-1111-1111-1111-111111111111/status": statusMove("closed") },
     });
-    const select = (await screen.findByLabelText("Move to")) as HTMLSelectElement;
-    const options = [...select.options].map((o) => o.textContent);
-    expect(options).toEqual(["Choose a status", "Applied", "Screen", "Interview", "Offer", "Closed"]);
-    await user.selectOptions(select, "closed");
-    expect(calls[1]).toMatchObject({ body: { status: "closed", via: "extension" } });
-    expect(await screen.findByText("Closed", { selector: ".pill" })).toBeTruthy();
+    await user.click(await screen.findByRole("radio", { name: "Closed" }));
+    await user.click(screen.getByRole("button", { name: "Move to Closed" }));
+    expect(calls[1]!.body).toEqual({ status: "closed", via: "extension" });
   });
 
   it.each(["offer", "closed"] as const)("%s has no next-status button; Open in Dogear is the main one", async (status) => {
@@ -226,7 +298,7 @@ describe("state 2: the same link is already saved", () => {
     const open = await screen.findByRole("button", { name: "Open in Dogear" });
     expect(open.classList.contains("button-primary")).toBe(true);
     expect(screen.queryByRole("button", { name: /^Mark as/ })).toBeNull();
-    expect(screen.getByLabelText("Move to")).toBeTruthy();
+    expect(screen.getByRole("radiogroup", { name: "Status" })).toBeTruthy();
   });
 
   it.each([

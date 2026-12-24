@@ -1,13 +1,23 @@
-/* The popup: the web app's paper-journal palette (docs/design.md), about
-   320px wide. Classes only: the CSP allows no inline styles. */
+/* The popup: one soft paper surface in the web app's palette (docs/design.md),
+   about 320px wide. Classes only: the CSP allows no inline styles.
+   At rest nothing is tilted. A small tilt (alternating left and right) comes
+   only on hover, keyboard focus and press; the "Saved" sticker settles once.
+   With prefers-reduced-motion nothing moves at all (end of the file). */
 :root {
-  --page: #f1e9da;
+  --page: #e9dfcb;
+  --surface: #f3eada;
   --card: #fbf7ee;
   --border: #cdbfa6;
   --text: #3b2f26;
   --text-muted: #6b5b4b;
   --clay: #a64b30;
-  --clay-dark: #8c3d26;
+  --clay-dark: #7e3720;
+  --clay-light: #e8c3b5;
+  --clay-text: #5b2312;
+  --mustard: #e0a85c;
+  --sage: #c9d3b8;
+  --sage-sticker: #d6e1c9;
+  --sage-text: #33402a;
   --error-text: #9f1d14;
   --error-bg: #fbe9e5;
   --error-border: #c4483c;
@@ -16,12 +26,14 @@
   --font-heading: "Fraunces", Georgia, serif;
   --font-body: "DM Sans", system-ui, sans-serif;
 
-  --radius-card: 16px 22px 14px 24px;
-  --radius-button: 14px 18px 12px 20px;
-  --radius-input: 10px 14px 9px 13px;
+  --radius-surface: 30px 20px 34px 22px;
+  --radius-button: 18px 24px 16px 26px;
+  --radius-input: 12px 16px 10px 15px;
   --radius-pill: 12px 16px 10px 18px;
+  --tilt: 1.5deg;
+  --tilt-time: 120ms;
 
-  /* Status pills, as on the Tracker board. */
+  /* Status pills, as on the Tracker board ("Is this the job you saved?"). */
   --status-saved-fg: #4a3c30;
   --status-saved-bg: #fbf7ee;
   --status-saved-border: #cdbfa6;
@@ -44,36 +56,74 @@
 body {
   margin: 0;
   width: 320px;
+  padding: 4px;
   background: var(--page);
   color: var(--text);
-  font: 400 14px/1.45 var(--font-body);
+  font: 400 14px/1.4 var(--font-body);
 }
 
+/* The one surface. No card inside it. */
 .popup {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 12px;
+  padding: 12px 16px 4px;
+  background: var(--surface);
+  border-radius: var(--radius-surface);
 }
+
+/* --- Header ---------------------------------------------------------------- */
 
 .popup-head {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  padding-bottom: 3px;
+  background: var(--clay);
+  border-bottom: 3px solid var(--clay-dark);
+  border-radius: 12px 9px 13px 8px;
+  color: var(--card);
+  font: 600 24px/1 var(--font-heading);
 }
 
 .wordmark {
-  font: 600 20px/1.2 var(--font-heading);
+  display: flex;
+  flex-direction: column;
+  font: 600 21px/1.1 var(--font-heading);
   color: var(--clay);
 }
+
+.squiggle {
+  display: block;
+  margin-top: 1px;
+}
+
+.head-site {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+/* --- Content --------------------------------------------------------------- */
 
 .popup-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
+  gap: 10px;
 }
 
 h1 {
@@ -92,29 +142,28 @@ p {
 .form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 9px;
 }
 
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .field-label,
-.details-label {
+.readonly-label {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-muted);
 }
 
-input,
-select {
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid var(--border);
+input {
+  min-height: 46px;
+  padding: 8px 13px;
+  border: 1.5px solid var(--border);
   border-radius: var(--radius-input);
-  background: #fff;
+  background: var(--card);
   color: var(--text);
   font: inherit;
 }
@@ -124,7 +173,6 @@ input[aria-invalid="true"] {
 }
 
 input:focus-visible,
-select:focus-visible,
 button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
@@ -143,36 +191,45 @@ button:focus-visible {
   color: var(--error-text);
 }
 
-.details {
+/* Read-only rows: a dashed outline and no fill, so they do not look editable. */
+.readonly {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  justify-content: center;
+  gap: 2px;
+  min-height: 46px;
   margin: 0;
-  padding: 10px 0 0;
+  padding: 6px 13px;
   list-style: none;
-  border-top: 1px dashed var(--border);
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-input);
 }
 
-.details li {
+.readonly li {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
   min-width: 0;
 }
 
-.details-label {
+.readonly-label {
   flex: none;
-  width: 72px;
+  width: 34px;
 }
 
-.details-value {
+.readonly li:only-child .readonly-label {
+  width: auto;
+}
+
+.readonly-value {
   min-width: 0;
 }
 
-.details-link {
+.readonly-link {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 12px;
   color: var(--text-muted);
 }
 
@@ -180,11 +237,11 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
+  gap: 3px;
 }
 
 .job-role {
-  font: 600 16px/1.3 var(--font-heading);
+  font: 600 17px/1.3 var(--font-heading);
 }
 
 .job-company {
@@ -229,37 +286,164 @@ button:focus-visible {
   display: none;
 }
 
+/* --- Status chips ---------------------------------------------------------- */
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 13px;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  color: var(--text);
+  font: 500 14px/1 var(--font-body);
+  cursor: pointer;
+  transition:
+    transform var(--tilt-time) ease,
+    background-color var(--tilt-time) ease,
+    border-color var(--tilt-time) ease;
+}
+
+/* Each chip has its own hand-cut corners. */
+.chip:nth-child(5n + 1) {
+  border-radius: 14px 18px 12px 20px;
+}
+.chip:nth-child(5n + 2) {
+  border-radius: 18px 12px 20px 14px;
+}
+.chip:nth-child(5n + 3) {
+  border-radius: 12px 20px 14px 17px;
+}
+.chip:nth-child(5n + 4) {
+  border-radius: 20px 14px 17px 12px;
+}
+.chip:nth-child(5n) {
+  border-radius: 15px 17px 20px 13px;
+}
+
+.chip[aria-checked="true"] {
+  background: var(--clay);
+  border-color: var(--clay-dark);
+  color: var(--card);
+}
+
+.chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--card);
+}
+
+.chip:hover:not(:disabled),
+.chip:focus-visible,
+.chip:active:not(:disabled) {
+  transform: rotate(calc(-1 * var(--tilt)));
+}
+.chip:nth-child(even):hover:not(:disabled),
+.chip:nth-child(even):focus-visible,
+.chip:nth-child(even):active:not(:disabled) {
+  transform: rotate(var(--tilt));
+}
+
+/* --- Saved confirmation ---------------------------------------------------- */
+
+.confetti {
+  display: flex;
+  gap: 7px;
+  margin-bottom: -4px;
+}
+
+.confetti span {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--mustard);
+}
+.confetti span:nth-child(3n + 2) {
+  background: var(--clay);
+}
+.confetti span:nth-child(3n) {
+  background: var(--sage);
+}
+
+.sticker {
+  align-self: flex-start;
+  padding: 5px 14px 6px;
+  background: var(--sage-sticker);
+  border-radius: 10px 14px 9px 15px;
+  color: var(--sage-text);
+  font: 600 17px/1.2 var(--font-heading);
+  /* Settles once from straight to a slight tilt, then stays. */
+  animation: sticker-settle 360ms ease-out 80ms forwards;
+}
+
+@keyframes sticker-settle {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(-4deg);
+  }
+}
+
+/* --- Buttons --------------------------------------------------------------- */
+
 .actions {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.button-primary,
+.button-primary {
+  min-height: 52px;
+  padding: 10px 18px;
+  background: var(--clay);
+  border: none;
+  border-bottom: 4px solid var(--clay-dark);
+  border-radius: var(--radius-button);
+  color: var(--card);
+  font: 600 15px/1.2 var(--font-body);
+  cursor: pointer;
+  transition:
+    transform var(--tilt-time) ease,
+    background-color var(--tilt-time) ease;
+}
+
 .button-secondary {
   min-height: 44px;
-  padding: 10px 16px;
-  border-radius: var(--radius-button);
-  font: 500 14px/1.2 var(--font-body);
+  padding: 10px 18px;
+  background: transparent;
+  border: 1.5px solid var(--clay);
+  border-radius: 16px 22px 14px 24px;
+  color: var(--clay);
+  font: 600 14px/1.2 var(--font-body);
   cursor: pointer;
+  transition:
+    transform var(--tilt-time) ease,
+    background-color var(--tilt-time) ease;
 }
 
-.button-primary {
-  background: var(--clay);
-  border: 1px solid var(--clay);
-  color: var(--card);
-}
-.button-primary:hover:not(:disabled) {
-  background: var(--clay-dark);
+.button-primary:hover:not(:disabled),
+.button-primary:focus-visible,
+.button-primary:active:not(:disabled) {
+  transform: rotate(calc(-1 * var(--tilt)));
 }
 
-.button-secondary {
-  background: var(--card);
-  border: 1px solid var(--border);
-  color: var(--text);
+.button-secondary:hover:not(:disabled),
+.button-secondary:focus-visible,
+.button-secondary:active:not(:disabled) {
+  transform: rotate(var(--tilt));
 }
+
 .button-secondary:hover:not(:disabled) {
-  background: var(--page);
+  background: var(--card);
 }
 
 button:disabled {
@@ -267,7 +451,7 @@ button:disabled {
   opacity: 0.7;
 }
 
-/* Text buttons with a 44px tap area. */
+/* Quiet text buttons with a 44px tap area. */
 .link-button {
   min-height: 44px;
   padding: 0 4px;
@@ -289,4 +473,15 @@ button:disabled {
   display: flex;
   justify-content: flex-end;
   margin-top: -6px;
+}
+
+/* No movement at all: only colors change. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    transform: none !important;
+  }
 }

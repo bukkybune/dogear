@@ -143,6 +143,16 @@ describe("extractJob", () => {
     expect(extractJob(null, "chrome://newtab/")).toEqual({ url: null, title: "", company: "" });
   });
 
+  it("leaves Dogear's own pages and chrome:// pages empty", () => {
+    const own = ["http://localhost:5173", "https://dogear.example"];
+    const tracker = raw({ docTitle: "Dogear", ogTitle: "Dogear" });
+    expect(extractJob(tracker, "http://localhost:5173/tracker/abc", own)).toEqual({ url: null, title: "", company: "" });
+    expect(extractJob(tracker, "https://dogear.example/calendar", own)).toEqual({ url: null, title: "", company: "" });
+    expect(extractJob(raw({ docTitle: "Extensions" }), "chrome://extensions/", own)).toEqual({ url: null, title: "", company: "" });
+    // Another site on localhost is not Dogear.
+    expect(extractJob(raw({ docTitle: "Job" }), "http://localhost:8080/job", own).title).toBe("Job");
+  });
+
   it("cuts fields to the API's limits", () => {
     const out = extractJob(raw({ jsonLd: { title: "t".repeat(300), company: "c".repeat(300) } }), "https://x.example/");
     expect(out.title).toHaveLength(200);

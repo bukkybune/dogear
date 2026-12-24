@@ -27,7 +27,9 @@ const deps: PopupDeps = {
   hasSession: async () => (await getAccessToken()) !== null,
   signIn,
   signOut,
-  readPage: readActivePage,
+  // Dogear's own pages (the configured web app, and the dev server) are
+  // never read as a job.
+  readPage: () => readActivePage([env.webUrl, "http://localhost:5173", "http://127.0.0.1:5173"]),
   request: api.request,
   // A new tab needs no permission.
   openTab: (url) => void chrome.tabs.create({ url }),

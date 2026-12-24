@@ -119,9 +119,20 @@ function indeed(raw: RawPage) {
   return m ? { title: m[1]!, company: m[2]! } : null;
 }
 
-export function extractJob(raw: RawPage | null, tabUrl: string | null): PageJob {
+const originOf = (url: string) => {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+};
+
+// ownOrigins: Dogear's own web app. Its pages are never a job posting, so
+// they come back empty, with no link, like chrome:// pages.
+export function extractJob(raw: RawPage | null, tabUrl: string | null, ownOrigins: readonly string[] = []): PageJob {
   const pageUrl = tabUrl ?? raw?.url ?? null;
-  const url = pageUrl && tidyJobUrl(pageUrl) ? pageUrl : null;
+  const own = pageUrl !== null && ownOrigins.some((o) => originOf(o) !== null && originOf(o) === originOf(pageUrl));
+  const url = pageUrl && !own && tidyJobUrl(pageUrl) ? pageUrl : null;
   if (!raw || !url) return { url, title: "", company: "" };
 
   const site = siteName(url);

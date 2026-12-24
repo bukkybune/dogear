@@ -4,14 +4,15 @@ import { extractJob, readJobPage, type PageJob } from "./read-page";
 // activeTab for this tab only, which is what lets us see its link and run the
 // reader in it. Pages Chrome does not let extensions read (chrome://, the Web
 // Store, PDFs) come back with empty fields.
-export async function readActivePage(): Promise<PageJob> {
+// ownOrigins: Dogear's own web app, whose pages are left empty.
+export async function readActivePage(ownOrigins: readonly string[]): Promise<PageJob> {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const tabUrl = tab?.url ?? null;
-  if (tab?.id === undefined) return extractJob(null, tabUrl);
+  if (tab?.id === undefined) return extractJob(null, tabUrl, ownOrigins);
   try {
     const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: readJobPage });
-    return extractJob(frame?.result ?? null, tabUrl);
+    return extractJob(frame?.result ?? null, tabUrl, ownOrigins);
   } catch {
-    return extractJob(null, tabUrl);
+    return extractJob(null, tabUrl, ownOrigins);
   }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   APPLICATION_STATUSES,
   siteName,
@@ -37,6 +37,9 @@ type View =
   | { name: "similar"; application: Application }
   | { name: "error"; message: string };
 
+// A new job starts at any status up to Offer; Closed is not a place to start.
+const NEW_JOB_STATUSES = APPLICATION_STATUSES.filter((s) => s !== "closed");
+
 const errorMessage = (error: unknown) =>
   error instanceof ApiRequestError ? error.message : "Something went wrong. Try again.";
 
@@ -47,6 +50,7 @@ export function Popup({ deps }: { deps: PopupDeps }) {
   const [company, setCompany] = useState("");
   // The link as it is saved and matched: without tracking parameters.
   const link = page.url ? tidyJobUrl(page.url) : null;
+  const site = page.url ? siteName(page.url) : "Other";
 
   // Any 401 that survived the refresh means the session is gone.
   const fail = useCallback((error: unknown) => {
@@ -96,7 +100,24 @@ export function Popup({ deps }: { deps: PopupDeps }) {
   return (
     <div className="popup">
       <header className="popup-head">
-        <span className="wordmark">Dogear</span>
+        <span className="brand">
+          <span className="tile" aria-hidden="true">
+            d
+          </span>
+          <span className="wordmark">
+            Dogear
+            <svg className="squiggle" width="78" height="8" viewBox="0 0 78 8" aria-hidden="true" focusable="false">
+              <path
+                d="M1.5 5.2c5.4-3.6 9.6-3.8 14.2-.9s8.7 3 13.4.1 9.1-3 13.6-.2 8.9 2.9 13.6 0 9.2-2.9 15.8.8"
+                fill="none"
+                stroke="#E0A85C"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+              />
+            </svg>
+          </span>
+        </span>
+        {view.name === "new" && page.url && <span className="head-site">{site}</span>}
       </header>
       <main className="popup-body">
         {view.name === "loading" && (
@@ -121,7 +142,7 @@ export function Popup({ deps }: { deps: PopupDeps }) {
           <NewJob
             deps={deps}
             link={link}
-            site={page.url ? siteName(page.url) : "Other"}
+            site={site}
             title={title}
             company={company}
             onTitle={setTitle}
@@ -132,8 +153,18 @@ export function Popup({ deps }: { deps: PopupDeps }) {
         )}
         {view.name === "justSaved" && (
           <>
-            <h1>Saved</h1>
-            <JobSummary application={view.application} />
+            <div className="confetti" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+            </div>
+            <h1 className="sticker">Saved</h1>
+            <div className="job">
+              <p className="job-role">{view.application.roleTitle}</p>
+              <p className="job-company">{view.application.company}</p>
+            </div>
             <div className="actions">
               <button type="button" className="button-primary" onClick={() => open(view.application)}>
                 Open in Dogear
@@ -143,6 +174,8 @@ export function Popup({ deps }: { deps: PopupDeps }) {
         )}
         {view.name === "saved" && (
           <AlreadySaved
+            // A new current status starts the chips over from it.
+            key={`${view.application.id}-${view.application.currentStatus}`}
             deps={deps}
             application={view.application}
             moved={view.moved}
@@ -177,12 +210,65 @@ function StatusPill({ status }: { status: ApplicationStatus }) {
   return <span className={`pill pill-${status}`}>{STATUS_LABELS[status]}</span>;
 }
 
-function JobSummary({ application }: { application: Application }) {
+function JobSummary({ application, showStatus = true }: { application: Application; showStatus?: boolean }) {
   return (
     <div className="job">
       <p className="job-role">{application.roleTitle}</p>
       <p className="job-company">{application.company}</p>
-      <StatusPill status={application.currentStatus} />
+      {showStatus && <StatusPill status={application.currentStatus} />}
+    </div>
+  );
+}
+
+// The status chips: a radio group. Arrow keys move between chips (wrapping
+// at the ends); Space or Enter selects the focused one. Only the chosen chip
+// is a Tab stop.
+function StatusChips({
+  statuses,
+  value,
+  onChange,
+  disabled,
+}: {
+  statuses: readonly ApplicationStatus[];
+  value: ApplicationStatus;
+  onChange: (status: ApplicationStatus) => void;
+  disabled?: boolean;
+}) {
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const chips = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+    const at = chips.indexOf(document.activeElement as HTMLButtonElement);
+    const from = at >= 0 ? at : statuses.indexOf(value);
+    chips[(from + step + chips.length) % chips.length]?.focus();
+  }
+
+  return (
+    <div className="field">
+      <span className="field-label" id="status-label">
+        Status
+      </span>
+      <div className="chips" role="radiogroup" aria-labelledby="status-label" onKeyDown={onKeyDown}>
+        {statuses.map((status) => {
+          const checked = status === value;
+          return (
+            <button
+              key={status}
+              type="button"
+              role="radio"
+              aria-checked={checked}
+              tabIndex={checked ? 0 : -1}
+              className="chip"
+              disabled={disabled}
+              onClick={() => onChange(status)}
+            >
+              {checked && <span className="chip-dot" aria-hidden="true" />}
+              {STATUS_LABELS[status]}
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -257,6 +343,7 @@ function NewJob({
   onSaved: (application: Application) => void;
   onSessionEnded: () => void;
 }) {
+  const [status, setStatus] = useState<ApplicationStatus>("saved");
   const [errors, setErrors] = useState<{ title?: string; company?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -274,7 +361,7 @@ function NewJob({
     try {
       const application = await deps.request<Application>("/applications", {
         method: "POST",
-        body: { company: company.trim(), roleTitle: title.trim(), jobUrl: link, status: "saved", source: null, via: "extension" },
+        body: { company: company.trim(), roleTitle: title.trim(), jobUrl: link, status, source: null, via: "extension" },
       });
       onSaved(application);
     } catch (err) {
@@ -318,20 +405,16 @@ function NewJob({
           </span>
         )}
       </label>
-      <ul className="details" aria-label="Job details">
+      <StatusChips statuses={NEW_JOB_STATUSES} value={status} onChange={setStatus} disabled={busy} />
+      {/* Read-only: a dashed outline with no fill, so it does not look editable. */}
+      <ul className="readonly" aria-label="Job details">
         <li>
-          <span className="details-label">Link</span>
-          <span className="details-value details-link">{link ?? "None"}</span>
+          <span className="readonly-label">Site</span>
+          <span className="readonly-value">{site}</span>
         </li>
         <li>
-          <span className="details-label">Site</span>
-          <span className="details-value">{site}</span>
-        </li>
-        <li>
-          <span className="details-label">Status</span>
-          <span className="details-value">
-            <StatusPill status="saved" />
-          </span>
+          <span className="readonly-label">Link</span>
+          <span className="readonly-value readonly-link">{link ?? "None"}</span>
         </li>
       </ul>
       {error && (
@@ -365,7 +448,11 @@ function AlreadySaved({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // A chip only chooses; the main button saves.
+  const [picked, setPicked] = useState<ApplicationStatus>(application.currentStatus);
+  const changed = picked !== application.currentStatus;
   const next = NEXT_STATUS[application.currentStatus];
+  const target = changed ? picked : next;
 
   async function move(status: ApplicationStatus) {
     setError(null);
@@ -380,7 +467,6 @@ function AlreadySaved({
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 401) return onSessionEnded();
       setError(errorMessage(err));
-    } finally {
       setBusy(false);
     }
   }
@@ -388,39 +474,23 @@ function AlreadySaved({
   return (
     <>
       <h1>Already saved</h1>
-      <JobSummary application={application} />
+      <JobSummary application={application} showStatus={false} />
       <p className="moved" role="status">
         {moved ? `Moved to ${STATUS_LABELS[moved]}.` : ""}
       </p>
-      <label className="field">
-        <span className="field-label">Move to</span>
-        <select
-          value=""
-          disabled={busy}
-          onChange={(e) => {
-            if (e.target.value) void move(e.target.value as ApplicationStatus);
-          }}
-        >
-          <option value="">Choose a status</option>
-          {APPLICATION_STATUSES.filter((s) => s !== application.currentStatus).map((s) => (
-            <option key={s} value={s}>
-              {STATUS_LABELS[s]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <StatusChips statuses={APPLICATION_STATUSES} value={picked} onChange={setPicked} disabled={busy} />
       {error && (
         <p className="form-error" role="alert">
           {error}
         </p>
       )}
       <div className="actions">
-        {next && (
-          <button type="button" className="button-primary" disabled={busy} onClick={() => void move(next)}>
-            Mark as {STATUS_LABELS[next]}
+        {target && (
+          <button type="button" className="button-primary" disabled={busy} onClick={() => void move(target)}>
+            {changed ? `Move to ${STATUS_LABELS[target]}` : `Mark as ${STATUS_LABELS[target]}`}
           </button>
         )}
-        <button type="button" className={next ? "button-secondary" : "button-primary"} onClick={onOpen}>
+        <button type="button" className={target ? "button-secondary" : "button-primary"} onClick={onOpen}>
           Open in Dogear
         </button>
       </div>
@@ -468,10 +538,10 @@ function Similar({
     <>
       <h1>Is this the job you saved?</h1>
       <JobSummary application={application} />
-      <ul className="details" aria-label="Saved job">
+      <ul className="readonly" aria-label="Saved job">
         <li>
-          <span className="details-label">Saved link</span>
-          <span className="details-value details-link">{application.jobUrl ?? "No link saved"}</span>
+          <span className="readonly-label">Saved link</span>
+          <span className="readonly-value readonly-link">{application.jobUrl ?? "No link saved"}</span>
         </li>
       </ul>
       {error && (
