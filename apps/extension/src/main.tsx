@@ -1,0 +1,43 @@
+// Must stay the first import: it configures zod before any schema is built,
+// so zod never probes eval under the strict CSP (see the module's comment).
+import "@dogear/shared/jitless";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+// Bundled fonts: the CSP allows fonts from the extension only.
+import "@fontsource/fraunces/600.css";
+import "@fontsource/dm-sans/400.css";
+import "@fontsource/dm-sans/500.css";
+import "@fontsource/dm-sans/700.css";
+import "./popup.css";
+import { createApiClient } from "./api-client";
+import { env } from "./env";
+import { readActivePage } from "./page";
+import { Popup, type PopupDeps } from "./Popup";
+import { getAccessToken, refreshAccessToken, signIn, signOut } from "./session";
+
+const api = createApiClient({
+  baseUrl: env.apiUrl,
+  fetch: (...args) => fetch(...args),
+  getAccessToken,
+  refreshSession: refreshAccessToken,
+  signOut,
+});
+
+const deps: PopupDeps = {
+  hasSession: async () => (await getAccessToken()) !== null,
+  signIn,
+  signOut,
+  readPage: readActivePage,
+  request: api.request,
+  // A new tab needs no permission.
+  openTab: (url) => void chrome.tabs.create({ url }),
+  webUrl: env.webUrl,
+};
+
+const root = document.getElementById("root");
+if (!root) throw new Error("Missing #root element in popup.html");
+createRoot(root).render(
+  <StrictMode>
+    <Popup deps={deps} />
+  </StrictMode>,
+);

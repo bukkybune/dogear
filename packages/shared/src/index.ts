@@ -10,3 +10,4 @@ export * from "./authorization/setup";
 export * from "./authorization/jobs";
 export * from "./authorization/cpt";
 export * from "./calendar";
+export * from "./job-match";

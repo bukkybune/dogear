@@ -70,8 +70,22 @@ Create an application and its first status event in one transaction.
 | `nextFollowUpOn` | optional or null; `YYYY-MM-DD` |
 | `notes` | optional or null; up to 5000 characters |
 | `nextInterview` | optional; an interview object (same rules as `POST .../interviews`); **only when `status` is `screen` or `interview`** (400 otherwise). Created in the same transaction |
+| `via` | optional, default `manual`; `manual` or `extension` (the Chrome extension). Written on the first status event. `email` is refused (400): only the server's Gmail parser may use it. A label only, never used for access |
 
 `201` with an `Application`.
+
+### `POST /applications/match`
+Chrome extension: is the page the user is on a job they already saved? A POST so the page's link travels in the body, never in a URL or a log line. Reads only the caller's applications.
+
+| Field | Rule |
+|---|---|
+| `url` | required; `http:`/`https:` only, up to 2048 characters |
+| `company`, `roleTitle` | optional; trimmed, up to 200 characters (empty is allowed and means unknown) |
+
+`200 { match: { kind: "link" | "similar", application: Application } | null }`.
+- `link`: a saved job's `jobUrl` has the same match key as `url` (`cleanJobUrl` in `packages/shared` `job-match.ts`: https, no `www.`, no fragment or trailing slash, no tracking parameters, the rest sorted; LinkedIn, Indeed, Greenhouse, Lever, Workday and Handshake have site rules). Several such jobs: the newest created.
+- `similar`: no link match, both `company` and `roleTitle` sent, and exactly one saved job has the same company (equal after normalizing: case, accents, punctuation, endings like Inc or LLC) and a close title (`titleCloseness` at least 0.8, level words such as Senior or II equal). Two equally close jobs: `null`. The client must ask the user before linking it.
+- Nothing is stored: keys are computed at request time, so changing a rule leaves nothing stale.
 
 ### `GET /applications?limit=200&cursor=…`
 The user's applications, one page at a time, **newest created first** (`createdAt` desc, then `id` desc). `limit`: 1–500, default 200. `cursor`: the previous page's `nextCursor`; omit it for the first page.
@@ -96,6 +110,7 @@ Change status: locks the row, inserts a status event, and recomputes `currentSta
 | `occurredAt` | optional; default the time of the insert; at most 5 minutes in the future |
 | `note` | optional or null; up to 1000 characters; blank counts as none |
 | `closeReason` | optional or null; `rejected`, `withdrawn`, `offer_declined`, `no_response` (shown as "Never heard back"), `other`; **only when `status` is `closed`** (400 otherwise; a database CHECK enforces it too). Not accepted on create |
+| `via` | optional, default `manual`; `manual` or `extension`, written on the new status event (`email` is 400) |
 
 `200` with the updated `ApplicationWithTimeline`. `409 already_in_status` when `status` equals the current status and there is neither a note nor a close reason (with either, the event is recorded, e.g. to add or correct why it closed). `404` if not found or not yours.
 
@@ -251,6 +266,7 @@ Application = { id, company, roleTitle, jobUrl, source, currentStatus, closedRea
 ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduledAt, type } | null }
 ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
+ApplicationMatchResponse = { match: { kind: "link" | "similar", application: Application } | null }
 Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, createdAt, updatedAt }
 AuthorizationPeriod = { id, type, startDate, endDate, note, priorUnemploymentDays, employer, workSchedule, createdAt, updatedAt }   // no userId, no limit
 AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: EmploymentRecord[] }

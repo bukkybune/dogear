@@ -29,6 +29,12 @@ export const EVENT_VIA = ["manual", "extension", "email"] as const;
 
 export const eventViaSchema = z.enum(EVENT_VIA);
 
+// What a client may say it is. "email" is only for the Gmail parser (v2),
+// which runs on the server. A label only: it never grants or limits access.
+export const CLIENT_VIA = ["manual", "extension"] as const;
+
+export const clientViaSchema = z.enum(CLIENT_VIA);
+
 export type EventVia = z.infer<typeof eventViaSchema>;
 
 // Why an application was closed. Optional, and only on "closed" events.
@@ -181,6 +187,8 @@ export const createApplicationSchema = z
     // Optional first interview, created in the same transaction. Only for
     // Screen and Interview, where the form offers it.
     nextInterview: createInterviewSchema.optional(),
+    // Who created it: the web app (manual) or the Chrome extension.
+    via: clientViaSchema.default("manual"),
   })
   .refine(
     (input) =>
@@ -216,6 +224,7 @@ export const updateStatusSchema = z
     note: z.string().trim().max(NOTE_MAX).nullish(),
     // Only with status "closed". The database enforces this too (CHECK).
     closeReason: closeReasonSchema.nullish(),
+    via: clientViaSchema.default("manual"),
   })
   .refine((input) => input.closeReason == null || input.status === "closed", {
     path: ["closeReason"],
@@ -250,6 +259,16 @@ export const listApplicationsQuerySchema = z.strictObject({
   // requests cannot make a job skip a page or appear twice.
   cursor: z.string().min(1).max(500).optional(),
 });
+
+// POST /applications/match (Chrome extension): is the page the user is on a
+// job they already saved? The user comes from the token, never from here.
+export const applicationMatchSchema = z.strictObject({
+  url: jobUrlSchema,
+  company: z.string().trim().max(COMPANY_MAX).optional(),
+  roleTitle: z.string().trim().max(ROLE_TITLE_MAX).optional(),
+});
+
+export type ApplicationMatchInput = z.input<typeof applicationMatchSchema>;
 
 // ---------------------------------------------------------------------------
 // Response types. Timestamps are ISO strings (JSON has no Date type);
@@ -325,4 +344,10 @@ export type ApiErrorBody = {
     message: string;
     fields?: { path: string; message: string }[];
   };
+};
+
+// The match result: the same link ("link"), or the same company with a close
+// title ("similar", which the user must confirm). null when neither.
+export type ApplicationMatchResponse = {
+  match: { kind: "link" | "similar"; application: Application } | null;
 };

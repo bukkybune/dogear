@@ -1,9 +1,11 @@
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { findJobMatch } from "@dogear/shared";
 import type {
   CloseReason,
   InterviewType,
   createApplicationSchema,
+  applicationMatchSchema,
   listApplicationsQuerySchema,
   updateApplicationSchema,
   updateStatusSchema,
@@ -19,10 +21,14 @@ import { insertInterview, listInterviews } from "./interviews";
 // `db` is a parameter so tests can pass a wrapped one (e.g. to force a
 // failure halfway through a transaction).
 
-type CreateInput = z.output<typeof createApplicationSchema>;
+// `via` is optional here (the schema defaults it): server code and tests that
+// call these directly mean "manual" when they leave it out.
+type WithOptionalVia<T> = Omit<T, "via"> & { via?: "manual" | "extension" };
+type CreateInput = WithOptionalVia<z.output<typeof createApplicationSchema>>;
 type ListQuery = z.output<typeof listApplicationsQuerySchema>;
-type UpdateStatusInput = z.output<typeof updateStatusSchema>;
+type UpdateStatusInput = WithOptionalVia<z.output<typeof updateStatusSchema>>;
 type UpdateFieldsInput = z.output<typeof updateApplicationSchema>;
+type MatchInput = z.output<typeof applicationMatchSchema>;
 
 // Derived closedReason: while the application is closed, the most recent
 // close reason recorded since it was last open. Uses the same order as the
@@ -91,7 +97,7 @@ export async function createApplication(db: Db, userId: string, input: CreateInp
       status: input.status,
       // Omitted → the column default, now().
       ...(input.occurredAt && { occurredAt: new Date(input.occurredAt) }),
-      via: "manual",
+      via: input.via ?? "manual",
     });
 
     // Optional first interview (Screen or Interview only; the schema checks).
@@ -205,6 +211,32 @@ export async function findApplication(db: Db, userId: string, id: string) {
 // Edit the allowlisted fields. Only keys present in the input are written;
 // updated_at is refreshed by the schema's $onUpdate. Filtering by user id in
 // the UPDATE itself means another user's id matches no row → 404.
+// Chrome extension: is this page a job the caller already saved? Reads only
+// the caller's rows (newest first, so the newest wins a tie on the link) and
+// matches in code with the shared rules, so a rule change never leaves stale
+// stored keys. A few thousand short rows at most; then the one match is read
+// in full.
+export async function matchApplication(
+  db: Db,
+  userId: string,
+  input: MatchInput,
+) {
+  const candidates = await db
+    .select({
+      id: applications.id,
+      company: applications.company,
+      roleTitle: applications.roleTitle,
+      jobUrl: applications.jobUrl,
+    })
+    .from(applications)
+    .where(eq(applications.userId, userId))
+    .orderBy(desc(applications.createdAt), desc(applications.id));
+
+  const found = findJobMatch(candidates, input);
+  const application = found && (await findApplication(db, userId, found.id));
+  return { match: found && application ? { kind: found.kind, application } : null };
+}
+
 export async function updateApplication(db: Db, userId: string, id: string, input: UpdateFieldsInput) {
   const changes = {
     ...(input.company !== undefined && { company: input.company }),
@@ -329,7 +361,7 @@ export async function changeStatus(db: Db, userId: string, id: string, input: Up
       occurredAt: input.occurredAt ? new Date(input.occurredAt) : sql`clock_timestamp()`,
       note,
       closeReason,
-      via: "manual",
+      via: input.via ?? "manual",
       createdAt: sql`clock_timestamp()`,
     });
 

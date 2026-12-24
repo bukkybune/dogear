@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import {
   applicationIdParamsSchema,
+  applicationMatchSchema,
   createApplicationSchema,
   eventParamsSchema,
   updateEventSchema,
@@ -17,6 +18,7 @@ import {
   deleteEvent,
   getApplicationWithTimeline,
   listApplications,
+  matchApplication,
   updateApplication,
   updateEvent,
 } from "../services/applications";
@@ -46,6 +48,13 @@ export async function applicationRoutes(app: FastifyInstance) {
   app.get("/applications", async (request) => {
     const query = parseInput(listApplicationsQuerySchema, request.query);
     return listApplications(db, request.user.id, query);
+  });
+
+  // Chrome extension: "is this page a job I saved?" A POST so the page's link
+  // travels in the body, never in a URL that could reach a log.
+  app.post("/applications/match", async (request) => {
+    const input = parseInput(applicationMatchSchema, request.body);
+    return matchApplication(db, request.user.id, input);
   });
 
   app.get("/applications/:id", async (request) => {
