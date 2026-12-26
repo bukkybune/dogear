@@ -15,6 +15,19 @@ import {
   type MatchCandidate,
 } from "./index";
 
+// Property tests use random inputs. fast-check 5's assert returns a promise:
+// every call is awaited, or a failure would surface only as a stray rejection
+// after the test had passed. On a failure fast-check prints the seed and the
+// counterexample (verbose); rerun one with FC_SEED=<seed>. A stress run:
+//   FC_RUNS=20000 pnpm vitest run src/job-match.test.ts
+// The shared package has no Node types; read the environment through globalThis.
+const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
+fc.configureGlobal({
+  numRuns: Number(env.FC_RUNS ?? 100),
+  verbose: fc.VerbosityLevel.Verbose,
+  ...(env.FC_SEED !== undefined && { seed: Number(env.FC_SEED) }),
+});
+
 describe("cleanJobUrl (the match key)", () => {
   it.each([
     // Generic: fragment, trailing slash, tracking parameters, www, http.
@@ -64,18 +77,18 @@ describe("cleanJobUrl (the match key)", () => {
     (raw) => expect(cleanJobUrl(raw)).toBeNull(),
   );
 
-  it("is stable: cleaning a key again gives the same key, and it never throws", () => {
-    fc.assert(
+  it("is stable: cleaning a key again gives the same key, and it never throws", async () => {
+    await fc.assert(
       fc.property(fc.webUrl({ withQueryParameters: true, withFragments: true }), (url) => {
         const key = cleanJobUrl(url);
         if (key !== null) expect(cleanJobUrl(key)).toBe(key);
       }),
     );
-    fc.assert(fc.property(fc.string(), (s) => void cleanJobUrl(s)));
+    await fc.assert(fc.property(fc.string(), (s) => void cleanJobUrl(s)));
   });
 
-  it("tracking parameters never change the key", () => {
-    fc.assert(
+  it("tracking parameters never change the key", async () => {
+    await fc.assert(
       fc.property(
         fc.webUrl(),
         fc.constantFrom("utm_source", "utm_campaign", "gclid", "fbclid", "trackingId", "refId", "gh_src"),
@@ -101,8 +114,8 @@ describe("tidyJobUrl (the link that is saved)", () => {
     expect(tidyJobUrl(raw)).toBe(saved);
   });
 
-  it("is a real link with the same match key", () => {
-    fc.assert(
+  it("is a real link with the same match key", async () => {
+    await fc.assert(
       fc.property(fc.webUrl({ withQueryParameters: true, withFragments: true }), (url) => {
         const saved = tidyJobUrl(url);
         if (saved === null) return;
