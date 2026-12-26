@@ -173,9 +173,17 @@ export async function readJobPage(options: ReadOptions): Promise<PageRead> {
   // --- Company candidates ----------------------------------------------------
   // Each signal names a candidate with a weight; "job" signals describe the
   // posting, "site" signals the website (a platform name there is ignored).
-  type Kind = "jsonld" | "label" | "at" | "about" | "link" | "known" | "logo" | "segment" | "site" | "copyright";
-  const WEIGHT: Record<Kind, number> = { jsonld: 5, label: 4, at: 3, about: 3, link: 3, known: 3, logo: 2.5, segment: 2, site: 2, copyright: 1.5 };
-  const SITE_LEVEL = new Set<Kind>(["segment", "site", "copyright"]);
+  type Kind = "jsonld" | "label" | "at" | "about" | "link" | "known" | "logo" | "segment" | "site" | "copyright" | "logofile" | "logolink" | "hostlink";
+  const WEIGHT: Record<Kind, number> = {
+    jsonld: 5, label: 4, at: 3, about: 3, link: 3, known: 3, logo: 2.5, segment: 2, site: 2, copyright: 1.5,
+    logofile: 2, logolink: 2, hostlink: 1,
+  };
+  const SITE_LEVEL = new Set<Kind>(["segment", "site", "copyright", "logofile", "logolink", "hostlink"]);
+  // Weak signals (the logo's file name, the host its link points to, other
+  // header and footer links there): together they stay below the fill
+  // threshold of 3, so alone they only make a suggestion.
+  const WEAK = new Set<Kind>(["logofile", "logolink", "hostlink"]);
+  const WEAK_MAX = 2.5;
   type Candidate = { name: string; kind: Kind; siteLevel: boolean };
   const candidates: Candidate[] = [];
   const cleanCompany = (raw: string) =>
@@ -240,6 +248,48 @@ export async function readJobPage(options: ReadOptions): Promise<PageRead> {
     return { title, listing: LISTING.test(title) };
   }
 
+  // "careers.acme.co.uk" -> "acme": the main part of a host.
+  const mainLabel = (host: string) => {
+    const labels = host.toLowerCase().replace(/^www\./, "").split(".");
+    return labels.length >= 2 ? labels[labels.length - (labels[labels.length - 2]!.length <= 3 && labels.length > 2 ? 3 : 2)]! : "";
+  };
+  const isPlatformLabel = (label: string) =>
+    !label ||
+    platformKeys.some((p) => {
+      const c = p.replace(/ /g, "");
+      return label === c || (c.length >= 5 && label.includes(c));
+    });
+  const hostOf = (href: string | null | undefined) => {
+    if (!href) return "";
+    try {
+      const url = new URL(href, options.pageUrl || location.href);
+      return url.protocol === "http:" || url.protocol === "https:" ? url.hostname.toLowerCase().replace(/^www\./, "") : "";
+    } catch {
+      return "";
+    }
+  };
+  const capital = (word: string) => (word === word.toLowerCase() ? word.charAt(0).toUpperCase() + word.slice(1) : word);
+  // Words in logo file names that never name a company.
+  const FILE_WORDS = new Set(("logo logos header footer brand branding image img images icon icons size small large medium default main primary " +
+    "secondary white black dark light color colour full horizontal vertical mark wordmark retina new final banner website site web " +
+    "transparent trans sm md lg xl thumb thumbnail hero bg background sprite asset assets static nav top bottom inverse reversed rgb " +
+    "cmyk mobile desktop print stacked symbol badge emblem company corporate official").split(" "));
+  // "/assets/acme-corp_logo@2x.a1b2c3d4.png" -> "Acme Corp".
+  const fileName = (src: string | null) => {
+    if (!src || /^data:/i.test(src)) return "";
+    let name = src.split(/[?#]/)[0]!.split("/").pop() ?? "";
+    try {
+      name = decodeURIComponent(name);
+    } catch {
+      // Keep it as it is.
+    }
+    name = name.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/@\d+(\.\d+)?x/gi, " ").replace(/([a-z])([A-Z])/g, "$1 $2");
+    const words = name
+      .split(/[\s._+-]+/)
+      .filter((w) => w && !FILE_WORDS.has(w.toLowerCase()) && !/^\d+(x\d+)?$/i.test(w) && !(/\d/.test(w) && (w.length >= 6 || /^\d/.test(w))));
+    return words.map(capital).join(" ");
+  };
+
   function read(): PageRead {
     candidates.length = 0;
     const { heads, all } = collectHeads();
@@ -277,6 +327,47 @@ export async function readJobPage(options: ReadOptions): Promise<PageRead> {
     const copyright = /(?:©|\(c\)|copyright)\s*(?:\d{4}\s*[-–]\s*)?\d{4},?\s+([^\n|.©]{2,60})/i.exec(footText) ?? /(?:©|\(c\)|copyright)\s*(?:\d{4}\s*[-–]\s*)?\d{4},?\s+([^\n|.©]{2,60})/i.exec(allText);
     if (copyright && !/rights reserved/i.test(copyright[1]!)) add(copyright[1]!.replace(/\s+all rights.*$/i, ""), "copyright");
 
+    // The logo: an image in the site header (or near the top of the page)
+    // whose name or class says logo or brand, else the header's first image.
+    const docHeight = layout ? Math.max(html.scrollHeight, body?.scrollHeight ?? 0) : 0;
+    const inHeader = (el: Element) => !inMain(el) && (!!el.closest("header,[role=banner]") || (layout && top(el) < 200));
+    const inFooter = (el: Element) => !!el.closest("footer,[role=contentinfo]") || (layout && docHeight > 0 && top(el) > docHeight - 400);
+    const headerImages = Array.from(document.querySelectorAll("img")).filter((img) => inHeader(img) && shown(img));
+    const hinted = headerImages.filter((img) =>
+      /logo|brand/i.test([img.getAttribute("class"), img.id, img.getAttribute("src"), img.getAttribute("alt"), img.parentElement?.getAttribute("class")].join(" ")),
+    );
+    const logos = (hinted.length ? hinted : headerImages.slice(0, 1)).slice(0, 2);
+    // A map's links count only when a shown image uses the map.
+    const mapLinks = (img: HTMLImageElement) => {
+      const name = img.useMap?.replace(/^#/, "");
+      const map = name ? Array.from(document.querySelectorAll("map")).find((m) => m.name === name) : null;
+      return map ? Array.from(map.querySelectorAll("area[href]")) : [];
+    };
+    let logoHost = "";
+    const logoLinks = new Set<Element>();
+    for (const img of logos) {
+      add(fileName(img.getAttribute("src")), "logofile");
+      const links = [img.closest("a[href]"), ...mapLinks(img)].filter((a): a is Element => !!a);
+      for (const link of links) {
+        const host = hostOf(link.getAttribute("href"));
+        const label = mainLabel(host);
+        if (!host || isPlatformLabel(label)) continue;
+        logoLinks.add(link);
+        if (!logoHost) {
+          logoHost = host;
+          add(capital(label), "logolink");
+        }
+      }
+    }
+    // Other header and footer links to the logo link's host.
+    if (logoHost) {
+      const attachedAreas = Array.from(document.querySelectorAll("img")).filter(shown).flatMap(mapLinks);
+      const others = [...Array.from(document.querySelectorAll("a[href]")), ...attachedAreas].filter(
+        (a) => !logoLinks.has(a) && (inHeader(a) || inFooter(a)) && hostOf(a.getAttribute("href")) === logoHost,
+      );
+      if (others.length) add(capital(mainLabel(logoHost)), "hostlink");
+    }
+
     // The host names the company only off job platforms (careers.acme.com).
     let hostname = location.hostname;
     try {
@@ -284,12 +375,8 @@ export async function readJobPage(options: ReadOptions): Promise<PageRead> {
     } catch {
       // Keep the page's own host.
     }
-    const labels = hostname.toLowerCase().replace(/^www\./, "").split(".");
-    const hostLabel = labels.length >= 2 ? labels[labels.length - (labels[labels.length - 2]!.length <= 3 && labels.length > 2 ? 3 : 2)]! : "";
-    const platformHost = !hostLabel || platformKeys.some((p) => {
-      const c = p.replace(/ /g, "");
-      return hostLabel === c || (c.length >= 5 && hostLabel.includes(c));
-    });
+    const hostLabel = mainLabel(hostname);
+    const platformHost = isPlatformLabel(hostLabel);
     const hostMatches = (name: string) => {
       const c = compact(name);
       return !platformHost && c.length >= 3 && (c === hostLabel || (Math.min(c.length, hostLabel.length) >= 4 && (c.includes(hostLabel) || hostLabel.includes(c))));
@@ -367,7 +454,7 @@ export async function readJobPage(options: ReadOptions): Promise<PageRead> {
       const headTop = top(titleHead.el);
       for (const a of Array.from(scope?.querySelectorAll("a") ?? [])) {
         const text = clip(a.textContent, 90);
-        if (!text || titleKey(text) === titleKey(titleHead.text) || a.contains(titleHead.el) || !shown(a)) continue;
+        if (!text || titleKey(text) === titleKey(titleHead.text) || a.contains(titleHead.el) || chrome(a) || !shown(a)) continue;
         // A name stands on its own (not a link inside a sentence) and has a
         // capital letter or a digit.
         const around = squash(a.parentElement?.textContent).length - text.length;
@@ -387,11 +474,15 @@ export async function readJobPage(options: ReadOptions): Promise<PageRead> {
       group.names.push(c);
       if (!group.kinds.has(c.kind)) {
         group.kinds.add(c.kind);
-        group.score += WEIGHT[c.kind];
+        if (!WEAK.has(c.kind)) group.score += WEIGHT[c.kind];
       }
       groups.set(key, group);
     }
-    for (const group of groups.values()) if (hostMatches(group.names[0]!.name)) group.score += 1.5;
+    for (const group of groups.values()) {
+      const weak = [...group.kinds].filter((k) => WEAK.has(k)).reduce((sum, k) => sum + WEIGHT[k], 0);
+      group.score += Math.min(weak, WEAK_MAX);
+      if (hostMatches(group.names[0]!.name)) group.score += 1.5;
+    }
     const ranked = [...groups.values()].sort((a, b) => b.score - a.score);
     const display = (group: (typeof ranked)[number]) => {
       const names = [...group.names].sort((a, b) => WEIGHT[b.kind] - WEIGHT[a.kind]);

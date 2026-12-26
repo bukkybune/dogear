@@ -249,6 +249,64 @@ describe("readJobPage: company signals", () => {
   });
 });
 
+describe("readJobPage: logo signals (weak: suggestions unless another signal agrees)", () => {
+  const job = `<main><h1>Backend Engineer</h1></main>`;
+
+  it("the logo image's file name, cleaned, becomes a suggestion", async () => {
+    page(`<header><img src="/assets/acme-corp_logo@2x.a1b2c3d4.png" alt=""></header>${job}`);
+    const result = await read();
+    expect(result.company).toBe("");
+    expect(result.companySuggestions).toEqual(["Acme Corp"]);
+  });
+
+  it("splits a joined name and drops sizes and generic words", async () => {
+    page(`<header><img src="https://cdn.example/img/HooliBrand-header-200x60.svg"></header>${job}`);
+    expect((await read()).companySuggestions).toEqual(["Hooli"]);
+  });
+
+  it("a file name with nothing but generic words, sizes or a hash gives nothing", async () => {
+    page(`<header><img src="/size.jpg"><img class="logo" src="/static/logo-O35E636P.png" alt="Logo"></header>${job}`);
+    expect(await read()).toMatchObject({ company: "", companySuggestions: [] });
+  });
+
+  it("the link the logo sits in, off job platforms, names the company by its host", async () => {
+    page(`<header><a href="https://www.initech.example/"><img src="/x/mark.png" alt=""></a></header>${job}`);
+    expect(await read()).toMatchObject({ company: "", companySuggestions: ["Initech"] });
+  });
+
+  it("a logo link to a job platform is ignored", async () => {
+    page(`<header><a href="https://www.jobly.example/"><img class="logo" src="/a.png" alt=""></a></header>${job}`);
+    expect(await read()).toMatchObject({ company: "", companySuggestions: [] });
+  });
+
+  it("an image-map link counts when the map belongs to a shown logo; a map no image uses does not", async () => {
+    page(`<header><img src="/b.jpg" usemap="#m"><map name="m"><area shape="rect" coords="0,0,9,9" href="http://globex.example/"></map></header>${job}`);
+    expect((await read()).companySuggestions).toEqual(["Globex"]);
+    page(`<header><img src="/b.jpg"><map name="m"><area shape="rect" coords="0,0,9,9" href="http://globex.example/"></map></header>${job}`);
+    expect((await read()).companySuggestions).toEqual([]);
+  });
+
+  it("all logo signals together still never fill the field on their own", async () => {
+    page(
+      `<header><a href="https://initech.example/"><img src="/initech-logo.png" alt=""></a><a href="https://initech.example/about">About</a></header>` +
+        `${job}<footer><a href="https://initech.example/privacy">Privacy</a></footer>`,
+    );
+    expect(await read()).toMatchObject({ company: "", companySuggestions: ["Initech"] });
+  });
+
+  it("agreeing with another signal, a logo signal can complete the fill", async () => {
+    page(`<header><a href="https://initech.example/"><img src="/m.png" alt=""></a></header>${job}`, { title: "Backend Engineer | Initech" });
+    expect((await read()).company).toBe("Initech");
+  });
+
+  it("logo signals do not unseat a strong company signal", async () => {
+    page(`<header><a href="https://globex.example/"><img src="/globex-logo.png" alt=""></a></header>${job}`, {
+      head: ld({ "@type": "JobPosting", title: "Backend Engineer", hiringOrganization: "Acme" }),
+    });
+    expect((await read()).company).toBe("Acme");
+  });
+});
+
 describe("readJobPage: a page still loading", () => {
   it("reads once more after a short wait when nothing has rendered yet", async () => {
     page(`<main></main>`, { title: "Backend Engineer | Acme" });
