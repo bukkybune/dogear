@@ -13,7 +13,8 @@ import { createApiClient } from "./api-client";
 import { env } from "./env";
 import { readActivePage } from "./page";
 import { Popup, type PopupDeps } from "./Popup";
-import { getAccessToken, refreshAccessToken, signIn, signOut } from "./session";
+import { loadLastStatus, saveLastStatus } from "./last-status";
+import { getAccessToken, getSessionEmail, refreshAccessToken, signIn, signOut } from "./session";
 
 const api = createApiClient({
   baseUrl: env.apiUrl,
@@ -25,8 +26,11 @@ const api = createApiClient({
 
 const deps: PopupDeps = {
   hasSession: async () => (await getAccessToken()) !== null,
+  sessionEmail: getSessionEmail,
   signIn,
   signOut,
+  loadLastStatus,
+  saveLastStatus,
   // Dogear's own pages (the configured web app, and the dev server) are
   // never read as a job.
   readPage: () => readActivePage([env.webUrl, "http://localhost:5173", "http://127.0.0.1:5173"]),

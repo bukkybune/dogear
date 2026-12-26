@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   APPLICATION_STATUSES,
-  siteName,
   tidyJobUrl,
   type Application,
   type ApplicationMatchResponse,
@@ -10,6 +9,7 @@ import {
 } from "@dogear/shared";
 import { ApiRequestError } from "./api-client";
 import { NEXT_STATUS, STATUS_LABELS } from "./labels";
+import { NEW_JOB_STATUSES } from "./last-status";
 import type { PageJob } from "./read-page";
 
 // The popup: one small state machine. Every change goes through the API (the
@@ -19,9 +19,14 @@ type RequestOptions = { method?: "GET" | "POST" | "PATCH"; body?: unknown };
 
 export type PopupDeps = {
   hasSession: () => Promise<boolean>;
+  // The signed-in email, for the account menu only. Never logged.
+  sessionEmail: () => Promise<string | null>;
   // Resolves to an error message, or null when signed in.
   signIn: (email: string, password: string) => Promise<string | null>;
   signOut: () => Promise<void>;
+  // The status a new job starts on: the last one picked (Saved the first time).
+  loadLastStatus: () => Promise<ApplicationStatus>;
+  saveLastStatus: (status: ApplicationStatus) => Promise<void>;
   readPage: () => Promise<PageJob>;
   request: <T>(path: string, options?: RequestOptions) => Promise<T>;
   openTab: (url: string) => void;
@@ -37,9 +42,6 @@ type View =
   | { name: "similar"; application: Application }
   | { name: "error"; message: string };
 
-// A new job starts at any status up to Offer; Closed is not a place to start.
-const NEW_JOB_STATUSES = APPLICATION_STATUSES.filter((s) => s !== "closed");
-
 const errorMessage = (error: unknown) =>
   error instanceof ApiRequestError ? error.message : "Something went wrong. Try again.";
 
@@ -48,9 +50,13 @@ export function Popup({ deps }: { deps: PopupDeps }) {
   const [page, setPage] = useState<PageJob>({ url: null, title: "", company: "" });
   const [title, setTitle] = useState("");
   const [company, setCompany] = useState("");
-  // The link as it is saved and matched: without tracking parameters.
+  const [email, setEmail] = useState<string | null>(null);
+  const [startStatus, setStartStatus] = useState<ApplicationStatus>("saved");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const tileRef = useRef<HTMLButtonElement>(null);
+  // The link as it is saved and matched: without tracking parameters. Not
+  // shown in the popup, but still sent with the lookup and the new job.
   const link = page.url ? tidyJobUrl(page.url) : null;
-  const site = page.url ? siteName(page.url) : "Other";
 
   // Any 401 that survived the refresh means the session is gone.
   const fail = useCallback((error: unknown) => {
@@ -61,7 +67,13 @@ export function Popup({ deps }: { deps: PopupDeps }) {
   const start = useCallback(async () => {
     setView({ name: "loading" });
     if (!(await deps.hasSession())) return setView({ name: "signedOut" });
-    const found = await deps.readPage();
+    const [found, signedInAs, lastStatus] = await Promise.all([
+      deps.readPage(),
+      deps.sessionEmail(),
+      deps.loadLastStatus(),
+    ]);
+    setEmail(signedInAs);
+    setStartStatus(lastStatus);
     setPage(found);
     setTitle(found.title);
     setCompany(found.company);
@@ -92,32 +104,56 @@ export function Popup({ deps }: { deps: PopupDeps }) {
   }, [start]);
 
   const open = (application: Application) => deps.openTab(`${deps.webUrl}/tracker/${application.id}`);
+  // Focus goes back to the tile, unless a tap outside put it on another control.
+  const closeMenu = useCallback((returnFocus = true) => {
+    setMenuOpen(false);
+    if (returnFocus) tileRef.current?.focus();
+  }, []);
   const signOut = async () => {
     await deps.signOut();
+    setEmail(null);
     setView({ name: "signedOut" });
+    closeMenu();
   };
+  const signedIn = view.name !== "signedOut" && view.name !== "loading";
 
   return (
     <div className="popup">
       <header className="popup-head">
-        <span className="brand">
-          <span className="tile" aria-hidden="true">
-            d
-          </span>
-          <span className="wordmark">
-            Dogear
-            <svg className="squiggle" width="78" height="8" viewBox="0 0 78 8" aria-hidden="true" focusable="false">
-              <path
-                d="M1.5 5.2c5.4-3.6 9.6-3.8 14.2-.9s8.7 3 13.4.1 9.1-3 13.6-.2 8.9 2.9 13.6 0 9.2-2.9 15.8.8"
-                fill="none"
-                stroke="#E0A85C"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-              />
-            </svg>
-          </span>
+        {/* The tile is the account button: it opens a bubble over the form. */}
+        <button
+          ref={tileRef}
+          type="button"
+          className="tile"
+          aria-label="Account"
+          aria-expanded={menuOpen}
+          aria-controls={menuOpen ? "account-menu" : undefined}
+          disabled={view.name === "loading"}
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          <span aria-hidden="true">d</span>
+        </button>
+        <span className="wordmark">
+          Dogear
+          <svg className="squiggle" width="78" height="8" viewBox="0 0 78 8" aria-hidden="true" focusable="false">
+            <path
+              d="M1.5 5.2c5.4-3.6 9.6-3.8 14.2-.9s8.7 3 13.4.1 9.1-3 13.6-.2 8.9 2.9 13.6 0 9.2-2.9 15.8.8"
+              fill="none"
+              stroke="#E0A85C"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+            />
+          </svg>
         </span>
-        {view.name === "new" && page.url && <span className="head-site">{site}</span>}
+        {menuOpen && (
+          <AccountMenu
+            email={signedIn ? email : null}
+            signedIn={signedIn}
+            tileRef={tileRef}
+            onClose={closeMenu}
+            onSignOut={() => void signOut()}
+          />
+        )}
       </header>
       <main className="popup-body">
         {view.name === "loading" && (
@@ -142,11 +178,15 @@ export function Popup({ deps }: { deps: PopupDeps }) {
           <NewJob
             deps={deps}
             link={link}
-            site={site}
+            initialStatus={startStatus}
             title={title}
             company={company}
             onTitle={setTitle}
             onCompany={setCompany}
+            onStatus={(status) => {
+              setStartStatus(status);
+              void deps.saveLastStatus(status).catch(() => undefined);
+            }}
             onSaved={(application) => setView({ name: "justSaved", application })}
             onSessionEnded={() => setView({ name: "signedOut" })}
           />
@@ -195,13 +235,6 @@ export function Popup({ deps }: { deps: PopupDeps }) {
           />
         )}
       </main>
-      {view.name !== "signedOut" && view.name !== "loading" && (
-        <footer className="popup-foot">
-          <button type="button" className="link-button" onClick={() => void signOut()}>
-            Sign out
-          </button>
-        </footer>
-      )}
     </div>
   );
 }
@@ -220,10 +253,12 @@ function JobSummary({ application, showStatus = true }: { application: Applicati
   );
 }
 
-// The status chips: a radio group. Arrow keys move between chips (wrapping
-// at the ends); Space or Enter selects the focused one. Only the chosen chip
-// is a Tab stop.
-function StatusChips({
+// The status: one collapsed chip (a button with aria-expanded) showing the
+// current choice. Opened, it shows every status in place as a radio group:
+// arrow keys move between chips (wrapping at the ends), Space or Enter picks
+// one and folds the row back, Escape folds it without a change. Focus goes to
+// the chosen chip on open and back to the button on close.
+function StatusPicker({
   statuses,
   value,
   onChange,
@@ -234,7 +269,26 @@ function StatusChips({
   onChange: (status: ApplicationStatus) => void;
   disabled?: boolean;
 }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const group = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (open) group.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+  }, [open]);
+
+  function close() {
+    setOpen(false);
+    toggle.current?.focus();
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      return close();
+    }
     const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
     if (!step) return;
     event.preventDefault();
@@ -246,29 +300,124 @@ function StatusChips({
 
   return (
     <div className="field">
-      <span className="field-label" id="status-label">
+      <span className="field-label" id={`${id}-label`}>
         Status
       </span>
-      <div className="chips" role="radiogroup" aria-labelledby="status-label" onKeyDown={onKeyDown}>
-        {statuses.map((status) => {
-          const checked = status === value;
-          return (
-            <button
-              key={status}
-              type="button"
-              role="radio"
-              aria-checked={checked}
-              tabIndex={checked ? 0 : -1}
-              className="chip"
-              disabled={disabled}
-              onClick={() => onChange(status)}
-            >
-              {checked && <span className="chip-dot" aria-hidden="true" />}
-              {STATUS_LABELS[status]}
-            </button>
-          );
-        })}
-      </div>
+      <button
+        ref={toggle}
+        id={`${id}-toggle`}
+        type="button"
+        className="chip chip-current"
+        aria-labelledby={`${id}-label ${id}-toggle`}
+        aria-expanded={open}
+        aria-controls={open ? `${id}-chips` : undefined}
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {STATUS_LABELS[value]}
+        <svg className="chevron" width="12" height="8" viewBox="0 0 12 8" aria-hidden="true" focusable="false">
+          <path
+            d={open ? "M1.5 6.5 6 2l4.5 4.5" : "M1.5 1.5 6 6l4.5-4.5"}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+      {open && (
+        <div
+          ref={group}
+          id={`${id}-chips`}
+          className="chips"
+          role="radiogroup"
+          aria-labelledby={`${id}-label`}
+          onKeyDown={onKeyDown}
+        >
+          {statuses.map((status) => {
+            const checked = status === value;
+            return (
+              <button
+                key={status}
+                type="button"
+                role="radio"
+                aria-checked={checked}
+                tabIndex={checked ? 0 : -1}
+                className="chip"
+                disabled={disabled}
+                onClick={() => {
+                  onChange(status);
+                  close();
+                }}
+              >
+                {checked && <span className="chip-dot" aria-hidden="true" />}
+                {STATUS_LABELS[status]}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// The account bubble: floats over the form (absolute, so nothing moves).
+// Closes on Escape, a tap outside it (the tile toggles it itself), and after
+// Sign out; focus then returns to the tile (a tap on another control keeps
+// the focus there).
+function AccountMenu({
+  email,
+  signedIn,
+  tileRef,
+  onClose,
+  onSignOut,
+}: {
+  email: string | null;
+  signedIn: boolean;
+  tileRef: { current: HTMLButtonElement | null };
+  onClose: (returnFocus?: boolean) => void;
+  onSignOut: () => void;
+}) {
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const first = menu.current?.querySelector<HTMLButtonElement>("button");
+    (first ?? menu.current)?.focus();
+    // On click, after the browser has moved the focus for the tap.
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (menu.current?.contains(target) || tileRef.current?.contains(target)) return;
+      const focus = document.activeElement;
+      onClose(!focus || focus === document.body || menu.current?.contains(focus) === true);
+    };
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+    };
+    document.addEventListener("click", onClick);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("click", onClick);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [onClose, tileRef]);
+
+  return (
+    <div ref={menu} id="account-menu" className="account-menu" role="dialog" aria-label="Account" tabIndex={-1}>
+      {signedIn ? (
+        <>
+          <p className="account-email">
+            Signed in as <span className="account-address">{email ?? "your account"}</span>
+          </p>
+          <button type="button" className="button-secondary account-signout" onClick={onSignOut}>
+            Sign out
+          </button>
+        </>
+      ) : (
+        <p className="account-email">Not signed in.</p>
+      )}
     </div>
   );
 }
@@ -325,25 +474,27 @@ function SignIn({ deps, onSignedIn }: { deps: PopupDeps; onSignedIn: () => void 
 function NewJob({
   deps,
   link,
-  site,
+  initialStatus,
   title,
   company,
   onTitle,
   onCompany,
+  onStatus,
   onSaved,
   onSessionEnded,
 }: {
   deps: PopupDeps;
   link: string | null;
-  site: string;
+  initialStatus: ApplicationStatus;
   title: string;
   company: string;
   onTitle: (value: string) => void;
   onCompany: (value: string) => void;
+  onStatus: (status: ApplicationStatus) => void;
   onSaved: (application: Application) => void;
   onSessionEnded: () => void;
 }) {
-  const [status, setStatus] = useState<ApplicationStatus>("saved");
+  const [status, setStatus] = useState<ApplicationStatus>(initialStatus);
   const [errors, setErrors] = useState<{ title?: string; company?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -373,8 +524,7 @@ function NewJob({
   }
 
   return (
-    <form className="form" onSubmit={(e) => void submit(e)} noValidate>
-      <h1>Save this job</h1>
+    <form className="form" aria-label="Save this job" onSubmit={(e) => void submit(e)} noValidate>
       <label className="field">
         <span className="field-label">Job title</span>
         <input
@@ -405,18 +555,15 @@ function NewJob({
           </span>
         )}
       </label>
-      <StatusChips statuses={NEW_JOB_STATUSES} value={status} onChange={setStatus} disabled={busy} />
-      {/* Read-only: a dashed outline with no fill, so it does not look editable. */}
-      <ul className="readonly" aria-label="Job details">
-        <li>
-          <span className="readonly-label">Site</span>
-          <span className="readonly-value">{site}</span>
-        </li>
-        <li>
-          <span className="readonly-label">Link</span>
-          <span className="readonly-value readonly-link">{link ?? "None"}</span>
-        </li>
-      </ul>
+      <StatusPicker
+        statuses={NEW_JOB_STATUSES}
+        value={status}
+        onChange={(picked) => {
+          setStatus(picked);
+          onStatus(picked);
+        }}
+        disabled={busy}
+      />
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -478,7 +625,7 @@ function AlreadySaved({
       <p className="moved" role="status">
         {moved ? `Moved to ${STATUS_LABELS[moved]}.` : ""}
       </p>
-      <StatusChips statuses={APPLICATION_STATUSES} value={picked} onChange={setPicked} disabled={busy} />
+      <StatusPicker statuses={APPLICATION_STATUSES} value={picked} onChange={setPicked} disabled={busy} />
       {error && (
         <p className="form-error" role="alert">
           {error}

@@ -22,6 +22,12 @@ export async function getAccessToken(): Promise<string | null> {
   return data.session?.access_token ?? null;
 }
 
+// For "Signed in as …" in the account menu. Never logged.
+export async function getSessionEmail(): Promise<string | null> {
+  const { data } = await supabase.auth.getSession();
+  return data.session?.user.email ?? null;
+}
+
 export async function refreshAccessToken(): Promise<string | null> {
   const { data } = await supabase.auth.refreshSession();
   return data.session?.access_token ?? null;

@@ -1,10 +1,10 @@
-/* The popup: one soft paper surface in the web app's palette (docs/design.md),
-   about 320px wide. Classes only: the CSP allows no inline styles.
+/* The popup: one paper surface, edge to edge (Chrome draws the square frame
+   around it), in the web app's palette (docs/design.md), 320px wide. The
+   uneven corners are on the pieces inside: fields, chips, buttons. Classes only: the CSP allows no inline styles.
    At rest nothing is tilted. A small tilt (alternating left and right) comes
    only on hover, keyboard focus and press; the "Saved" sticker settles once.
    With prefers-reduced-motion nothing moves at all (end of the file). */
 :root {
-  --page: #e9dfcb;
   --surface: #f3eada;
   --card: #fbf7ee;
   --border: #cdbfa6;
@@ -26,7 +26,7 @@
   --font-heading: "Fraunces", Georgia, serif;
   --font-body: "DM Sans", system-ui, sans-serif;
 
-  --radius-surface: 30px 20px 34px 22px;
+  --radius-bubble: 16px 22px 14px 24px;
   --radius-button: 18px 24px 16px 26px;
   --radius-input: 12px 16px 10px 15px;
   --radius-pill: 12px 16px 10px 18px;
@@ -56,20 +56,19 @@
 body {
   margin: 0;
   width: 320px;
-  padding: 4px;
-  background: var(--page);
+  padding: 0;
+  background: var(--surface);
   color: var(--text);
   font: 400 14px/1.4 var(--font-body);
 }
 
-/* The one surface. No card inside it. */
+/* No card inside the surface. Relative, so the account bubble floats. */
 .popup {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 16px 4px;
-  background: var(--surface);
-  border-radius: var(--radius-surface);
+  gap: 12px;
+  padding: 16px;
 }
 
 /* --- Header ---------------------------------------------------------------- */
@@ -77,27 +76,36 @@ body {
 .popup-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
   gap: 10px;
 }
 
+/* The account button. 36px drawn, with a 44px tap area around it. */
 .tile {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 37px;
-  height: 37px;
-  padding-bottom: 3px;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  padding: 0 0 2px;
   background: var(--clay);
+  border: none;
   border-bottom: 3px solid var(--clay-dark);
   border-radius: 12px 9px 13px 8px;
   color: var(--card);
-  font: 600 24px/1 var(--font-heading);
+  font: 600 23px/1 var(--font-heading);
+  cursor: pointer;
+  transition: transform var(--tilt-time) ease;
+}
+.tile::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+.tile:hover:not(:disabled),
+.tile:focus-visible,
+.tile:active:not(:disabled) {
+  transform: rotate(calc(-1 * var(--tilt)));
 }
 
 .wordmark {
@@ -112,10 +120,42 @@ body {
   margin-top: 1px;
 }
 
-.head-site {
-  font-size: 12px;
-  font-weight: 500;
+/* --- Account bubble ------------------------------------------------------- */
+
+.account-menu {
+  position: absolute;
+  top: 60px;
+  left: 12px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 252px;
+  padding: 12px 14px 14px;
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-bubble);
+  box-shadow: 0 10px 24px rgba(59, 47, 38, 0.18);
+}
+
+.account-menu:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.account-email {
+  font-size: 13px;
   color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.account-address {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.account-signout {
+  min-height: 44px;
 }
 
 /* --- Content --------------------------------------------------------------- */
@@ -214,11 +254,6 @@ button:focus-visible {
 
 .readonly-label {
   flex: none;
-  width: 34px;
-}
-
-.readonly li:only-child .readonly-label {
-  width: auto;
 }
 
 .readonly-value {
@@ -332,6 +367,21 @@ button:focus-visible {
   background: var(--clay);
   border-color: var(--clay-dark);
   color: var(--card);
+}
+
+/* The collapsed chip: the current status, clay, with a darker underside. */
+.chip-current {
+  align-self: flex-start;
+  gap: 8px;
+  background: var(--clay);
+  border-color: var(--clay);
+  border-bottom: 3px solid var(--clay-dark);
+  color: var(--card);
+  font-weight: 600;
+}
+
+.chevron {
+  display: block;
 }
 
 .chip-dot {
@@ -467,12 +517,6 @@ button:disabled {
 .forgot {
   align-self: flex-start;
   margin: -8px 0 -8px -4px;
-}
-
-.popup-foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: -6px;
 }
 
 /* No movement at all: only colors change. */

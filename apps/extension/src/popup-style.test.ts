@@ -60,4 +60,22 @@ describe("popup motion", () => {
     expect(decl(".chip")).toMatch(/min-height:\s*44px/);
     expect(decl(".link-button")).toMatch(/min-height:\s*44px/);
   });
+
+  it("one surface edge to edge: the cream fills the popup, no rounded outer card", () => {
+    const decl = (selector: string) => rules.filter(([s]) => s === selector).map(([, b]) => b).join(";");
+    expect(decl("body")).toMatch(/background:\s*var\(--surface\)/);
+    expect(decl("body")).toMatch(/padding:\s*0/);
+    expect(decl(".popup")).toMatch(/padding:\s*16px/);
+    expect(decl(".popup")).not.toMatch(/border-radius|background/);
+  });
+
+  it("the account bubble floats over the form; the status chip is 44px with a 3px underside", () => {
+    const decl = (selector: string) => rules.filter(([s]) => s.split(",").map((p) => p.trim()).includes(selector)).map(([, b]) => b).join(";");
+    expect(decl(".popup")).toMatch(/position:\s*relative/);
+    expect(decl(".account-menu")).toMatch(/position:\s*absolute/);
+    expect(decl(".account-signout")).toMatch(/min-height:\s*44px/);
+    expect(decl(".chip-current")).toMatch(/border-bottom:\s*3px solid/);
+    expect(decl(".tile")).toMatch(/width:\s*36px/);
+    expect(decl(".tile")).toMatch(/border-bottom:\s*3px solid/);
+  });
 });

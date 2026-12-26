@@ -30,14 +30,21 @@ type Route = (call: Call) => unknown;
 
 function setup({
   signedIn = true,
+  lastStatus = "saved" as ApplicationStatus,
   page = { url: GH, title: "Backend Engineer", company: "Acme" } as { url: string | null; title: string; company: string },
   match = null as null | { kind: "link" | "similar"; application: Application },
   routes = {} as Record<string, Route>,
 } = {}) {
   const calls: Call[] = [];
   let session = signedIn;
+  const stored = { status: lastStatus };
   const deps: PopupDeps = {
     hasSession: vi.fn(async () => session),
+    sessionEmail: vi.fn(async () => (session ? "test2@example.com" : null)),
+    loadLastStatus: vi.fn(async () => stored.status),
+    saveLastStatus: vi.fn(async (status: ApplicationStatus) => {
+      stored.status = status;
+    }),
     signIn: vi.fn(async (_email: string, password: string) => {
       if (password !== "right") return "Email or password is incorrect.";
       session = true;
@@ -61,8 +68,13 @@ function setup({
   };
   const user = userEvent.setup();
   const view = render(<Popup deps={deps} />);
-  return { deps, calls, user, view };
+  return { deps, calls, user, view, stored };
 }
+
+const NEW_FORM = { name: "Save this job" };
+// The collapsed status chip; its name is "Status <current>".
+const statusButton = (label?: string) => screen.getByRole("button", { name: label ? `Status ${label}` : /^Status / });
+const findStatusButton = (label: string) => screen.findByRole("button", { name: `Status ${label}` });
 
 const checked = () => screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true")?.textContent;
 const noStyleAttributes = (container: HTMLElement) => expect(container.querySelectorAll("[style]")).toHaveLength(0);
@@ -89,7 +101,7 @@ describe("state 4: not signed in", () => {
     await user.type(await screen.findByLabelText("Email"), "a@example.com");
     await user.type(screen.getByLabelText("Password"), "right");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("heading", { name: "Save this job" })).toBeTruthy();
+    expect(await screen.findByRole("form", NEW_FORM)).toBeTruthy();
   });
 
   it("opens the web app's forgot-password page", async () => {
@@ -111,59 +123,93 @@ describe("state 4: not signed in", () => {
 });
 
 describe("state 1: a new job", () => {
-  it("fills the fields from the page; link, site and status are read-only", async () => {
+  it("fills the fields; no heading, Site or Link is shown, but the link is still sent", async () => {
     const { calls, view } = setup();
-    expect(await screen.findByRole("heading", { name: "Save this job" })).toBeTruthy();
+    expect(await screen.findByRole("form", NEW_FORM)).toBeTruthy();
     expect((screen.getByLabelText("Job title") as HTMLInputElement).value).toBe("Backend Engineer");
     expect((screen.getByLabelText("Company") as HTMLInputElement).value).toBe("Acme");
-    const details = screen.getByRole("list", { name: "Job details" });
-    expect(within(details).getByText("https://boards.greenhouse.io/acme/jobs/123")).toBeTruthy();
-    expect(within(details).getByText("Greenhouse")).toBeTruthy();
-    expect(within(screen.getByRole("banner")).getByText("Greenhouse")).toBeTruthy();
-    expect(screen.queryByText(/Source/)).toBeNull();
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(screen.queryByText("Save this job")).toBeNull();
+    expect(screen.queryByText(/Greenhouse/)).toBeNull();
+    expect(screen.queryByText(/^Site$|^Link$|^Source$/)).toBeNull();
+    expect(screen.queryByText(/boards\.greenhouse\.io/)).toBeNull();
+    expect(screen.queryByRole("list")).toBeNull();
     // Only the lookup so far: nothing is saved without a click.
     expect(calls.map((c) => c.path)).toEqual(["/applications/match"]);
     expect(calls[0]!.body).toEqual({ url: "https://boards.greenhouse.io/acme/jobs/123", company: "Acme", roleTitle: "Backend Engineer" });
     expect(screen.getAllByRole("button").filter((b) => b.classList.contains("button-primary"))).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
     noStyleAttributes(view.container);
   });
 
-  it("offers status chips Saved to Offer as a radio group, Saved chosen", async () => {
-    setup();
-    const group = await screen.findByRole("radiogroup", { name: "Status" });
+  it("the status is one collapsed chip that expands into Saved to Offer", async () => {
+    const { user, view } = setup();
+    const toggle = await findStatusButton("Saved");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+
+    await user.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const group = screen.getByRole("radiogroup", { name: "Status" });
     const radios = within(group).getAllByRole("radio");
     expect(radios.map((r) => r.textContent)).toEqual(["Saved", "Applied", "Screen", "Interview", "Offer"]);
     expect(checked()).toBe("Saved");
-    // Only the chosen chip is a Tab stop.
+    // Only the chosen chip is a Tab stop, and it has the focus.
     expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]);
+    expect(document.activeElement).toBe(radios[0]);
+    noStyleAttributes(view.container);
+
+    await user.click(screen.getByRole("radio", { name: "Applied" }));
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(statusButton("Applied").getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(statusButton("Applied"));
   });
 
-  it("creates the job with the chosen chip's status", async () => {
-    const { user, calls } = setup({ routes: { "POST /applications": () => application({ currentStatus: "applied" }) } });
-    await user.click(await screen.findByRole("radio", { name: "Applied" }));
-    expect(checked()).toBe("Applied");
+  it("creates the job with the chosen status, and remembers it for the next job", async () => {
+    const { user, calls, deps, stored } = setup({ routes: { "POST /applications": () => application({ currentStatus: "applied" }) } });
+    await user.click(await findStatusButton("Saved"));
+    await user.click(screen.getByRole("radio", { name: "Applied" }));
+    expect(deps.saveLastStatus).toHaveBeenCalledWith("applied");
+    expect(stored.status).toBe("applied");
     expect(calls).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Save job" }));
     await screen.findByRole("heading", { name: "Saved" });
     expect(calls[1]!.body).toMatchObject({ status: "applied", via: "extension" });
   });
 
-  it("arrow keys move between chips; Space or Enter selects", async () => {
+  it("starts on the last status picked", async () => {
+    const { user, calls } = setup({ lastStatus: "interview", routes: { "POST /applications": () => application() } });
+    expect(await findStatusButton("Interview")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Save job" }));
+    await screen.findByRole("heading", { name: "Saved" });
+    expect(calls[1]!.body).toMatchObject({ status: "interview" });
+  });
+
+  it("arrow keys move between chips; Space or Enter selects; Escape closes", async () => {
     const { user } = setup();
-    const saved = await screen.findByRole("radio", { name: "Saved" });
-    saved.focus();
+    await user.click(await findStatusButton("Saved"));
     await user.keyboard("{ArrowRight}");
     expect(document.activeElement?.textContent).toBe("Applied");
     expect(checked()).toBe("Saved");
     await user.keyboard("{ArrowRight}");
     await user.keyboard(" ");
-    expect(checked()).toBe("Screen");
+    expect(statusButton("Screen")).toBeTruthy();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+
+    await user.keyboard("{Enter}");
+    expect(document.activeElement?.textContent).toBe("Screen");
     await user.keyboard("{ArrowLeft}");
     await user.keyboard("{Enter}");
-    expect(checked()).toBe("Applied");
+    expect(statusButton("Applied")).toBeTruthy();
+
+    await user.keyboard(" ");
     // Wraps around at the ends.
     await user.keyboard("{ArrowLeft}{ArrowLeft}");
     expect(document.activeElement?.textContent).toBe("Offer");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+    expect(document.activeElement).toBe(statusButton("Applied"));
   });
 
   it("saves the job (state 3) and opens it in Dogear", async () => {
@@ -209,8 +255,8 @@ describe("state 1: a new job", () => {
       page: { url: null, title: "", company: "" },
       routes: { "POST /applications": () => application() },
     });
-    expect(await screen.findByRole("heading", { name: "Save this job" })).toBeTruthy();
-    expect(within(screen.getByRole("list", { name: "Job details" })).getByText("None")).toBeTruthy();
+    expect(await screen.findByRole("form", NEW_FORM)).toBeTruthy();
+    expect((screen.getByLabelText("Job title") as HTMLInputElement).value).toBe("");
     expect(calls).toHaveLength(0);
     await user.type(screen.getByLabelText("Job title"), "Designer");
     await user.type(screen.getByLabelText("Company"), "Acme");
@@ -234,28 +280,36 @@ describe("state 1: a new job", () => {
 
 describe("state 2: the same link is already saved", () => {
   it("shows the job and moves it to the next status", async () => {
-    const { user, calls, view } = setup({
+    const { user, calls, view, deps } = setup({
       match: { kind: "link", application: application({ jobUrl: GH }) },
       routes: { "PATCH /applications/11111111-1111-1111-1111-111111111111/status": statusMove("applied") },
     });
     expect(await screen.findByRole("heading", { name: "Already saved" })).toBeTruthy();
     expect(screen.getByText("Backend Engineer")).toBeTruthy();
-    expect(checked()).toBe("Saved");
+    expect(statusButton("Saved").getAttribute("aria-expanded")).toBe("false");
     noStyleAttributes(view.container);
 
     await user.click(screen.getByRole("button", { name: "Mark as Applied" }));
     expect(calls[1]).toMatchObject({ method: "PATCH", body: { status: "applied", via: "extension" } });
-    await waitFor(() => expect(checked()).toBe("Applied"));
+    await waitFor(() => expect(statusButton("Applied")).toBeTruthy());
     expect(screen.getByRole("status").textContent).toBe("Moved to Applied.");
     expect(screen.getByRole("button", { name: "Mark as Screen" })).toBeTruthy();
+    // Moving a saved job does not change the new-job default.
+    expect(deps.saveLastStatus).not.toHaveBeenCalled();
   });
 
-  it("shows every status as a chip; picking one sends nothing until the button is pressed", async () => {
+  it("starts on the job's current status, not the remembered one", async () => {
+    setup({ lastStatus: "offer", match: { kind: "link", application: application({ jobUrl: GH, currentStatus: "screen" }) } });
+    expect(await findStatusButton("Screen")).toBeTruthy();
+  });
+
+  it("offers every status; choosing one sends nothing until the button is pressed", async () => {
     const { user, calls } = setup({
       match: { kind: "link", application: application({ jobUrl: GH }) },
       routes: { "PATCH /applications/11111111-1111-1111-1111-111111111111/status": statusMove("interview") },
     });
-    const group = await screen.findByRole("radiogroup", { name: "Status" });
+    await user.click(await findStatusButton("Saved"));
+    const group = screen.getByRole("radiogroup", { name: "Status" });
     expect(within(group).getAllByRole("radio").map((r) => r.textContent)).toEqual([
       "Saved",
       "Applied",
@@ -265,21 +319,24 @@ describe("state 2: the same link is already saved", () => {
       "Closed",
     ]);
     await user.click(screen.getByRole("radio", { name: "Interview" }));
-    expect(checked()).toBe("Interview");
+    expect(statusButton("Interview")).toBeTruthy();
     expect(calls).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Mark as Applied" })).toBeNull();
 
     // Back to the current status: the usual button returns.
+    await user.click(statusButton("Interview"));
     await user.click(screen.getByRole("radio", { name: "Saved" }));
     expect(screen.getByRole("button", { name: "Mark as Applied" })).toBeTruthy();
 
+    await user.click(statusButton("Saved"));
     await user.click(screen.getByRole("radio", { name: "Interview" }));
     const move = screen.getByRole("button", { name: "Move to Interview" });
     expect(move.classList.contains("button-primary")).toBe(true);
+    expect(calls).toHaveLength(1);
     await user.click(move);
     expect(calls[1]).toMatchObject({ method: "PATCH", body: { status: "interview", via: "extension" } });
     expect(await screen.findByText("Moved to Interview.")).toBeTruthy();
-    expect(checked()).toBe("Interview");
+    expect(statusButton("Interview")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mark as Offer" })).toBeTruthy();
   });
 
@@ -288,7 +345,8 @@ describe("state 2: the same link is already saved", () => {
       match: { kind: "link", application: application({ jobUrl: GH, currentStatus: "offer" }) },
       routes: { "PATCH /applications/11111111-1111-1111-1111-111111111111/status": statusMove("closed") },
     });
-    await user.click(await screen.findByRole("radio", { name: "Closed" }));
+    await user.click(await findStatusButton("Offer"));
+    await user.click(screen.getByRole("radio", { name: "Closed" }));
     await user.click(screen.getByRole("button", { name: "Move to Closed" }));
     expect(calls[1]!.body).toEqual({ status: "closed", via: "extension" });
   });
@@ -298,7 +356,7 @@ describe("state 2: the same link is already saved", () => {
     const open = await screen.findByRole("button", { name: "Open in Dogear" });
     expect(open.classList.contains("button-primary")).toBe(true);
     expect(screen.queryByRole("button", { name: /^Mark as/ })).toBeNull();
-    expect(screen.getByRole("radiogroup", { name: "Status" })).toBeTruthy();
+    expect(statusButton()).toBeTruthy();
   });
 
   it.each([
@@ -350,7 +408,7 @@ describe("state 5: looks like a job saved by hand", () => {
       routes: { "POST /applications": () => application({ id: "22222222-2222-2222-2222-222222222222" }) },
     });
     await user.click(await screen.findByRole("button", { name: "No, save as new" }));
-    expect(screen.getByRole("heading", { name: "Save this job" })).toBeTruthy();
+    expect(screen.getByRole("form", NEW_FORM)).toBeTruthy();
     expect(calls).toHaveLength(1);
     await user.click(screen.getByRole("button", { name: "Save job" }));
     await screen.findByRole("heading", { name: "Saved" });
@@ -372,19 +430,76 @@ describe("other states", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Could not reach Dogear. Check your connection.");
     fail = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByRole("heading", { name: "Save this job" })).toBeTruthy();
+    expect(await screen.findByRole("form", NEW_FORM)).toBeTruthy();
   });
 
-  it("Sign out clears the session and shows sign-in", async () => {
-    const { user, deps } = setup();
-    await user.click(await screen.findByRole("button", { name: "Sign out" }));
+});
+
+describe("the account menu on the d tile", () => {
+  it("shows the signed-in email in a floating bubble and signs out", async () => {
+    const { user, deps, view } = setup();
+    await screen.findByRole("form", NEW_FORM);
+    const tile = screen.getByRole("button", { name: "Account" });
+    expect(tile.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(/Signed in as/)).toBeNull();
+
+    await user.click(tile);
+    expect(tile.getAttribute("aria-expanded")).toBe("true");
+    const menu = screen.getByRole("dialog", { name: "Account" });
+    expect(menu.textContent).toContain("Signed in as test2@example.com");
+    // It floats over the form (absolutely positioned in CSS), so the form stays.
+    expect(menu.classList.contains("account-menu")).toBe(true);
+    expect(screen.getByRole("form", NEW_FORM)).toBeTruthy();
+    const signOut = within(menu).getByRole("button", { name: "Sign out" });
+    expect(document.activeElement).toBe(signOut);
+    noStyleAttributes(view.container);
+
+    await user.click(signOut);
     expect(deps.signOut).toHaveBeenCalled();
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Sign in to save jobs" })).toBeTruthy());
+    expect(await screen.findByRole("heading", { name: "Sign in to save jobs" })).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Account" }));
   });
 
-  it("has no Sign out while signed out", async () => {
-    setup({ signedIn: false });
+  it("closes on Escape and returns focus to the tile", async () => {
+    const { user } = setup();
+    await screen.findByRole("form", NEW_FORM);
+    const tile = screen.getByRole("button", { name: "Account" });
+    tile.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("dialog", { name: "Account" })).toBeTruthy();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(tile);
+    expect(tile.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("closes on a tap outside it, and on a second tap on the tile", async () => {
+    const { user, deps } = setup();
+    await screen.findByRole("form", NEW_FORM);
+    const tile = screen.getByRole("button", { name: "Account" });
+    await user.click(tile);
+    await user.click(within(screen.getByRole("dialog")).getByText(/Signed in as/));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    await user.click(document.body);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(tile);
+    await user.click(tile);
+    await user.click(tile);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // A tap on a field outside closes it and leaves the focus in the field.
+    await user.click(tile);
+    await user.click(screen.getByLabelText("Company"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText("Company"));
+    expect(deps.signOut).not.toHaveBeenCalled();
+  });
+
+  it("while signed out the bubble has no Sign out", async () => {
+    const { user } = setup({ signedIn: false });
     await screen.findByRole("heading", { name: "Sign in to save jobs" });
+    await user.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.getByRole("dialog").textContent).toContain("Not signed in.");
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
   });
 });
