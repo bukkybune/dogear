@@ -402,6 +402,29 @@ button:focus-visible {
   transform: rotate(var(--tilt));
 }
 
+/* Suggestions under an empty field: quieter than the status chips. */
+.suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: -3px;
+}
+
+.suggestion {
+  max-width: 100%;
+  padding: 8px 12px;
+  background: transparent;
+  border-style: dashed;
+  color: var(--clay-text);
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+}
+
+.suggestion:hover:not(:disabled) {
+  background: var(--card);
+}
+
 /* --- Saved confirmation ---------------------------------------------------- */
 
 .confetti {

@@ -31,7 +31,13 @@ type Route = (call: Call) => unknown;
 function setup({
   signedIn = true,
   lastStatus = "saved" as ApplicationStatus,
-  page = { url: GH, title: "Backend Engineer", company: "Acme" } as { url: string | null; title: string; company: string },
+  page = { url: GH, title: "Backend Engineer", company: "Acme" } as {
+    url: string | null;
+    title: string;
+    company: string;
+    titleSuggestions?: string[];
+    companySuggestions?: string[];
+  },
   match = null as null | { kind: "link" | "similar"; application: Application },
   routes = {} as Record<string, Route>,
 } = {}) {
@@ -53,7 +59,8 @@ function setup({
     signOut: vi.fn(async () => {
       session = false;
     }),
-    readPage: vi.fn(async () => page),
+    readPage: vi.fn(async () => ({ titleSuggestions: [], companySuggestions: [], ...page })),
+    rememberCompany: vi.fn(async () => undefined),
     request: vi.fn(async (path: string, options: { method?: string; body?: unknown } = {}) => {
       const call = { path, method: options.method ?? "GET", body: options.body };
       calls.push(call);
@@ -275,6 +282,60 @@ describe("state 1: a new job", () => {
     });
     await user.click(await screen.findByRole("button", { name: "Save job" }));
     expect((await screen.findByRole("alert")).textContent).toBe("Could not reach Dogear. Check your connection.");
+  });
+});
+
+describe("suggestions when the reader was not sure", () => {
+  const unsure = { url: GH, title: "", company: "", titleSuggestions: ["Support Engineer"], companySuggestions: ["Acme", "Globex"] };
+
+  it("shows tappable chips under an empty field; a tap fills it and the chips go", async () => {
+    const { user, view } = setup({ page: unsure, routes: { "POST /applications": () => application() } });
+    const companies = await screen.findByRole("group", { name: "Suggestions for the company" });
+    expect(within(companies).getAllByRole("button").map((b) => b.textContent)).toEqual(["Acme", "Globex"]);
+    expect((screen.getByLabelText("Company") as HTMLInputElement).value).toBe("");
+    for (const chip of within(companies).getAllByRole("button")) expect(chip.classList.contains("chip")).toBe(true);
+    noStyleAttributes(view.container);
+
+    await user.click(within(companies).getByRole("button", { name: "Globex" }));
+    expect((screen.getByLabelText("Company") as HTMLInputElement).value).toBe("Globex");
+    expect(document.activeElement).toBe(screen.getByLabelText("Company"));
+    expect(screen.queryByRole("group", { name: "Suggestions for the company" })).toBeNull();
+  });
+
+  it("chips work from the keyboard", async () => {
+    const { user } = setup({ page: unsure });
+    const chip = within(await screen.findByRole("group", { name: "Suggestions for the job title" })).getByRole("button", { name: "Support Engineer" });
+    chip.focus();
+    await user.keyboard("{Enter}");
+    expect((screen.getByLabelText("Job title") as HTMLInputElement).value).toBe("Support Engineer");
+  });
+
+  it("shows no chips for a field that is filled", async () => {
+    setup({ page: { ...unsure, title: "Backend Engineer", company: "Acme" } });
+    await screen.findByRole("form", NEW_FORM);
+    expect(screen.queryByRole("group")).toBeNull();
+  });
+
+  it("remembers the company for this page's host after a save, and only then", async () => {
+    const { user, deps } = setup({ routes: { "POST /applications": () => application() } });
+    await screen.findByRole("form", NEW_FORM);
+    expect(deps.rememberCompany).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Save job" }));
+    await screen.findByRole("heading", { name: "Saved" });
+    expect(deps.rememberCompany).toHaveBeenCalledWith("https://boards.greenhouse.io/acme/jobs/123", "Acme");
+  });
+
+  it("does not remember anything when saving fails", async () => {
+    const { user, deps } = setup({
+      routes: {
+        "POST /applications": () => {
+          throw new ApiRequestError(0, "network", "Could not reach Dogear. Check your connection.");
+        },
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: "Save job" }));
+    await screen.findByRole("alert");
+    expect(deps.rememberCompany).not.toHaveBeenCalled();
   });
 });
 

@@ -27,6 +27,9 @@ export type PopupDeps = {
   // The status a new job starts on: the last one picked (Saved the first time).
   loadLastStatus: () => Promise<ApplicationStatus>;
   saveLastStatus: (status: ApplicationStatus) => Promise<void>;
+  // After a save: this host's company, a signal the next time (never for a
+  // job platform's host).
+  rememberCompany: (url: string | null, company: string) => Promise<void>;
   readPage: () => Promise<PageJob>;
   request: <T>(path: string, options?: RequestOptions) => Promise<T>;
   openTab: (url: string) => void;
@@ -47,7 +50,7 @@ const errorMessage = (error: unknown) =>
 
 export function Popup({ deps }: { deps: PopupDeps }) {
   const [view, setView] = useState<View>({ name: "loading" });
-  const [page, setPage] = useState<PageJob>({ url: null, title: "", company: "" });
+  const [page, setPage] = useState<PageJob>({ url: null, title: "", company: "", titleSuggestions: [], companySuggestions: [] });
   const [title, setTitle] = useState("");
   const [company, setCompany] = useState("");
   const [email, setEmail] = useState<string | null>(null);
@@ -181,6 +184,8 @@ export function Popup({ deps }: { deps: PopupDeps }) {
             initialStatus={startStatus}
             title={title}
             company={company}
+            titleSuggestions={page.titleSuggestions}
+            companySuggestions={page.companySuggestions}
             onTitle={setTitle}
             onCompany={setCompany}
             onStatus={(status) => {
@@ -471,12 +476,29 @@ function SignIn({ deps, onSignedIn }: { deps: PopupDeps; onSignedIn: () => void 
   );
 }
 
+// When the reader was not sure: up to 3 guesses under an empty field. A tap
+// fills the field; nothing is ever filled without one.
+function Suggestions({ label, items, onPick }: { label: string; items: string[]; onPick: (value: string) => void }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="suggestions" role="group" aria-label={label}>
+      {items.map((item) => (
+        <button key={item} type="button" className="chip suggestion" onClick={() => onPick(item)}>
+          {item}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function NewJob({
   deps,
   link,
   initialStatus,
   title,
   company,
+  titleSuggestions,
+  companySuggestions,
   onTitle,
   onCompany,
   onStatus,
@@ -488,6 +510,8 @@ function NewJob({
   initialStatus: ApplicationStatus;
   title: string;
   company: string;
+  titleSuggestions: string[];
+  companySuggestions: string[];
   onTitle: (value: string) => void;
   onCompany: (value: string) => void;
   onStatus: (status: ApplicationStatus) => void;
@@ -498,6 +522,8 @@ function NewJob({
   const [errors, setErrors] = useState<{ title?: string; company?: string }>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const companyInput = useRef<HTMLInputElement>(null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -514,6 +540,7 @@ function NewJob({
         method: "POST",
         body: { company: company.trim(), roleTitle: title.trim(), jobUrl: link, status, source: null, via: "extension" },
       });
+      void deps.rememberCompany(link, company).catch(() => undefined);
       onSaved(application);
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 401) return onSessionEnded();
@@ -528,6 +555,7 @@ function NewJob({
       <label className="field">
         <span className="field-label">Job title</span>
         <input
+          ref={titleInput}
           value={title}
           maxLength={200}
           aria-invalid={errors.title ? true : undefined}
@@ -540,9 +568,20 @@ function NewJob({
           </span>
         )}
       </label>
+      {!title && (
+        <Suggestions
+          label="Suggestions for the job title"
+          items={titleSuggestions}
+          onPick={(value) => {
+            onTitle(value);
+            titleInput.current?.focus();
+          }}
+        />
+      )}
       <label className="field">
         <span className="field-label">Company</span>
         <input
+          ref={companyInput}
           value={company}
           maxLength={200}
           aria-invalid={errors.company ? true : undefined}
@@ -555,6 +594,16 @@ function NewJob({
           </span>
         )}
       </label>
+      {!company && (
+        <Suggestions
+          label="Suggestions for the company"
+          items={companySuggestions}
+          onPick={(value) => {
+            onCompany(value);
+            companyInput.current?.focus();
+          }}
+        />
+      )}
       <StatusPicker
         statuses={NEW_JOB_STATUSES}
         value={status}

@@ -27,3 +27,6 @@ pnpm-debug.log*
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# Saved third-party job pages for the extension's parser checks (never commit)
+apps/extension/test-pages/
