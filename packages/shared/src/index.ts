@@ -18,3 +18,4 @@ export * from "./outreach/templates";
 export * from "./outreach/nudges";
 export * from "./home";
 export * from "./activity";
+export * from "./analytics";

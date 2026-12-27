@@ -2,6 +2,7 @@ import Fastify, { type FastifyServerOptions } from "fastify";
 import { authenticate } from "./auth/authenticate";
 import { registerErrorHandlers } from "./errors";
 import { activityRoutes } from "./routes/activity";
+import { analyticsRoutes } from "./routes/analytics";
 import { applicationRoutes } from "./routes/applications";
 import { authorizationRoutes } from "./routes/authorization";
 import { calendarRoutes } from "./routes/calendar";
@@ -31,6 +32,7 @@ export function buildApp(options: FastifyServerOptions = {}) {
     await protectedApp.register(calendarRoutes);
     await protectedApp.register(outreachRoutes);
     await protectedApp.register(activityRoutes);
+    await protectedApp.register(analyticsRoutes);
   });
 
   return app;

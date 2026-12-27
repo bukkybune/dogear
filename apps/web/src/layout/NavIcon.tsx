@@ -3,6 +3,7 @@
 const PATHS = {
   home: <path d="M4 11l8-6.5 8 6.5M6.5 9.5V19h11V9.5M10 19v-5h4v5" />,
   tracker: <path d="M5 7h14M5 12h14M5 17h9" />,
+  analytics: <path d="M5 19V11M10 19V5M15 19v-8M20 19v-4M3.5 19.5h18" />,
   calendar: (
     <>
       <rect x="4" y="5" width="16" height="15" rx="3" />

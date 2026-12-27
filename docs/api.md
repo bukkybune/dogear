@@ -156,6 +156,17 @@ Home's Activity chart. Timestamps only, the caller's only (every query filters b
 
 The client buckets them in its own days with `activitySeries` in `packages/shared` `activity.ts`: Saved = each job once, on the day of its earliest event or creation; Applied = each job's earliest applied event; Interviews = interviews up to now. Week = Monday to Sunday, cut at today; Month = Monday-to-Sunday weeks inside the month, cut at its edges; All = one point per calendar month since the first activity. Nothing is stored.
 
+### `GET /analytics/summary`
+The Analytics page. Counts only (no ids, titles or anything else about a job), the caller's only, computed in SQL with every part filtered by the token's user id. No query: any key (`userId`, say) is `400`.
+
+`200 { byStatus: { saved, applied, screen, interview, offer, closed }, everApplied, reachedScreenOrLater, people, touches, appliedWithPerson, optFit: { yes, no, unknown }, sponsorship: { yes, no, unknown } }`, all whole numbers:
+- `byStatus`: jobs by current status.
+- `everApplied`: jobs with an `applied` status event, or whose current status is Applied, Screen, Interview or Offer.
+- `reachedScreenOrLater`: jobs with a Screen, Interview or Offer event, or whose current status is one of those. A closed job that had one counts.
+- `people`: Outreach people; `touches`: their logged touches (connection requests, messages, emails and calls).
+- `appliedWithPerson`: jobs that ever applied (as above) and have at least one linked person.
+- `optFit`, `sponsorship`: jobs by the user's own answer.
+
 ### Interviews
 Scheduled interviews belong to an application. They are separate from status events: adding one does not change the status, does not create a timeline entry, and does not count as activity for `lastActivityAt`.
 
@@ -340,6 +351,7 @@ ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: I
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
 ApplicationMatchResponse = { match: { kind: "link" | "similar", application: Application } | null }
 ActivityResponse = { jobs: { createdAt, firstEventAt, appliedAt: string[] }[], interviews: string[] }   // timestamps only
+AnalyticsSummary = { byStatus: Record<status, number>, everApplied, reachedScreenOrLater, people, touches, appliedWithPerson, optFit: { yes, no, unknown }, sponsorship: { yes, no, unknown } }   // counts only
 Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, createdAt, updatedAt }
 OutreachPerson = { id, name, role, profileUrl, note, status, followUpOn, followUpSuggested, jobCount, touches: OutreachTouch[], createdAt, updatedAt }   // no userId; touches oldest first
 OutreachTouch = { id, kind, occurredOn, replied, note, createdAt }   // kind: connection_request | message | email | call

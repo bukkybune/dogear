@@ -85,13 +85,13 @@ function renderShell(path = "/calendar") {
 const shell = () => document.querySelector<HTMLElement>(".app-shell")!;
 
 describe("one navigation for every width", () => {
-  it("five items with their labels, Home first, aria-current on the active one, and exactly one nav exposed", async () => {
+  it("six items with their labels, Home first, Analytics after Calendar, aria-current on the active one, and exactly one nav exposed", async () => {
     renderShell("/calendar");
     const navs = screen.getAllByRole("navigation");
     expect(navs).toHaveLength(1);
     expect(navs[0]!.getAttribute("aria-label")).toBe("Main");
     await waitFor(() =>
-      expect(within(navs[0]!).getAllByRole("link").map((l) => l.textContent)).toEqual(["Home", "Tracker", "Calendar", "Authorization", "Settings"]),
+      expect(within(navs[0]!).getAllByRole("link").map((l) => l.textContent)).toEqual(["Home", "Tracker", "Calendar", "Analytics", "Authorization", "Settings"]),
     );
     const current = within(navs[0]!).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page");
     expect(current.map((l) => l.textContent)).toEqual(["Calendar"]);
@@ -108,12 +108,12 @@ describe("one navigation for every width", () => {
   it("Home is the current page only on /, not on every page under it", async () => {
     renderShell("/");
     const nav = screen.getByRole("navigation");
-    await waitFor(() => expect(within(nav).getAllByRole("link")).toHaveLength(5));
+    await waitFor(() => expect(within(nav).getAllByRole("link")).toHaveLength(6));
     const current = () => within(nav).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page").map((l) => l.textContent);
     expect(current()).toEqual(["Home"]);
     cleanup();
     renderShell("/tracker");
-    await waitFor(() => expect(within(screen.getByRole("navigation")).getAllByRole("link")).toHaveLength(5));
+    await waitFor(() => expect(within(screen.getByRole("navigation")).getAllByRole("link")).toHaveLength(6));
     expect(within(screen.getByRole("navigation")).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page").map((l) => l.textContent)).toEqual(["Tracker"]);
   });
 
@@ -170,12 +170,11 @@ describe("phone and tablet navigation: hamburger and left drawer", () => {
     expect(within(drawer).getByRole("heading", { name: "Dogear" })).toBeTruthy();
     expect(within(drawer).getByRole("button", { name: "Close menu" })).toBeTruthy();
     const nav = within(drawer).getByRole("navigation", { name: "Main" });
-    await waitFor(() => expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Home", "Tracker", "Calendar", "Authorization", "Settings"]));
+    await waitFor(() => expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Home", "Tracker", "Calendar", "Analytics", "Authorization", "Settings"]));
     expect(within(nav).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page").map((l) => l.textContent)).toEqual(["Calendar"]);
     const footer = drawer.querySelector(".nav-drawer-footer")!;
     expect(footer.textContent).toContain("test@example.com");
     expect(within(footer as HTMLElement).getByRole("button", { name: "Sign out" })).toBeTruthy();
-    expect(within(drawer).queryByText(/Analytics/)).toBeNull();
   });
 
   it("no Authorization item while the module is hidden", async () => {
@@ -183,7 +182,7 @@ describe("phone and tablet navigation: hamburger and left drawer", () => {
     emulateWidth(390);
     renderShell("/tracker");
     const drawer = await openMenu();
-    await waitFor(() => expect(within(drawer).getAllByRole("link").map((l) => l.textContent)).toEqual(["Home", "Tracker", "Calendar", "Settings"]));
+    await waitFor(() => expect(within(drawer).getAllByRole("link").map((l) => l.textContent)).toEqual(["Home", "Tracker", "Calendar", "Analytics", "Settings"]));
   });
 
   it("focus starts inside the drawer and returns to the hamburger on close", async () => {

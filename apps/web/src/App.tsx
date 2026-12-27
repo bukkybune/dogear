@@ -11,6 +11,7 @@ import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { SignUpPage } from "./pages/SignUpPage";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { HomePage } from "./pages/HomePage";
 import { TrackerPage } from "./pages/TrackerPage";
 import { ApplicationDrawer } from "./pages/tracker/ApplicationDrawer";
@@ -42,6 +43,7 @@ const router = createBrowserRouter([
             children: [{ path: ":id", element: <ApplicationDrawer /> }],
           },
           { path: "/calendar", element: <CalendarPage /> },
+          { path: "/analytics", element: <AnalyticsPage /> },
           { path: "/authorization", element: <AuthorizationPage /> },
           { path: "/settings", element: <SettingsPage /> },
         ],

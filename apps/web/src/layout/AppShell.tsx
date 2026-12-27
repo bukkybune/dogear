@@ -18,6 +18,7 @@ function navItems(authorizationEnabled: boolean | undefined): { to: string; labe
     { to: "/", label: "Home", icon: "home" },
     { to: "/tracker", label: "Tracker", icon: "tracker" },
     { to: "/calendar", label: "Calendar", icon: "calendar" },
+    { to: "/analytics", label: "Analytics", icon: "analytics" },
     ...(authorizationEnabled === true ? [{ to: "/authorization", label: "Authorization", icon: "authorization" as const }] : []),
     { to: "/settings", label: "Settings", icon: "settings" },
   ];

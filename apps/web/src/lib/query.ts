@@ -25,6 +25,7 @@ export const queryKeys = {
   // Under "applications", so every job change (which invalidates that key)
   // refreshes the Activity chart too.
   activity: ["applications", "activity"] as const,
+  analytics: ["applications", "analytics"] as const,
   authorization: ["authorization"] as const,
   me: ["me"] as const,
   // Every calendar range starts with "calendar", so one invalidation refreshes them all.

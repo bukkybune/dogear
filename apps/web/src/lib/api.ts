@@ -1,5 +1,6 @@
 import type {
   ActivityResponse,
+  AnalyticsSummary,
   Application,
   CalendarCategory,
   CalendarColor,
@@ -158,6 +159,8 @@ export const api = {
 
   // Home's Activity chart: timestamps only, bucketed on the client.
   getActivity: () => client.request<ActivityResponse>("/activity"),
+  // The Analytics page: counts only.
+  getAnalyticsSummary: () => client.request<AnalyticsSummary>("/analytics/summary"),
 
   // Calendar: one range read, own events, categories and their colors.
   getCalendar: (from: string, to: string) => client.request<CalendarResponse>(`/calendar?from=${from}&to=${to}`),

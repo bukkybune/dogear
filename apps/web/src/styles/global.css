@@ -26,6 +26,13 @@
   --home-passed: #7d9466;
   /* Activity chart, Saved line: 4.4:1 on the card (straw is too light for a line). */
   --chart-saved: #9a6a1c;
+  /* Analytics stage and fit colors: each at least 3:1 on the card and on
+     the bar track (Offer and Closed/Unknown darkened from #5e8f4a and #9c8b70,
+     which were under 3:1 on the track). */
+  --stage-screen: #8a5a7a;
+  --stage-offer: #578443;
+  --stage-closed: #877659;
+  --fit-yes: #5e7f4a;
 
   /* Errors. Red text 6.7:1 on the error box, border 4.5:1 on the card. */
   --error-text: #9f1d14;
@@ -6244,4 +6251,274 @@ dialog {
   .dialog.nav-drawer[open] {
     animation: none;
   }
+}
+
+/* --- Analytics ------------------------------------------------------------------
+   Desktop: Activity full width; Jobs by stage and Outreach side by side;
+   Work authorization full width (only while the module is shown). Placed
+   explicitly, so a hidden card leaves no gap. One column at 1100px and under. */
+.analytics-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.analytics-activity {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.analytics-stages {
+  grid-column: 1;
+  grid-row: 2;
+}
+
+.analytics-outreach {
+  grid-column: 2;
+  grid-row: 2;
+}
+
+.analytics-auth {
+  grid-column: 1 / -1;
+  grid-row: 3;
+}
+
+@media (max-width: 1100px) {
+  .analytics-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .analytics-activity,
+  .analytics-stages,
+  .analytics-outreach,
+  .analytics-auth {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+.analytics-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.analytics-stage-total {
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.analytics-stage-list {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.analytics-stage-row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) 2.5rem;
+  align-items: center;
+  gap: 12px;
+}
+
+.analytics-stage-label {
+  font-size: 0.9375rem;
+}
+
+.analytics-stage-bar {
+  display: block;
+}
+
+.analytics-stage-track {
+  fill: var(--bar-track);
+}
+
+.analytics-stage-fill--saved {
+  fill: var(--chart-saved);
+}
+
+.analytics-stage-fill--applied {
+  fill: var(--clay);
+}
+
+.analytics-stage-fill--screen {
+  fill: var(--stage-screen);
+}
+
+.analytics-stage-fill--interview {
+  fill: var(--sage-text);
+}
+
+.analytics-stage-fill--offer {
+  fill: var(--stage-offer);
+}
+
+.analytics-stage-fill--closed {
+  fill: var(--stage-closed);
+}
+
+.analytics-stage-count {
+  font-weight: 600;
+  text-align: right;
+}
+
+.analytics-stage-count--zero {
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.analytics-stage-rate {
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.analytics-stage-rate-number {
+  font-family: var(--font-heading);
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+
+.analytics-stage-rate-words {
+  color: var(--text-muted);
+}
+
+.analytics-tiles {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.analytics-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+}
+
+.analytics-tile-number {
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.analytics-tile-label {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* Two donuts side by side; stacked on a phone. */
+.donut-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  margin-top: 8px;
+}
+
+@media (max-width: 699px) {
+  .donut-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.donut {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.donut-title {
+  font-weight: 600;
+}
+
+.donut-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.donut-slice {
+  fill: none;
+}
+
+.donut-slice--yes {
+  stroke: var(--fit-yes);
+}
+
+.donut-slice--no {
+  stroke: var(--clay);
+}
+
+.donut-slice--unknown {
+  stroke: var(--stage-closed);
+}
+
+/* Empty: a dashed ring. */
+.donut-empty {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+}
+
+.donut-total {
+  fill: var(--text);
+  font-family: var(--font-heading);
+  font-size: 26px;
+  font-weight: 600;
+}
+
+.donut-unit {
+  fill: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 13px;
+}
+
+.donut-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.donut-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.donut-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.donut-key--yes {
+  background: var(--fit-yes);
+}
+
+.donut-key--no {
+  background: var(--clay);
+}
+
+.donut-key--unknown {
+  background: var(--stage-closed);
 }

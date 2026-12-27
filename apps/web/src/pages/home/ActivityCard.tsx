@@ -16,9 +16,11 @@ import { useNow } from "../../lib/use-now";
 
 const RANGE_LABELS: Record<ActivityRange, string> = { week: "Week", month: "Month", all: "All" };
 
-export function ActivityCard() {
+// `defaultRange`: Week on Home, Month on Analytics. `className` places the
+// card in its page's grid.
+export function ActivityCard({ defaultRange = "week", className = "home-activity" }: { defaultRange?: ActivityRange; className?: string }) {
   const headingId = useId();
-  const [range, setRange] = useState<ActivityRange>("week");
+  const [range, setRange] = useState<ActivityRange>(defaultRange);
   const now = useNow();
   const today = localDay(now);
   const activity = useQuery({ queryKey: queryKeys.activity, queryFn: () => api.getActivity() });
@@ -36,7 +38,7 @@ export function ActivityCard() {
     : [];
 
   return (
-    <section className="home-activity panel" aria-labelledby={headingId}>
+    <section className={`${className} panel`} aria-labelledby={headingId}>
       <div className="activity-head">
         <h2 id={headingId} className="home-card-title">
           Activity
