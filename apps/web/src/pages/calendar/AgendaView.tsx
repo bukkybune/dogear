@@ -41,7 +41,8 @@ export function AgendaView({
   const section = (id: string, name: string, sub: string, list: CalendarItem[], empty: string | null, overdue = false) => (
     <section className="cal-agenda-group" aria-labelledby={id}>
       <div className="cal-agenda-head">
-        <h3 id={id}>{name}</h3>
+        {/* h2: the groups sit directly under the page's h1. */}
+        <h2 id={id}>{name}</h2>
         <span className="cal-agenda-sub">{sub}</span>
       </div>
       {list.length === 0 ? (

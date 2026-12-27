@@ -103,15 +103,15 @@ describe("Board keyboard path (card select)", () => {
 describe("Board folding (trays and rails)", () => {
   it("folds empty columns and Closed into rails labelled with their count", () => {
     renderBoard();
-    expect(screen.getByRole("button", { name: "Expand Offer column, 0 jobs" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Expand Closed column, 0 jobs" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Offer, 0 jobs, expand column" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Closed, 0 jobs, expand column" })).toBeTruthy();
     expect(column("applied").classList.contains("tray")).toBe(true);
   });
 
   it("expands a rail into a tray, shows the empty slot, and remembers it", async () => {
     renderBoard();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Expand Offer column, 0 jobs" }));
+      fireEvent.click(screen.getByRole("button", { name: "Offer, 0 jobs, expand column" }));
     });
     expect(column("offer").classList.contains("tray")).toBe(true);
     expect(within(column("offer")).getByText("Nothing yet. Soon.")).toBeTruthy();
@@ -121,7 +121,7 @@ describe("Board folding (trays and rails)", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Fold Offer column" }));
     });
-    expect(screen.getByRole("button", { name: "Expand Offer column, 0 jobs" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Offer, 0 jobs, expand column" })).toBeTruthy();
   });
 
   it("renders open trays first and rails at the far right, in DOM and Tab order", () => {
@@ -144,7 +144,7 @@ describe("Board folding (trays and rails)", () => {
   it("moves an expanded middle column back to its natural place", async () => {
     renderBoard();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Expand Interview column, 0 jobs" }));
+      fireEvent.click(screen.getByRole("button", { name: "Interview, 0 jobs, expand column" }));
     });
     const order = [...document.querySelectorAll<HTMLElement>("[data-column]")].map(
       (c) => c.dataset.column + (c.classList.contains("rail") ? "*" : ""),
@@ -170,7 +170,7 @@ describe("Board folding (trays and rails)", () => {
     await act(async () => {
       fireEvent.change(screen.getByLabelText("Change status for Engineer at Acme"), { target: { value: "closed" } });
     });
-    const rail = screen.getByRole("button", { name: "Expand Closed column, 1 job" });
+    const rail = screen.getByRole("button", { name: "Closed, 1 job, expand column" });
     expect(document.activeElement).toBe(rail);
   });
 });
@@ -228,6 +228,18 @@ describe("the people tag", () => {
 });
 
 describe("accessibility (audit fixes)", () => {
+  it("folded rails are named starting with their visible text", async () => {
+    renderBoard();
+    expect(await screen.findByRole("button", { name: "Offer, 0 jobs, expand column" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Expand / })).toBeNull();
+  });
+
+  it("the board is a labelled region (its label is no longer on a plain div)", async () => {
+    renderBoard();
+    const board = await screen.findByRole("region", { name: "Board" });
+    expect(board.classList.contains("board") || board.classList.contains("stage-list")).toBe(true);
+  });
+
   it("each card's title link is a focus key, so the drawer can return focus to it", async () => {
     renderBoard();
     const link = (await screen.findAllByRole("link"))[0]!;

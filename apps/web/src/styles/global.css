@@ -410,7 +410,7 @@ a {
 /* NavLink adds .active to the current page: the pale "card" pill. */
 .sidebar-link.active {
   color: var(--text);
-  font-weight: 500;
+  font-weight: 700;
   background: var(--card);
   border-color: var(--border);
 }
@@ -968,8 +968,10 @@ td > .tag:first-child {
   justify-content: space-between;
 }
 
-/* Underlined text buttons keep their look and their place in the layout;
-   an invisible box around each makes the tap target at least 44px. */
+/* Underlined text buttons (and the drawer's job link) keep their look and
+   their place in the layout; an invisible box around each makes the tap
+   target at least 44px. */
+.job-link::before,
 .link-button::before {
   content: "";
   position: absolute;
@@ -978,6 +980,10 @@ td > .tag:first-child {
   width: max(100%, 44px);
   height: max(100%, 44px);
   transform: translate(-50%, -50%);
+}
+
+.job-link {
+  position: relative;
 }
 
 .link-button {
@@ -2265,7 +2271,13 @@ td > .tag:first-child {
   font-weight: 600;
 }
 
+/* Shown bar, count, name, chevron; the name is first in the source. */
+.rail-button .chevron {
+  order: 2;
+}
+
 .rail-name {
+  order: 1;
   writing-mode: vertical-rl;
   font-size: 14px;
   font-weight: 700;
@@ -4435,7 +4447,7 @@ dialog {
   gap: 10px;
   padding-bottom: 2px;
 }
-.cal-agenda-head h3 {
+.cal-agenda-head h2 {
   margin: 0;
   font-size: 1.125rem;
 }
@@ -6620,6 +6632,33 @@ dialog {
   opacity: 1;
 }
 
+/* The date and time picker button inside a field: Chrome does not let a page
+   style its focus, and the field then matches only :focus-within. The field
+   shows the usual clay ring in that state too. */
+input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]):focus-within {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+/* 44px tap targets around short text links, without moving the layout:
+   padding grows the hit area, the negative margin gives the space back. */
+.forgot-link,
+.auth-switch a {
+  display: inline-block;
+  padding-block: 12px;
+  margin-block: -12px;
+}
+
+/* Keeps the forgot link's own 8px pull toward the field above. */
+.forgot-link {
+  margin-top: -20px;
+}
+
+.board-card-role {
+  padding-block: 12px;
+  margin-block: -12px;
+}
+
 /* "Skip to content": the first tab stop, shown only when focused. */
 .skip-link {
   position: absolute;
@@ -6645,4 +6684,20 @@ dialog {
 /* The page itself takes focus from the skip link; no ring around all of it. */
 .app-content:focus {
   outline: none;
+}
+
+/* The sidebar's current page is bold; the bold width is reserved for every
+   label, so nothing shifts when the current page changes. */
+.nav-label {
+  display: inline-grid;
+}
+
+.nav-label::after {
+  content: attr(data-label);
+  font-weight: 700;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  user-select: none;
+  pointer-events: none;
 }

@@ -78,9 +78,9 @@ describe("the job drawer", () => {
 
 // --- Closing: a click on the dimmed area outside the drawer, and Escape --------
 
-function renderDrawer() {
+function renderDrawer(overrides: Partial<ApplicationWithTimeline> = {}) {
   const mockedApi = api as unknown as { getApplication: ReturnType<typeof vi.fn>; getMe: ReturnType<typeof vi.fn> };
-  mockedApi.getApplication.mockResolvedValue(structuredClone(job));
+  mockedApi.getApplication.mockResolvedValue({ ...structuredClone(job), ...overrides });
   mockedApi.getMe.mockResolvedValue({ id: "u", email: null, profile: { name: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } });
   const router = createMemoryRouter(
     [
@@ -342,4 +342,14 @@ describe("the interview form's errors", () => {
     const ids = (date.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
     expect(ids.map((id) => document.getElementById(id)?.textContent).join(" ")).toContain("Enter a date.");
   });
+});
+
+// Accessibility follow-up: the job link (just the site's name) gets the same
+// invisible 44px tap box as .link-button.
+it("the job link in Details has the 44px hit-area class and opens safely in a new tab", async () => {
+  renderDrawer({ jobUrl: "https://example.com/jobs/1" });
+  const link = await screen.findByRole("link", { name: "example.com" });
+  expect(link.classList.contains("job-link")).toBe(true);
+  expect(link.getAttribute("target")).toBe("_blank");
+  expect(link.getAttribute("rel")).toBe("noopener noreferrer");
 });

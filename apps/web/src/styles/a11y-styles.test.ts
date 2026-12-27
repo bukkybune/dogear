@@ -54,3 +54,26 @@ describe("contrast fixes", () => {
     expect(ratio(token("home-passed")!, token("bar-track")!)).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe("minor fixes", () => {
+  it("the drawer's job link has the same invisible 44px box as .link-button", () => {
+    expect(css).toMatch(/\.job-link::before,\s*\.link-button::before\s*\{[^}]*width:\s*max\(100%, 44px\);[^}]*height:\s*max\(100%, 44px\)/);
+    expect(rule(".job-link")).toMatch(/position:\s*relative/);
+  });
+
+  it("the date and time picker buttons show a focus ring", () => {
+    // Chrome ignores focus styles on the picker pseudo-element; while the picker
+    // button has focus the field matches only :focus-within.
+    expect(css).toMatch(/input:is\(\[type="date"\], \[type="time"\][^{]*\):focus-within\s*\{[^}]*outline:\s*2px solid var\(--clay\)/);
+  });
+
+  it("sign-in links and board card titles have a 44px hit area", () => {
+    for (const sel of [".forgot-link", ".auth-switch a", ".board-card-role"]) expect(css).toMatch(new RegExp(`${sel.replace(/[.]/g, "\\.")}[^{]*\\{[^}]*(min-height:\\s*44px|padding-block:\\s*1[2-4]px)`));
+  });
+
+  it("the sidebar's current page is bold, with its bold width reserved (no layout shift)", () => {
+    // The last font-weight in the rule wins, so it must be the 700.
+    expect([...rule(".sidebar-link.active").matchAll(/font-weight:\s*(\d+)/g)].map((m) => m[1]).at(-1)).toBe("700");
+    expect(css).toMatch(/\.nav-label::after\s*\{[^}]*content:\s*attr\(data-label\)[^}]*font-weight:\s*700/);
+  });
+});

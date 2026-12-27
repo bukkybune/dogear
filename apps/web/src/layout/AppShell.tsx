@@ -101,7 +101,9 @@ export function AppShell() {
                   {/* NavLink sets aria-current="page" on the active one. */}
                   <NavLink to={item.to} end={item.to === "/"} className="sidebar-link">
                     <NavIcon name={item.icon} />
-                    <span className="nav-label">{item.label}</span>
+                    <span className="nav-label" data-label={item.label}>
+                      {item.label}
+                    </span>
                   </NavLink>
                 </li>
               ))}

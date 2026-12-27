@@ -147,7 +147,7 @@ export function Board({
 
   if (layout === "phone") {
     return (
-      <div ref={boardRef} className="stage-list" aria-label="Board">
+      <div ref={boardRef} className="stage-list" role="region" aria-label="Board">
         <StageList groups={groups} now={now} onMove={moveWithControl} clickGuard={clickGuard} />
       </div>
     );
@@ -155,7 +155,7 @@ export function Board({
 
   const tablet = layout === "tablet";
   const board = (
-    <div ref={boardRef} className={tablet ? "board board--scroll" : "board"} aria-label="Board">
+    <div ref={boardRef} className={tablet ? "board board--scroll" : "board"} role="region" aria-label="Board">
       {ordered.map(({ status, folded }) => {
         const cards = groups.get(status) ?? [];
         return folded ? (
@@ -326,15 +326,18 @@ function Rail({ status, count, onExpand }: { status: ApplicationStatus; count: n
         type="button"
         className="rail-button"
         data-rail={status}
-        aria-label={`Expand ${STATUS_LABELS[status]} column, ${jobs(count)}`}
+        // Starts with the visible text (the status and its count).
+        aria-label={`${STATUS_LABELS[status]}, ${jobs(count)}, expand column`}
         onClick={onExpand}
       >
         <span className={`rail-bar status-bar--${status}`} aria-hidden="true" />
-        <span className="rail-count" aria-hidden="true">
-          {count}
-        </span>
+        {/* The name comes first in the source so the visible text reads in the
+            same order as the accessible name; CSS order shows the count above it. */}
         <span className="rail-name" aria-hidden="true">
           {STATUS_LABELS[status]}
+        </span>{" "}
+        <span className="rail-count" aria-hidden="true">
+          {count}
         </span>
         <Chevron direction="right" />
       </button>

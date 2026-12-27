@@ -176,7 +176,7 @@ function DetailsView({ application, showFit }: { application: ApplicationWithTim
         <dd>
           {application.jobUrl ? (
             // jobUrl is validated as http(s) by the API, so it cannot run script.
-            <a href={application.jobUrl} target="_blank" rel="noopener noreferrer">
+            <a className="job-link" href={application.jobUrl} target="_blank" rel="noopener noreferrer">
               {new URL(application.jobUrl).hostname}
             </a>
           ) : (

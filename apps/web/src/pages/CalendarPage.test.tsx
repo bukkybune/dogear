@@ -312,6 +312,15 @@ describe("person follow-ups (Outreach)", () => {
 });
 
 describe("agenda view", () => {
+  it("group headings are h2 under the page's h1 (no skipped level)", async () => {
+    mockupData();
+    renderPage("/calendar?view=agenda");
+    const agenda = await screen.findByRole("region", { name: "Agenda" });
+    const headings = await within(agenda).findAllByRole("heading");
+    expect(headings.length).toBeGreaterThan(0);
+    expect(headings.every((h) => h.tagName === "H2")).toBe(true);
+  });
+
   it("Overdue (missed follow-ups only), Today, This week, Later, next 60 days (the mockup)", async () => {
     mockupData();
     renderPage("/calendar?view=agenda");
@@ -362,8 +371,9 @@ describe("agenda view", () => {
     await waitFor(() => expect(within(agenda).getByRole("region", { name: "Overdue" })).toBeTruthy());
     expect(agenda.textContent).not.toContain("Coming up");
     expect(agenda.textContent).not.toContain("Next 60 days");
-    expect(within(agenda).queryByRole("heading", { level: 2 })).toBeNull();
-    expect(agenda.firstElementChild!.querySelector("h3")!.textContent).toBe("Overdue");
+    // The first heading is the first group's (h2 since the audit), not a title.
+    expect(within(agenda).getAllByRole("heading")[0]!.textContent).toBe("Overdue");
+    expect(agenda.firstElementChild!.querySelector("h2")!.textContent).toBe("Overdue");
   });
 
   it("asks for a range that ends 60 days ahead", async () => {
