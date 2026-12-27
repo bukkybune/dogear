@@ -1746,6 +1746,24 @@ td > .tag:first-child {
   font-size: 0.9375rem;
 }
 
+/* Add job: the work authorization fit questions. */
+.fit-fieldset > .field-help {
+  margin: 0 0 10px;
+}
+
+/* Two questions side by side: narrower chips keep each on one line. */
+.fit-fieldset .choice-chip {
+  padding: 0 12px;
+}
+
+.fit-fieldset .touch-chips {
+  gap: 6px;
+}
+
+.form-fieldset .choice-group > legend {
+  padding: 0;
+}
+
 .form-grid-3 {
   grid-template-columns: 1fr 1fr 1fr;
 }

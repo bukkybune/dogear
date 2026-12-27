@@ -1,0 +1,105 @@
+// @vitest-environment happy-dom
+// "Add a job": the work authorization fit questions (shown only while the
+// Authorization module is shown; Unknown by default, so they can be skipped)
+// and the closing date.
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+vi.mock("../../lib/api", async () => ({
+  api: { getMe: vi.fn(), createApplication: vi.fn() },
+  ApiRequestError: (await vi.importActual<typeof import("../../lib/api-client")>("../../lib/api-client")).ApiRequestError,
+}));
+
+import { api } from "../../lib/api";
+import { AddJobDialog } from "./AddJobDialog";
+
+const mocked = api as unknown as { getMe: ReturnType<typeof vi.fn>; createApplication: ReturnType<typeof vi.fn> };
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
+
+async function renderForm(authorizationEnabled = true) {
+  mocked.getMe.mockResolvedValue({ id: "u", email: null, profile: { name: null, targetRoles: [], authorizationEnabled, createdAt: "2026-12-01T00:00:00.000Z" } });
+  mocked.createApplication.mockImplementation(async (input: object) => ({ id: "new", ...input }));
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <AddJobDialog open onClose={() => {}} />
+    </QueryClientProvider>,
+  );
+  const dialog = await screen.findByRole("dialog", { name: "Add a job" });
+  await waitFor(() => expect(mocked.getMe).toHaveBeenCalled());
+  fireEvent.change(within(dialog).getByLabelText(/^Company/), { target: { value: "Contoso" } });
+  fireEvent.change(within(dialog).getByLabelText(/^Role/), { target: { value: "Data Analyst" } });
+  return dialog;
+}
+const submit = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole("button", { name: "Add job" }));
+const sent = () => mocked.createApplication.mock.calls[0]![0] as Record<string, unknown>;
+
+describe("Add a job: work authorization fit", () => {
+  it("asks both questions as Yes / No / Unknown chips, Unknown chosen, with the help line and no notes field", async () => {
+    const dialog = await renderForm();
+    const section = await within(dialog).findByRole("group", { name: "Work authorization fit" });
+    for (const name of ["Open to OPT or STEM OPT?", "Visa sponsorship?"]) {
+      const radios = within(within(section).getByRole("group", { name })).getAllByRole("radio") as HTMLInputElement[];
+      expect(radios.map((r) => r.labels?.[0]?.textContent)).toEqual(["Yes", "No", "Unknown"]);
+      expect(radios.find((r) => r.checked)?.labels?.[0]?.textContent).toBe("Unknown");
+      expect(radios.every((r) => r.closest("label")?.classList.contains("choice-chip"))).toBe(true);
+    }
+    expect(within(section).getByText("From the posting or the recruiter. Leave Unknown if you're not sure.")).toBeTruthy();
+    expect(within(dialog).queryByLabelText(/Fit notes/)).toBeNull();
+  });
+
+  it("skipped questions and an empty closing date are not sent", async () => {
+    const dialog = await renderForm();
+    await within(dialog).findByRole("group", { name: "Work authorization fit" });
+    submit(dialog);
+    await waitFor(() => expect(mocked.createApplication).toHaveBeenCalled());
+    expect(sent()).not.toHaveProperty("optFit");
+    expect(sent()).not.toHaveProperty("sponsorship");
+    expect(sent()).not.toHaveProperty("closesOn");
+    expect(sent()).not.toHaveProperty("workAuthNote");
+  });
+
+  it("sends only what was chosen, and the closing date as a calendar day", async () => {
+    const dialog = await renderForm();
+    const section = await within(dialog).findByRole("group", { name: "Work authorization fit" });
+    fireEvent.click(within(within(section).getByRole("group", { name: "Open to OPT or STEM OPT?" })).getByRole("radio", { name: "Yes" }));
+    const closing = within(dialog).getByLabelText(/^Closing date/) as HTMLInputElement;
+    expect(closing.type).toBe("date");
+    fireEvent.change(closing, { target: { value: "2026-12-31" } });
+    submit(dialog);
+    await waitFor(() => expect(mocked.createApplication).toHaveBeenCalled());
+    expect(sent()).toMatchObject({ company: "Contoso", optFit: "yes", closesOn: "2026-12-31" });
+    expect(sent()).not.toHaveProperty("sponsorship");
+  });
+
+  it("choosing Unknown again after Yes sends nothing for it", async () => {
+    const dialog = await renderForm();
+    const group = within(await within(dialog).findByRole("group", { name: "Visa sponsorship?" }));
+    fireEvent.click(group.getByRole("radio", { name: "No" }));
+    fireEvent.click(group.getByRole("radio", { name: "Unknown" }));
+    submit(dialog);
+    await waitFor(() => expect(mocked.createApplication).toHaveBeenCalled());
+    expect(sent()).not.toHaveProperty("sponsorship");
+  });
+
+  it("is hidden while the Authorization module is hidden; the closing date stays", async () => {
+    const dialog = await renderForm(false);
+    expect(within(dialog).queryByRole("group", { name: "Work authorization fit" })).toBeNull();
+    expect(within(dialog).queryByText("Open to OPT or STEM OPT?")).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText(/^Closing date/), { target: { value: "2027-01-03" } });
+    submit(dialog);
+    await waitFor(() => expect(mocked.createApplication).toHaveBeenCalled());
+    expect(sent()).toMatchObject({ closesOn: "2027-01-03" });
+    expect(sent()).not.toHaveProperty("optFit");
+  });
+
+  it("has no inline style attributes", async () => {
+    const dialog = await renderForm();
+    await within(dialog).findByRole("group", { name: "Work authorization fit" });
+    expect(dialog.querySelectorAll("[style]").length).toBe(0);
+  });
+});

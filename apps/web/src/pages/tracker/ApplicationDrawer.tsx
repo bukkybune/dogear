@@ -1,10 +1,9 @@
-import { useCallback, useId, useRef, useState, type SubmitEvent } from "react";
+import { useCallback, useRef, useState, type SubmitEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import {
   APPLICATION_SOURCES,
   APPLICATION_STATUSES,
   CLOSE_REASONS,
-  FIT_ANSWERS,
   updateApplicationSchema,
   updateEventSchema,
   updateStatusSchema,
@@ -26,6 +25,7 @@ import { CLOSE_REASON_LABELS, FIT_LABELS, SOURCE_LABELS, STATUS_LABELS } from ".
 import { useMe } from "../../lib/me";
 import { useReportUnsaved, UnsavedChangesProvider } from "../../lib/unsaved";
 import { FormError } from "../FormError";
+import { FIT_HELP, FitChoice } from "./FitChoice";
 import { InterviewsSection } from "./InterviewsSection";
 import { OutreachSection } from "./outreach/OutreachSection";
 import { Timeline } from "./Timeline";
@@ -207,24 +207,6 @@ function DetailsView({ application, showFit }: { application: ApplicationWithTim
   );
 }
 
-// Yes / No / Unknown as 44px chips (radios, so arrow keys move between them).
-function FitChoice({ legend, value, onChange }: { legend: string; value: FitAnswer; onChange: (answer: FitAnswer) => void }) {
-  const name = useId();
-  return (
-    <fieldset className="choice-group">
-      <legend className="field-label">{legend}</legend>
-      <div className="touch-chips">
-        {FIT_ANSWERS.map((answer) => (
-          <label key={answer} className="choice-chip">
-            <input type="radio" name={name} value={answer} checked={value === answer} onChange={() => onChange(answer)} />
-            {FIT_LABELS[answer]}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
-
 function EditDetailsForm({
   application,
   showFit,
@@ -344,7 +326,7 @@ function EditDetailsForm({
       {showFit && (
         <fieldset className="form-wide fit-section">
           <legend className="details-subheading">Work authorization fit</legend>
-          <p className="field-help">From the posting or the recruiter. Leave Unknown if you&apos;re not sure.</p>
+          <p className="field-help">{FIT_HELP}</p>
           <FitChoice legend="Open to OPT or STEM OPT?" value={form.optFit} onChange={(answer) => set("optFit", answer)} />
           <FitChoice legend="Visa sponsorship?" value={form.sponsorship} onChange={(answer) => set("sponsorship", answer)} />
           <Field label="Fit notes" hint="Optional" error={fieldErrors.workAuthNote}>

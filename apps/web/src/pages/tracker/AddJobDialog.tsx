@@ -8,6 +8,7 @@ import {
   type ApplicationSource,
   type ApplicationStatus,
   type CreateApplicationInput,
+  type FitAnswer,
   type InterviewType,
 } from "@dogear/shared";
 import { Dialog } from "../../components/Dialog";
@@ -17,7 +18,9 @@ import { useCreateApplication } from "../../lib/applications";
 import { localDay, occurredAtForDay } from "../../lib/dates";
 import { zonedDateTimeToIso } from "../../lib/datetime";
 import { INTERVIEW_TYPE_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
+import { useMe } from "../../lib/me";
 import { FormError } from "../FormError";
+import { FIT_HELP, FitChoice } from "./FitChoice";
 
 type FieldErrors = Partial<Record<string, string>>;
 
@@ -29,7 +32,11 @@ const emptyForm = () => ({
   status: "saved" as ApplicationStatus,
   day: localDay(),
   nextFollowUpOn: "",
+  closesOn: "",
   notes: "",
+  // The user's own answers; Unknown means skipped and is not sent.
+  optFit: "unknown" as FitAnswer,
+  sponsorship: "unknown" as FitAnswer,
   // Optional first interview, offered for Screen and Interview only.
   interviewDay: "",
   interviewTime: "",
@@ -53,6 +60,9 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const create = useCreateApplication();
+  // The fit questions show only while the Authorization module is shown
+  // (and not while /me is loading, so they never flash in).
+  const showFit = useMe().data?.profile?.authorizationEnabled === true;
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -90,6 +100,10 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
       occurredAt: occurredAtForDay(form.day),
       nextFollowUpOn: form.nextFollowUpOn || null,
       notes: form.notes.trim() || null,
+      // Only what was chosen: an empty date or an Unknown answer is left out.
+      ...(form.closesOn && { closesOn: form.closesOn }),
+      ...(showFit && form.optFit !== "unknown" && { optFit: form.optFit }),
+      ...(showFit && form.sponsorship !== "unknown" && { sponsorship: form.sponsorship }),
       ...(nextInterview && { nextInterview }),
     };
 
@@ -160,6 +174,16 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
           onChange={(e) => set("day", e.target.value)}
         />
       </Field>
+      <Field label="Follow up on" hint="Optional" error={fieldErrors.nextFollowUpOn}>
+        <input
+          type="date"
+          value={form.nextFollowUpOn}
+          onChange={(e) => set("nextFollowUpOn", e.target.value)}
+        />
+      </Field>
+      <Field label="Closing date" hint="Optional" error={fieldErrors.closesOn}>
+        <input type="date" value={form.closesOn} onChange={(e) => set("closesOn", e.target.value)} />
+      </Field>
       <Field label="Source" hint="Optional" error={fieldErrors.source}>
         <select value={form.source} onChange={(e) => set("source", e.target.value as ApplicationSource | "")}>
           <option value="">Not set</option>
@@ -169,13 +193,6 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
             </option>
           ))}
         </select>
-      </Field>
-      <Field label="Follow up on" hint="Optional" error={fieldErrors.nextFollowUpOn}>
-        <input
-          type="date"
-          value={form.nextFollowUpOn}
-          onChange={(e) => set("nextFollowUpOn", e.target.value)}
-        />
       </Field>
 
       {offersInterview(form.status) && (
@@ -203,6 +220,16 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
                 ))}
               </select>
             </Field>
+          </div>
+        </fieldset>
+      )}
+      {showFit && (
+        <fieldset className="form-wide form-fieldset fit-fieldset">
+          <legend>Work authorization fit</legend>
+          <p className="field-help">{FIT_HELP}</p>
+          <div className="form-grid">
+            <FitChoice legend="Open to OPT or STEM OPT?" value={form.optFit} onChange={(answer) => set("optFit", answer)} />
+            <FitChoice legend="Visa sponsorship?" value={form.sponsorship} onChange={(answer) => set("sponsorship", answer)} />
           </div>
         </fieldset>
       )}
