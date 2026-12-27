@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Dialog } from "../components/Dialog";
 import { NavLink, Outlet } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
 import { useLayoutSize } from "../lib/breakpoints";
@@ -23,16 +24,15 @@ function navItems(authorizationEnabled: boolean | undefined): { to: string; labe
 }
 
 const NAV_ID = "main-nav";
+const MENU_ID = "nav-drawer";
 
-// The signed-in layout. One navigation, laid out three ways (responsive
-// slice 1):
-// - phone (under 700px): a slim top bar with the name, and the same nav as a
-//   tab bar fixed to the bottom (CSS). Sign out lives in Settings.
-// - tablet (700 to 1100px): the icon rail (always).
-// - desktop (over 1100px): the sidebar, which « folds into the same rail
-//   (remembered in this browser).
-// JS picks only "rail or not" (CSS cannot combine "tablet width" with "the
-// user folded it"), so the rail is one set of styles: .app-shell--rail.
+// The signed-in layout. One navigation, shown two ways:
+// - desktop (over 1100px): the sidebar, which « folds into the rail
+//   (remembered in this browser), as .app-shell--rail.
+// - phone and tablet (1100px and under): no sidebar; a 44px hamburger at the
+//   top left of the page opens the navigation drawer from the left (the
+//   shared Dialog: focus kept inside, Escape, a click outside, focus back on
+//   the hamburger). Choosing a page closes it; growing to desktop closes it.
 export function AppShell() {
   const auth = useAuth();
   const email = auth.status === "signed_in" ? auth.session.user.email : undefined;
@@ -40,7 +40,15 @@ export function AppShell() {
   const me = useMe();
   const size = useLayoutSize();
   const [pref, setPref] = useState<SidebarPref>(readSidebarPref);
-  const rail = size === "tablet" || (size === "desktop" && pref === "closed");
+  const compact = size !== "desktop";
+  const rail = !compact && pref === "closed";
+  const [menuOpen, setMenuOpen] = useState(false);
+  const items = navItems(me.data?.profile?.authorizationEnabled);
+
+  // Growing to desktop width: the sidebar takes over, the drawer closes.
+  useEffect(() => {
+    if (!compact) setMenuOpen(false);
+  }, [compact]);
 
   function toggleSidebar() {
     const next = pref === "open" ? "closed" : "open";
@@ -50,50 +58,68 @@ export function AppShell() {
 
   return (
     <div className={`app-shell${rail ? " app-shell--rail" : ""}`}>
-      <aside className="sidebar">
-        <div className="sidebar-top">
-          <p className="sidebar-brand">
-            <span className="brand-full">Dogear</span>
-            <span className="brand-short" aria-hidden="true">
-              D
-            </span>
-          </p>
-          {size === "desktop" && (
+      {!compact && (
+        <aside className="sidebar">
+          <div className="sidebar-top">
+            <p className="sidebar-brand">
+              <span className="brand-full">Dogear</span>
+              <span className="brand-short" aria-hidden="true">
+                D
+              </span>
+            </p>
+            {size === "desktop" && (
+              <button
+                type="button"
+                className="sidebar-collapse"
+                aria-label={pref === "open" ? "Collapse sidebar" : "Expand sidebar"}
+                aria-expanded={pref === "open"}
+                aria-controls={NAV_ID}
+                onClick={toggleSidebar}
+              >
+                {pref === "open" ? "«" : "»"}
+              </button>
+            )}
+          </div>
+          <nav id={NAV_ID} aria-label="Main">
+            <ul className="sidebar-nav">
+              {items.map((item) => (
+                <li key={item.to}>
+                  {/* NavLink sets aria-current="page" on the active one. */}
+                  <NavLink to={item.to} end={item.to === "/"} className="sidebar-link">
+                    <NavIcon name={item.icon} />
+                    <span className="nav-label">{item.label}</span>
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="sidebar-footer">
+            <p className="sidebar-email" title={email}>
+              {email}
+            </p>
+            <button type="button" className="sidebar-signout" onClick={signOut} disabled={signingOut}>
+              {signingOut ? "Signing out…" : "Sign out"}
+            </button>
+          </div>
+        </aside>
+      )}
+      <div className="app-main">
+        {compact && (
+          <div className="nav-topbar">
             <button
               type="button"
-              className="sidebar-collapse"
-              aria-label={pref === "open" ? "Collapse sidebar" : "Expand sidebar"}
-              aria-expanded={pref === "open"}
-              aria-controls={NAV_ID}
-              onClick={toggleSidebar}
+              className="nav-hamburger"
+              aria-label="Open menu"
+              aria-expanded={menuOpen}
+              aria-controls={MENU_ID}
+              onClick={() => setMenuOpen(true)}
             >
-              {pref === "open" ? "«" : "»"}
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" focusable="false">
+                <path d="M4 7h16M4 12h16M4 17h16" />
+              </svg>
             </button>
-          )}
-        </div>
-        <nav id={NAV_ID} aria-label="Main">
-          <ul className="sidebar-nav">
-            {navItems(me.data?.profile?.authorizationEnabled).map((item) => (
-              <li key={item.to}>
-                {/* NavLink sets aria-current="page" on the active one. */}
-                <NavLink to={item.to} end={item.to === "/"} className="sidebar-link">
-                  <NavIcon name={item.icon} />
-                  <span className="nav-label">{item.label}</span>
-                </NavLink>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <div className="sidebar-footer">
-          <p className="sidebar-email" title={email}>
-            {email}
-          </p>
-          <button type="button" className="sidebar-signout" onClick={signOut} disabled={signingOut}>
-            {signingOut ? "Signing out…" : "Sign out"}
-          </button>
-        </div>
-      </aside>
-      <div className="app-main">
+          </div>
+        )}
         {/* One toast at a time for every page; delete-with-undo uses it. */}
         <ToastProvider>
           <PendingDeleteProvider>
@@ -101,6 +127,33 @@ export function AppShell() {
           </PendingDeleteProvider>
         </ToastProvider>
       </div>
+      {compact && (
+        // A modal: while it is open nothing else can be used, and while the
+        // job drawer (also a modal) is open the hamburger cannot be reached,
+        // so the two are never open together. No unsaved-changes question.
+        <Dialog id={MENU_ID} variant="nav" title="Dogear" open={menuOpen} onClose={() => setMenuOpen(false)} dismissOnBackdrop>
+          <nav aria-label="Main">
+            <ul className="nav-drawer-list">
+              {items.map((item) => (
+                <li key={item.to}>
+                  <NavLink to={item.to} end={item.to === "/"} className="nav-drawer-link" onClick={() => setMenuOpen(false)}>
+                    <NavIcon name={item.icon} />
+                    <span>{item.label}</span>
+                  </NavLink>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="nav-drawer-footer">
+            <p className="nav-drawer-email" title={email}>
+              {email}
+            </p>
+            <button type="button" className="sidebar-signout" onClick={signOut} disabled={signingOut}>
+              {signingOut ? "Signing out…" : "Sign out"}
+            </button>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

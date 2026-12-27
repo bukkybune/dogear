@@ -3,10 +3,9 @@ import { useEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject }
 // The phone bottom sheet (responsive slices 2 and 3), shared by the Tracker's
 // Filters and the Calendar's agenda card. A native modal <dialog>: the browser
 // traps focus and makes the page inert. Its box runs from the top of the
-// screen to the top of the bottom tab bar and holds its own dim area (tap to
-// close) and the sheet, so the sheet sits right on the tab bar and the tab
-// bar itself is neither covered nor dimmed (the real ::backdrop is
-// transparent). Closes with Esc, the dim area or the × in `head`.
+// screen to the bottom and holds its own dim area (tap to close) and the
+// sheet (the real ::backdrop is transparent). Closes with Esc, the dim area
+// or the × in `head`.
 export function BottomSheet({
   open,
   onClose,

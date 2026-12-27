@@ -3,7 +3,9 @@ import { useEffect, useId, useRef, type MouseEvent, type ReactNode, type Synthet
 // A modal built on the native <dialog> element: the browser traps focus,
 // closes on Escape, hides the page from screen readers, and returns focus
 // to whatever opened it. No library needed, and it works under our CSP.
-// variant "drawer" is the same element styled as a panel on the right.
+// variant "drawer" is the same element styled as a panel on the right;
+// variant "nav" is the navigation drawer on the left (phone and tablet), its
+// title the wordmark and its close button a "Close menu" chevron.
 //
 // Every way of closing (Escape, the × button, a backdrop click when
 // `dismissOnBackdrop` is set, or the parent setting open to false) ends in
@@ -28,6 +30,7 @@ export function Dialog({
   eyebrow,
   tag,
   variant = "modal",
+  id,
   dismissOnBackdrop = false,
   beforeClose,
   children,
@@ -40,7 +43,9 @@ export function Dialog({
   eyebrow?: string;
   // A tag above that line (e.g. "Period saved · OPT · …").
   tag?: ReactNode;
-  variant?: "modal" | "drawer";
+  variant?: "modal" | "drawer" | "nav";
+  // For aria-controls on the button that opens it.
+  id?: string;
   // Close when the dimmed area outside the dialog is clicked. Off by default:
   // a stray click must not throw away a half-filled form.
   dismissOnBackdrop?: boolean;
@@ -95,7 +100,8 @@ export function Dialog({
     // to our own dialog closing.
     <dialog
       ref={ref}
-      className={variant === "drawer" ? "dialog drawer" : "dialog"}
+      id={id}
+      className={variant === "drawer" ? "dialog drawer" : variant === "nav" ? "dialog nav-drawer" : "dialog"}
       aria-labelledby={titleId}
       onPointerDown={() => {
         menuOpenAtPress.current = !!document.querySelector('[aria-haspopup="menu"][aria-expanded="true"]');
@@ -122,9 +128,17 @@ export function Dialog({
           <h2 id={titleId}>{title}</h2>
           {subtitle && <p className="dialog-subtitle">{subtitle}</p>}
         </div>
-        <button type="button" className="dialog-close" onClick={requestClose} aria-label="Close">
-          ×
-        </button>
+        {variant === "nav" ? (
+          <button type="button" className="dialog-close" onClick={requestClose} aria-label="Close menu">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+              <path d="M14.5 6l-6 6 6 6" />
+            </svg>
+          </button>
+        ) : (
+          <button type="button" className="dialog-close" onClick={requestClose} aria-label="Close">
+            ×
+          </button>
+        )}
       </div>
       {open && children}
     </dialog>

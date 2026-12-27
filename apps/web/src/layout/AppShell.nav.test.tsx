@@ -5,7 +5,7 @@
 // and in Chrome.
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import type { AuthorizationResponse, MeResponse } from "@dogear/shared";
@@ -117,32 +117,148 @@ describe("one navigation for every width", () => {
     expect(within(screen.getByRole("navigation")).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page").map((l) => l.textContent)).toEqual(["Tracker"]);
   });
 
-  it("the same single nav at phone and tablet widths; the brand reads 'Dogear'", async () => {
-    for (const width of [360, 768]) {
+});
+
+// --- Phone and tablet: a hamburger and a left drawer (no tab bar, no rail) ------
+
+const hamburger = () => screen.queryByRole("button", { name: "Open menu" });
+const navDrawer = () => document.querySelector<HTMLDialogElement>("dialog.nav-drawer");
+const drawerOpen = () => navDrawer()?.open === true;
+async function openMenu() {
+  fireEvent.click(hamburger()!);
+  await waitFor(() => expect(drawerOpen()).toBe(true));
+  return navDrawer()!;
+}
+// A click on the dimmed area: on the dialog element, outside its box.
+const clickOutside = (dialog: HTMLElement) => {
+  fireEvent.pointerDown(dialog, { clientX: 5000, clientY: 5000 });
+  fireEvent.click(dialog, { clientX: 5000, clientY: 5000 });
+};
+
+describe("phone and tablet navigation: hamburger and left drawer", () => {
+  it("a 44px hamburger at phone and tablet widths, none on desktop; no tab bar and no rail anywhere", () => {
+    for (const width of [375, 699, 700, 768, 1024, 1100]) {
       emulateWidth(width);
       renderShell("/tracker");
-      expect(screen.getAllByRole("navigation")).toHaveLength(1);
-      expect(document.querySelector(".sidebar-brand")!.textContent).toContain("Dogear");
+      const button = hamburger();
+      expect(button, String(width)).not.toBeNull();
+      expect(button!.classList.contains("nav-hamburger")).toBe(true);
+      expect(shell().className).not.toContain("app-shell--rail");
+      expect(document.querySelector(".sidebar")).toBeNull();
       cleanup();
     }
+    emulateWidth(1280);
+    renderShell("/tracker");
+    expect(hamburger()).toBeNull();
+    expect(document.querySelector(".sidebar")).not.toBeNull();
   });
 
-  it("tablet (700 to 1100): the rail, always collapsed, no collapse button", () => {
-    emulateWidth(1024);
-    renderShell();
-    expect(shell().className).toContain("app-shell--rail");
-    expect(screen.queryByRole("button", { name: /sidebar/ })).toBeNull();
-    emulateWidth(700);
-    cleanup();
-    renderShell();
-    expect(shell().className).toContain("app-shell--rail");
+  it("aria-expanded and aria-controls on the hamburger", async () => {
+    emulateWidth(390);
+    renderShell("/tracker");
+    const button = hamburger()!;
+    expect(button.getAttribute("aria-expanded")).toBe("false");
+    const drawer = await openMenu();
+    expect(button.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(button.getAttribute("aria-controls")!)).toBe(drawer);
   });
 
-  it("phone (under 700): not the rail; the CSS turns the nav into bottom tabs", () => {
-    emulateWidth(699);
-    renderShell();
-    expect(shell().className).not.toContain("app-shell--rail");
-    expect(screen.queryByRole("button", { name: /sidebar/ })).toBeNull();
+  it("the drawer: Dogear and Close menu, the pages in the sidebar's order, the current one marked, then the email and Sign out", async () => {
+    emulateWidth(390);
+    renderShell("/calendar");
+    const drawer = await openMenu();
+    expect(within(drawer).getByRole("heading", { name: "Dogear" })).toBeTruthy();
+    expect(within(drawer).getByRole("button", { name: "Close menu" })).toBeTruthy();
+    const nav = within(drawer).getByRole("navigation", { name: "Main" });
+    await waitFor(() => expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Home", "Tracker", "Calendar", "Authorization", "Settings"]));
+    expect(within(nav).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page").map((l) => l.textContent)).toEqual(["Calendar"]);
+    const footer = drawer.querySelector(".nav-drawer-footer")!;
+    expect(footer.textContent).toContain("test@example.com");
+    expect(within(footer as HTMLElement).getByRole("button", { name: "Sign out" })).toBeTruthy();
+    expect(within(drawer).queryByText(/Analytics/)).toBeNull();
+  });
+
+  it("no Authorization item while the module is hidden", async () => {
+    mocked.getMe.mockImplementation(async () => ({ id: "u", email: "test@example.com", profile: { name: null, targetRoles: [], authorizationEnabled: false, createdAt: "2026-12-01T00:00:00.000Z" } }));
+    emulateWidth(390);
+    renderShell("/tracker");
+    const drawer = await openMenu();
+    await waitFor(() => expect(within(drawer).getAllByRole("link").map((l) => l.textContent)).toEqual(["Home", "Tracker", "Calendar", "Settings"]));
+  });
+
+  it("focus starts inside the drawer and returns to the hamburger on close", async () => {
+    emulateWidth(390);
+    renderShell("/tracker");
+    hamburger()!.focus();
+    const drawer = await openMenu();
+    expect(drawer.contains(document.activeElement)).toBe(true);
+    fireEvent.click(within(drawer).getByRole("button", { name: "Close menu" }));
+    await waitFor(() => expect(drawerOpen()).toBe(false));
+    expect(document.activeElement).toBe(hamburger());
+  });
+
+  it("closes on the close chevron, Escape, a click outside and choosing a page, never asking to discard anything", async () => {
+    emulateWidth(390);
+    renderShell("/tracker");
+    let drawer = await openMenu();
+    fireEvent.click(within(drawer).getByRole("button", { name: "Close menu" }));
+    await waitFor(() => expect(drawerOpen()).toBe(false));
+
+    drawer = await openMenu();
+    act(() => {
+      fireEvent(drawer, new Event("cancel", { cancelable: true }));
+    });
+    await waitFor(() => expect(drawerOpen()).toBe(false));
+
+    drawer = await openMenu();
+    act(() => clickOutside(drawer));
+    await waitFor(() => expect(drawerOpen()).toBe(false));
+
+    drawer = await openMenu();
+    fireEvent.click(within(drawer).getByRole("link", { name: "Calendar" }));
+    await waitFor(() => expect(drawerOpen()).toBe(false));
+    expect(await screen.findByRole("heading", { level: 1, name: "Calendar page" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "Discard your changes?" })).toBeNull();
+  });
+
+  it("Sign out in the drawer signs out", async () => {
+    emulateWidth(768);
+    renderShell("/tracker");
+    const drawer = await openMenu();
+    fireEvent.click(within(drawer).getByRole("button", { name: "Sign out" }));
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+  });
+
+  it("growing to desktop width closes the drawer", async () => {
+    // A matchMedia that can change: listeners are told when the width moves.
+    let width = 768;
+    const listeners = new Set<() => void>();
+    vi.stubGlobal("matchMedia", (query: string) => {
+      const min = /min-width:\s*(\d+)px/.exec(query);
+      const max = /max-width:\s*(\d+)px/.exec(query);
+      return {
+        get matches() {
+          return (!min || width >= Number(min[1])) && (!max || width <= Number(max[1]));
+        },
+        media: query,
+        addEventListener: (_: string, fn: () => void) => listeners.add(fn),
+        removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
+      };
+    });
+    renderShell("/tracker");
+    await openMenu();
+    width = 1280;
+    act(() => listeners.forEach((fn) => fn()));
+    await waitFor(() => expect(drawerOpen()).toBe(false));
+    expect(hamburger()).toBeNull();
+  });
+
+  it("no inline style attributes, closed or open", async () => {
+    emulateWidth(390);
+    renderShell("/tracker");
+    expect(document.querySelectorAll("[style]")).toHaveLength(0);
+    await openMenu();
+    expect(document.querySelectorAll("[style]")).toHaveLength(0);
   });
 });
 
@@ -205,14 +321,11 @@ describe("Sign out", () => {
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
   });
 
-  it("the sidebar keeps its Sign out on tablet and desktop", () => {
-    for (const width of [1440, 900]) {
-      emulateWidth(width);
-      renderShell("/tracker");
-      fireEvent.click(within(document.querySelector(".sidebar-footer")!).getByRole("button", { name: "Sign out" }));
-      cleanup();
-    }
-    expect(signOut).toHaveBeenCalledTimes(2);
+  it("the desktop sidebar keeps its Sign out", () => {
+    emulateWidth(1440);
+    renderShell("/tracker");
+    fireEvent.click(within(document.querySelector(".sidebar-footer")!).getByRole("button", { name: "Sign out" }));
+    expect(signOut).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -241,22 +354,23 @@ describe("styles", () => {
     expect(css).not.toContain("@media (max-width: 720px)");
   });
 
-  it("phone: the nav is a bottom tab bar with the safe area, tabs at least 44px, content padded clear of it", () => {
-    const phone = block("(max-width: 699px)");
-    expect(phone).not.toBe("");
-    expect(rule(".sidebar nav", phone)).toMatch(/position:\s*fixed/);
-    expect(rule(".sidebar nav", phone)).toMatch(/bottom:\s*0/);
-    expect(rule(".sidebar nav", phone)).toMatch(/env\(safe-area-inset-bottom\)/);
-    expect(rule(".sidebar-link", phone)).toMatch(/min-height:\s*(4[4-9]|[5-9]\d)px/);
-    expect(rule(".app-main", phone)).toMatch(/padding-bottom:\s*calc\(var\(--tabbar-height\)\s*\+\s*env\(safe-area-inset-bottom\)/);
-    expect(rule(".sidebar-footer", phone)).toMatch(/display:\s*none/);
-    expect(rule(".sidebar-brand", phone)).toMatch(/white-space:\s*nowrap/);
-    // A short page must not stretch the top bar: the bar's row is "auto", the content takes the rest.
-    expect(rule(".app-shell", phone)).toMatch(/grid-template-rows:\s*auto\s+1fr/);
+  it("the tab bar is gone: no --tabbar-height and no padding or offsets kept only for it", () => {
+    expect(css).not.toContain("--tabbar-height");
+    expect(css).not.toMatch(/tab bar/i);
   });
 
-  it("the toast clears the tab bar on a phone", () => {
-    expect(rule(".toast-region", block("(max-width: 699px)"))).toMatch(/bottom:\s*calc\(var\(--tabbar-height\)/);
+  it("the hamburger is 44px and respects the safe area; drawer rows are at least 44px", () => {
+    expect(rule(".nav-hamburger")).toMatch(/width:\s*44px/);
+    expect(rule(".nav-hamburger")).toMatch(/height:\s*44px/);
+    expect(rule(".nav-topbar")).toMatch(/env\(safe-area-inset-(top|left)\)/);
+    expect(rule(".nav-drawer-link")).toMatch(/min-height:\s*(4[4-9]|[5-9]\d)px/);
+  });
+
+  it("the drawer is about 218px, never wider than 80% of the screen, from the left, without sliding under reduced motion", () => {
+    const drawer = rule(".dialog.nav-drawer");
+    expect(drawer).toMatch(/width:\s*min\(218px,\s*80vw\)/);
+    expect(drawer).toMatch(/margin:\s*0\s+auto\s+0\s+0/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.dialog\.nav-drawer[^{]*\{[^}]*animation:\s*none/);
   });
 
   it("Settings' Sign out shows only on a phone (the sidebar has it elsewhere)", () => {
@@ -264,7 +378,7 @@ describe("styles", () => {
     expect(rule(".settings-account", block("(max-width: 699px)"))).toMatch(/display:\s*block/);
   });
 
-  it("rail: one set of rules for tablet and collapsed desktop", () => {
+  it("rail: one set of rules, for the collapsed desktop sidebar only", () => {
     expect(rule(".app-shell--rail")).toMatch(/grid-template-columns:\s*var\(--nav-rail-width\)/);
     expect(css).toMatch(/--nav-rail-width:\s*84px/);
   });

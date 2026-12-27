@@ -1058,8 +1058,8 @@ describe("Calendar styles", () => {
     expect(cssRule(".cal-swatch-button::before")).toMatch(/44px/);
   });
 
-  it("the shared bottom sheet sits right on the tab bar; the phone card's main action is full width and 46px", () => {
-    expect(cssRule(".bottom-sheet")).toMatch(/bottom:\s*calc\(var\(--tabbar-height\)\s*\+\s*env\(safe-area-inset-bottom\)\)/);
+  it("the shared bottom sheet reaches the bottom of the screen (no tab bar); the phone card's main action is full width and 46px", () => {
+    expect(cssRule(".bottom-sheet")).toMatch(/bottom:\s*0/);
     expect(cssRule(".cal-sheet-main")).toMatch(/width:\s*100%/);
     expect(cssRule(".cal-sheet-main")).toMatch(/min-height:\s*46px/);
   });

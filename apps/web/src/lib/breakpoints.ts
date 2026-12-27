@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 
 // The app's three layout sizes, defined once (global.css repeats them in a
 // comment at the top: CSS media queries cannot read variables).
-//   phone:   under 700px  (top bar + bottom tab bar)
-//   tablet:  700 to 1100px (icon rail)
+//   phone:   under 700px  (hamburger and navigation drawer)
+//   tablet:  700 to 1100px (hamburger and navigation drawer)
 //   desktop: over 1100px  (sidebar, can collapse to the rail)
 export const PHONE_MAX = 699;
 export const TABLET_MAX = 1100;

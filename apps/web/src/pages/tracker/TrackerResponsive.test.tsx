@@ -400,9 +400,10 @@ describe("styles", () => {
     expect(rule(".rail")).toMatch(/flex:\s*0 0 var\(--rail-width\)/);
   });
 
-  it("the Filters sheet sits right on the tab bar: its bottom is the tab bar's height plus the safe area", () => {
+  it("the Filters sheet reaches the bottom of the screen, above the safe area (no tab bar)", () => {
     const sheet = rule(".bottom-sheet"); // the shared sheet (components/BottomSheet.tsx)
-    expect(sheet).toMatch(/bottom:\s*calc\(var\(--tabbar-height\)\s*\+\s*env\(safe-area-inset-bottom\)\)/);
+    expect(sheet).toMatch(/bottom:\s*0/);
+    expect(sheet).not.toMatch(/tabbar/);
     expect(rule(".bottom-sheet::backdrop")).toMatch(/background:\s*transparent/);
   });
 
