@@ -110,9 +110,10 @@ async function readAll(entries: Entry[]) {
       results.set(entry.file, extractJob(evaluated.result.value, pageUrl));
     }
   } finally {
-    proc.kill();
+    // Wait for Chrome to exit before deleting its profile (it writes while closing).
+    await new Promise<void>((resolve) => (proc.exitCode !== null ? resolve() : (proc.once("exit", () => resolve()), proc.kill())));
     server.close();
-    rmSync(profile, { recursive: true, force: true });
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
   return { results, refused };
 }
