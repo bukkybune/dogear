@@ -45,6 +45,8 @@ import {
   PERSON_NOTE_MAX,
   PROFILE_URL_MAX,
   TOUCH_NOTE_MAX,
+  FIT_ANSWERS,
+  WORK_AUTH_NOTE_MAX,
 } from "@dogear/shared";
 
 // Enum values come from packages/shared, so the database, zod validation,
@@ -61,6 +63,7 @@ export const calendarColor = pgEnum("calendar_color", CALENDAR_COLORS);
 export const calendarBuiltin = pgEnum("calendar_builtin", BUILTIN_CATEGORIES);
 export const outreachStatus = pgEnum("outreach_status", OUTREACH_STATUSES);
 export const touchKind = pgEnum("touch_kind", TOUCH_KINDS);
+export const fitAnswer = pgEnum("fit_answer", FIT_ANSWERS);
 
 // Every timestamp is timestamptz: stored in UTC, converted on display.
 const createdAt = () =>
@@ -107,12 +110,24 @@ export const applications = pgTable(
     // so a JS Date can never shift it to the previous day in another time zone.
     nextFollowUpOn: date("next_follow_up_on", { mode: "string" }),
     notes: text("notes"),
+    // Migration 0010. The posting's closing date: a calendar day, like the
+    // follow-up date. Null when the user has not entered one.
+    closesOn: date("closes_on", { mode: "string" }),
+    // The user's own answers about this job, never a fact about the company.
+    optFit: fitAnswer("opt_fit").notNull().default("unknown"),
+    sponsorship: fitAnswer("sponsorship").notNull().default("unknown"),
+    workAuthNote: text("work_auth_note"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
     index("applications_user_status_idx").on(t.userId, t.currentStatus),
     index("applications_user_follow_up_idx").on(t.userId, t.nextFollowUpOn),
+    // The API validates this too; the constraint makes it hold for any writer.
+    check(
+      "applications_work_auth_note_length",
+      sql`${t.workAuthNote} is null or char_length(${t.workAuthNote}) <= ${n(WORK_AUTH_NOTE_MAX)}`,
+    ),
   ],
 ).enableRLS();
 

@@ -79,6 +79,9 @@ Create an application and its first status event in one transaction.
 | `occurredAt` | optional, when that first status happened; default now; at most 5 minutes in the future |
 | `nextFollowUpOn` | optional or null; `YYYY-MM-DD` |
 | `notes` | optional or null; up to 5000 characters |
+| `closesOn` | optional or null; `YYYY-MM-DD`. The posting's closing date, a calendar day like `nextFollowUpOn` |
+| `optFit`, `sponsorship` | optional; `yes`, `no` or `unknown` (the default). The user's own answers to "Open to OPT or STEM OPT?" and "Visa sponsorship?", never a fact about the company. `null` is 400 |
+| `workAuthNote` | optional or null; trimmed, up to 500 characters; blank counts as none. Never logged |
 | `nextInterview` | optional; an interview object (same rules as `POST .../interviews`); **only when `status` is `screen` or `interview`** (400 otherwise). Created in the same transaction |
 | `via` | optional, default `manual`; `manual` or `extension` (the Chrome extension). Written on the first status event. `email` is refused (400): only the server's Gmail parser may use it. A label only, never used for access |
 
@@ -133,8 +136,8 @@ Remove a timeline entry. `409 last_event` if it is the application's only entry.
 Both run in one transaction: lock the application row filtered by the caller (`SELECT … FOR UPDATE`; no row → `404`), change the event filtered by that application (another application's event → `404`), then recompute `currentStatus` from the most recently recorded remaining event and refresh `updatedAt`. So editing any entry's date never changes the status; deleting the most recently recorded entry reverts to the one recorded before it; deleting any other entry leaves the status alone. Both return `200` with the updated `ApplicationWithTimeline`.
 
 ### `PATCH /applications/:id`
-Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFollowUpOn`, `notes`, with the same rules as create.
-- A missing key leaves the field unchanged; `null` clears an optional field. `company` and `roleTitle` cannot be cleared.
+Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFollowUpOn`, `closesOn`, `notes`, `optFit`, `sponsorship`, `workAuthNote`, with the same rules as create.
+- A missing key leaves the field unchanged; `null` clears an optional field. `company` and `roleTitle` cannot be cleared, and neither can `optFit` or `sponsorship` (`null` is 400; send `unknown`).
 - An empty body is `400`.
 - `currentStatus` or `status` is `400` with a pointer to the status route; status only changes through `/status` so every change has an event.
 - `updatedAt` is refreshed.
@@ -321,7 +324,8 @@ Same fields, optional; `null` clears `time`, `categoryId` and `note`. Empty body
 ## Types
 ```ts
 Application = { id, company, roleTitle, jobUrl, source, currentStatus, closedReason,
-                nextFollowUpOn, notes, createdAt, updatedAt }   // no userId
+                nextFollowUpOn, closesOn, optFit, sponsorship, workAuthNote,
+                notes, createdAt, updatedAt }   // no userId; optFit, sponsorship: yes | no | unknown
 ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduledAt, type } | null, peopleCount }
 ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[], people: OutreachPerson[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email

@@ -1,4 +1,4 @@
-import type { ApplicationSource, ApplicationStatus, CloseReason, InterviewType, OutreachStatus, TouchKind } from "@dogear/shared";
+import type { ApplicationSource, ApplicationStatus, CloseReason, FitAnswer, InterviewType, OutreachStatus, TouchKind } from "@dogear/shared";
 
 // Display labels for stored values (sentence case). Later, profiles can
 // override status labels (profiles.status_labels, postponed until Settings).
@@ -10,6 +10,13 @@ export const STATUS_LABELS: Record<ApplicationStatus, string> = {
   interview: "Interview",
   offer: "Offer",
   closed: "Closed",
+};
+
+// Work authorization fit answers (the user's own; never a fact about a company).
+export const FIT_LABELS: Record<FitAnswer, string> = {
+  yes: "Yes",
+  no: "No",
+  unknown: "Unknown",
 };
 
 export const SOURCE_LABELS: Record<ApplicationSource, string> = {

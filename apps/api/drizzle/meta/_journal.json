@@ -71,6 +71,13 @@
       "when": 1798333856561,
       "tag": "0009_outreach",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798383940264,
+      "tag": "0010_job_fit",
+      "breakpoints": true
     }
   ]
 }

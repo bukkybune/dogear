@@ -1,9 +1,10 @@
-import { useCallback, useRef, useState, type SubmitEvent } from "react";
+import { useCallback, useId, useRef, useState, type SubmitEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import {
   APPLICATION_SOURCES,
   APPLICATION_STATUSES,
   CLOSE_REASONS,
+  FIT_ANSWERS,
   updateApplicationSchema,
   updateEventSchema,
   updateStatusSchema,
@@ -11,6 +12,7 @@ import {
   type ApplicationStatus,
   type ApplicationWithTimeline,
   type CloseReason,
+  type FitAnswer,
   type UpdateApplicationInput,
 } from "@dogear/shared";
 import { Dialog } from "../../components/Dialog";
@@ -20,7 +22,8 @@ import { useApplication, useChangeStatus, useUpdateApplication, useUpdateEvent }
 import { formatDay, localDay } from "../../lib/dates";
 import { usePendingDelete } from "../../lib/pending-delete";
 import { defaultDayFor, planStatusSave } from "../../lib/status-save";
-import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
+import { CLOSE_REASON_LABELS, FIT_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
+import { useMe } from "../../lib/me";
 import { useReportUnsaved, UnsavedChangesProvider } from "../../lib/unsaved";
 import { FormError } from "../FormError";
 import { InterviewsSection } from "./InterviewsSection";
@@ -98,6 +101,10 @@ function DrawerBody({
 }) {
   const [editing, setEditing] = useState(false);
   const { scheduleDelete } = usePendingDelete();
+  // "Work authorization fit" shows only while the Authorization module is
+  // shown (and not while /me is loading, so it never flashes in). Hiding it
+  // keeps the answers.
+  const showFit = useMe().data?.profile?.authorizationEnabled === true;
 
   function handleDelete() {
     scheduleDelete(application.id, `${application.roleTitle} at ${application.company}`);
@@ -116,9 +123,9 @@ function DrawerBody({
           )}
         </div>
         {editing ? (
-          <EditDetailsForm application={application} onDone={() => setEditing(false)} />
+          <EditDetailsForm application={application} showFit={showFit} onDone={() => setEditing(false)} />
         ) : (
-          <DetailsView application={application} />
+          <DetailsView application={application} showFit={showFit} />
         )}
       </section>
 
@@ -150,41 +157,81 @@ function DrawerBody({
   );
 }
 
-function DetailsView({ application }: { application: ApplicationWithTimeline }) {
+// The user's own answer, never a fact about the company.
+const fitText = (answer: FitAnswer) => (answer === "unknown" ? FIT_LABELS.unknown : `${FIT_LABELS[answer]} (your answer)`);
+
+function DetailsView({ application, showFit }: { application: ApplicationWithTimeline; showFit: boolean }) {
   return (
-    <dl className="details-list">
-      <dt>Job link</dt>
-      <dd>
-        {application.jobUrl ? (
-          // jobUrl is validated as http(s) by the API, so it cannot run script.
-          <a href={application.jobUrl} target="_blank" rel="noopener noreferrer">
-            {new URL(application.jobUrl).hostname}
-          </a>
-        ) : (
-          <span className="muted">None</span>
-        )}
-      </dd>
-      <dt>Source</dt>
-      <dd>{application.source ? SOURCE_LABELS[application.source] : <span className="muted">Not set</span>}</dd>
-      <dt>Follow up on</dt>
-      <dd>
-        {application.nextFollowUpOn ? (
-          <span className="tag tag-straw">{formatDay(application.nextFollowUpOn)}</span>
-        ) : (
-          <span className="muted">None</span>
-        )}
-      </dd>
-      <dt>Notes</dt>
-      <dd className="notes">{application.notes ?? <span className="muted">None</span>}</dd>
-    </dl>
+    <>
+      <dl className="details-list">
+        <dt>Job link</dt>
+        <dd>
+          {application.jobUrl ? (
+            // jobUrl is validated as http(s) by the API, so it cannot run script.
+            <a href={application.jobUrl} target="_blank" rel="noopener noreferrer">
+              {new URL(application.jobUrl).hostname}
+            </a>
+          ) : (
+            <span className="muted">None</span>
+          )}
+        </dd>
+        <dt>Source</dt>
+        <dd>{application.source ? SOURCE_LABELS[application.source] : <span className="muted">Not set</span>}</dd>
+        <dt>Follow up on</dt>
+        <dd>
+          {application.nextFollowUpOn ? (
+            <span className="tag tag-straw">{formatDay(application.nextFollowUpOn)}</span>
+          ) : (
+            <span className="muted">None</span>
+          )}
+        </dd>
+        <dt>Closing date</dt>
+        <dd>{application.closesOn ? formatDay(application.closesOn) : <span className="muted">None</span>}</dd>
+        <dt>Notes</dt>
+        <dd className="notes">{application.notes ?? <span className="muted">None</span>}</dd>
+      </dl>
+      {showFit && (
+        <>
+          <h4 className="details-subheading">Work authorization fit</h4>
+          <dl className="details-list details-list--fit">
+            <dt>Open to OPT or STEM OPT?</dt>
+            <dd>{application.optFit === "unknown" ? <span className="muted">{fitText("unknown")}</span> : fitText(application.optFit)}</dd>
+            <dt>Visa sponsorship?</dt>
+            <dd>{application.sponsorship === "unknown" ? <span className="muted">{fitText("unknown")}</span> : fitText(application.sponsorship)}</dd>
+            <dt>Fit notes</dt>
+            <dd className="notes">{application.workAuthNote ?? <span className="muted">None</span>}</dd>
+          </dl>
+        </>
+      )}
+    </>
+  );
+}
+
+// Yes / No / Unknown as 44px chips (radios, so arrow keys move between them).
+function FitChoice({ legend, value, onChange }: { legend: string; value: FitAnswer; onChange: (answer: FitAnswer) => void }) {
+  const name = useId();
+  return (
+    <fieldset className="choice-group">
+      <legend className="field-label">{legend}</legend>
+      <div className="touch-chips">
+        {FIT_ANSWERS.map((answer) => (
+          <label key={answer} className="choice-chip">
+            <input type="radio" name={name} value={answer} checked={value === answer} onChange={() => onChange(answer)} />
+            {FIT_LABELS[answer]}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
 function EditDetailsForm({
   application,
+  showFit,
   onDone,
 }: {
   application: ApplicationWithTimeline;
+  showFit: boolean;
   onDone: () => void;
 }) {
   const update = useUpdateApplication(application.id);
@@ -194,7 +241,11 @@ function EditDetailsForm({
     jobUrl: application.jobUrl ?? "",
     source: (application.source ?? "") as ApplicationSource | "",
     nextFollowUpOn: application.nextFollowUpOn ?? "",
+    closesOn: application.closesOn ?? "",
     notes: application.notes ?? "",
+    optFit: application.optFit,
+    sponsorship: application.sponsorship,
+    workAuthNote: application.workAuthNote ?? "",
   });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -206,7 +257,11 @@ function EditDetailsForm({
       form.jobUrl !== (application.jobUrl ?? "") ||
       form.source !== (application.source ?? "") ||
       form.nextFollowUpOn !== (application.nextFollowUpOn ?? "") ||
-      form.notes !== (application.notes ?? ""),
+      form.closesOn !== (application.closesOn ?? "") ||
+      form.notes !== (application.notes ?? "") ||
+      form.optFit !== application.optFit ||
+      form.sponsorship !== application.sponsorship ||
+      form.workAuthNote !== (application.workAuthNote ?? ""),
   );
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -221,7 +276,9 @@ function EditDetailsForm({
       jobUrl: form.jobUrl.trim() || null,
       source: form.source || null,
       nextFollowUpOn: form.nextFollowUpOn || null,
+      closesOn: form.closesOn || null,
       notes: form.notes.trim() || null,
+      workAuthNote: form.workAuthNote.trim() || null,
     };
     const input: UpdateApplicationInput = {};
     if (next.company !== application.company) input.company = next.company;
@@ -229,7 +286,14 @@ function EditDetailsForm({
     if (next.jobUrl !== application.jobUrl) input.jobUrl = next.jobUrl;
     if (next.source !== application.source) input.source = next.source;
     if (next.nextFollowUpOn !== application.nextFollowUpOn) input.nextFollowUpOn = next.nextFollowUpOn;
+    if (next.closesOn !== application.closesOn) input.closesOn = next.closesOn;
     if (next.notes !== application.notes) input.notes = next.notes;
+    // The fit answers are only on the form while the module is shown.
+    if (showFit) {
+      if (form.optFit !== application.optFit) input.optFit = form.optFit;
+      if (form.sponsorship !== application.sponsorship) input.sponsorship = form.sponsorship;
+      if (next.workAuthNote !== application.workAuthNote) input.workAuthNote = next.workAuthNote;
+    }
     if (Object.keys(input).length === 0) return onDone(); // nothing changed
 
     const check = updateApplicationSchema.safeParse(input);
@@ -258,6 +322,12 @@ function EditDetailsForm({
       <Field label="Job link" hint="Optional" error={fieldErrors.jobUrl} wide>
         <input type="url" placeholder="https://" value={form.jobUrl} onChange={(e) => set("jobUrl", e.target.value)} />
       </Field>
+      <Field label="Follow up on" hint="Optional" error={fieldErrors.nextFollowUpOn}>
+        <input type="date" value={form.nextFollowUpOn} onChange={(e) => set("nextFollowUpOn", e.target.value)} />
+      </Field>
+      <Field label="Closing date" hint="Optional" error={fieldErrors.closesOn}>
+        <input type="date" value={form.closesOn} onChange={(e) => set("closesOn", e.target.value)} />
+      </Field>
       <Field label="Source" hint="Optional" error={fieldErrors.source}>
         <select value={form.source} onChange={(e) => set("source", e.target.value as ApplicationSource | "")}>
           <option value="">Not set</option>
@@ -268,12 +338,20 @@ function EditDetailsForm({
           ))}
         </select>
       </Field>
-      <Field label="Follow up on" hint="Optional" error={fieldErrors.nextFollowUpOn}>
-        <input type="date" value={form.nextFollowUpOn} onChange={(e) => set("nextFollowUpOn", e.target.value)} />
-      </Field>
       <Field label="Notes" hint="Optional" error={fieldErrors.notes} wide>
         <textarea rows={4} maxLength={5000} value={form.notes} onChange={(e) => set("notes", e.target.value)} />
       </Field>
+      {showFit && (
+        <fieldset className="form-wide fit-section">
+          <legend className="details-subheading">Work authorization fit</legend>
+          <p className="field-help">From the posting or the recruiter. Leave Unknown if you&apos;re not sure.</p>
+          <FitChoice legend="Open to OPT or STEM OPT?" value={form.optFit} onChange={(answer) => set("optFit", answer)} />
+          <FitChoice legend="Visa sponsorship?" value={form.sponsorship} onChange={(answer) => set("sponsorship", answer)} />
+          <Field label="Fit notes" hint="Optional" error={fieldErrors.workAuthNote}>
+            <textarea rows={2} maxLength={500} value={form.workAuthNote} onChange={(e) => set("workAuthNote", e.target.value)} />
+          </Field>
+        </fieldset>
+      )}
       <div className="form-wide">
         <FormError message={formError} />
       </div>

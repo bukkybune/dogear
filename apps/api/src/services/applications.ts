@@ -69,6 +69,10 @@ const applicationColumns = {
   currentStatus: applications.currentStatus,
   closedReason,
   nextFollowUpOn: applications.nextFollowUpOn,
+  closesOn: applications.closesOn,
+  optFit: applications.optFit,
+  sponsorship: applications.sponsorship,
+  workAuthNote: applications.workAuthNote,
   notes: applications.notes,
   createdAt: applications.createdAt,
   updatedAt: applications.updatedAt,
@@ -89,6 +93,11 @@ export async function createApplication(db: Db, userId: string, input: CreateInp
         currentStatus: input.status,
         nextFollowUpOn: input.nextFollowUpOn ?? null,
         notes: input.notes || null,
+        closesOn: input.closesOn ?? null,
+        // Omitted → the column default, unknown.
+        ...(input.optFit && { optFit: input.optFit }),
+        ...(input.sponsorship && { sponsorship: input.sponsorship }),
+        workAuthNote: input.workAuthNote ?? null,
       })
       .returning(applicationColumns);
     if (!application) throw new Error("Insert returned no row");
@@ -253,6 +262,10 @@ export async function updateApplication(db: Db, userId: string, id: string, inpu
     ...(input.nextFollowUpOn !== undefined && { nextFollowUpOn: input.nextFollowUpOn }),
     // An emptied notes box clears the notes.
     ...(input.notes !== undefined && { notes: input.notes || null }),
+    ...(input.closesOn !== undefined && { closesOn: input.closesOn }),
+    ...(input.optFit !== undefined && { optFit: input.optFit }),
+    ...(input.sponsorship !== undefined && { sponsorship: input.sponsorship }),
+    ...(input.workAuthNote !== undefined && { workAuthNote: input.workAuthNote }),
   };
   const [row] = await db
     .update(applications)

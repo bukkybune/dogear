@@ -75,6 +75,14 @@ export const MAX_INTERVIEWS_PER_APPLICATION = 50;
 // web app can use the same ones to check forms before sending.
 // ---------------------------------------------------------------------------
 
+// Work authorization fit: the user's own answers about a job ("Open to OPT or
+// STEM OPT?", "Visa sponsorship?"), never a fact about the company. Unknown
+// is the default and a real answer, so it is not cleared with null.
+export const FIT_ANSWERS = ["yes", "no", "unknown"] as const;
+export const fitAnswerSchema = z.enum(FIT_ANSWERS);
+export type FitAnswer = z.infer<typeof fitAnswerSchema>;
+export const WORK_AUTH_NOTE_MAX = 500;
+
 export const COMPANY_MAX = 200;
 export const ROLE_TITLE_MAX = 200;
 export const JOB_URL_MAX = 2048;
@@ -108,6 +116,13 @@ export const occurredAtSchema = z.iso
 
 // A calendar day, YYYY-MM-DD. Not a timestamp, so it never shifts across time zones.
 const calendarDaySchema = z.iso.date();
+
+// The fit note: trimmed; blank counts as none.
+const workAuthNoteSchema = z
+  .string()
+  .trim()
+  .max(WORK_AUTH_NOTE_MAX)
+  .transform((value) => value || null);
 
 // --- Interviews -------------------------------------------------------------
 
@@ -185,6 +200,11 @@ export const createApplicationSchema = z
     occurredAt: occurredAtSchema.optional(),
     nextFollowUpOn: calendarDaySchema.nullish(),
     notes: z.string().trim().max(NOTES_MAX).nullish(),
+    // The posting's closing date (a calendar day), and the fit answers.
+    closesOn: calendarDaySchema.nullish(),
+    optFit: fitAnswerSchema.optional(),
+    sponsorship: fitAnswerSchema.optional(),
+    workAuthNote: workAuthNoteSchema.nullish(),
     // Optional first interview, created in the same transaction. Only for
     // Screen and Interview, where the form offers it.
     nextInterview: createInterviewSchema.optional(),
@@ -212,6 +232,10 @@ export const updateApplicationSchema = z
     source: applicationSourceSchema.nullable().optional(),
     nextFollowUpOn: calendarDaySchema.nullable().optional(),
     notes: z.string().trim().max(NOTES_MAX).nullable().optional(),
+    closesOn: calendarDaySchema.nullable().optional(),
+    optFit: fitAnswerSchema.optional(),
+    sponsorship: fitAnswerSchema.optional(),
+    workAuthNote: workAuthNoteSchema.nullable().optional(),
   })
   .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD);
 
@@ -288,6 +312,12 @@ export type Application = {
   // when no reason was given.
   closedReason: CloseReason | null;
   nextFollowUpOn: string | null;
+  // The posting's closing date ("YYYY-MM-DD"), or null.
+  closesOn: string | null;
+  // The user's own answers (never a fact about the company) and a note.
+  optFit: FitAnswer;
+  sponsorship: FitAnswer;
+  workAuthNote: string | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;

@@ -943,6 +943,51 @@ td > .tag:first-child {
   white-space: pre-wrap;
 }
 
+/* Work authorization fit (the user's own answers about a job). */
+.details-subheading {
+  margin: 18px 0 10px;
+  padding: 14px 0 0;
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+  border-top: 1px dashed var(--border);
+  width: 100%;
+}
+
+/* The questions are longer than the other labels. */
+.details-list--fit {
+  grid-template-columns: minmax(120px, 210px) 1fr;
+}
+
+.fit-section {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fit-section > .details-subheading {
+  margin: 4px 0 0;
+}
+
+.fit-section > .field-help {
+  margin: 0;
+}
+
+.choice-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice-group > legend {
+  padding: 0;
+}
+
 .current-status {
   margin: 0 0 16px;
 }
@@ -1627,7 +1672,8 @@ td > .tag:first-child {
   margin-top: 6px;
 }
 
-.touch-chip {
+.touch-chip,
+.choice-chip {
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -1642,7 +1688,8 @@ td > .tag:first-child {
 }
 
 /* The radio stays in the page for keyboards and screen readers. */
-.touch-chip input {
+.touch-chip input,
+.choice-chip input {
   position: absolute;
   inset: 0;
   margin: 0;
@@ -1650,14 +1697,16 @@ td > .tag:first-child {
   cursor: pointer;
 }
 
-.touch-chip:has(input:checked) {
+.touch-chip:has(input:checked),
+.choice-chip:has(input:checked) {
   font-weight: 600;
   color: #fff;
   background: var(--clay);
   border-color: var(--clay);
 }
 
-.touch-chip:has(input:focus-visible) {
+.touch-chip:has(input:focus-visible),
+.choice-chip:has(input:focus-visible) {
   outline: 2px solid var(--clay);
   outline-offset: 2px;
 }
