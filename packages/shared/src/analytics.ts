@@ -13,12 +13,15 @@ export const analyticsQuerySchema = z.strictObject({});
 //   Interview or Offer.
 // - reachedScreenOrLater: jobs with a Screen, Interview or Offer event, or
 //   currently one of those (closed jobs that had them count).
+// - reachedInterviewOrLater: jobs that ever applied and have an Interview or
+//   Offer event, or are currently Interview or Offer.
 // - people, touches: Outreach people and their logged touches.
 // - appliedWithPerson: jobs that ever applied and have a linked person.
 export type AnalyticsSummary = {
   byStatus: Record<ApplicationStatus, number>;
   everApplied: number;
   reachedScreenOrLater: number;
+  reachedInterviewOrLater: number;
   people: number;
   touches: number;
   appliedWithPerson: number;
@@ -53,4 +56,10 @@ export function donutSlices<K extends string>(values: readonly { key: K; value: 
       start += share;
       return slice;
     });
+}
+// "50%": a whole percent for text, always beside its count. Never NaN or
+// Infinity: a zero, negative or broken total (or part) reads "0%".
+export function percentText(part: number, total: number): string {
+  if (!Number.isFinite(part) || !Number.isFinite(total) || total <= 0 || part <= 0) return "0%";
+  return `${Math.round((part / total) * 100)}%`;
 }

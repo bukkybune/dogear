@@ -29,6 +29,8 @@ export type OptBarTick = { day: number; percent: number };
 
 export type OptBar = {
   label: "OPT" | "STEM OPT";
+  // The current period's first day (Analytics counts applications since it).
+  startDate: CalendarDay;
   limit: number;
   // Days used against the limit (STEM: including the days before it). Null
   // while the STEM days before are unknown: no total, no days left.
@@ -98,6 +100,7 @@ export function optBarModel(auth: AuthorizationResponse | undefined, today: Cale
   const { endDate } = period;
   return {
     label: type === "opt" ? "OPT" : "STEM OPT",
+    startDate: period.startDate,
     limit,
     used,
     left,

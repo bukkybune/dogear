@@ -1,7 +1,7 @@
 // The Analytics page's pure helpers: stage bar widths, percentages, donut
 // slices. Counts come from GET /analytics/summary.
 import { describe, expect, it } from "vitest";
-import { analyticsQuerySchema, donutSlices, percentOf, stageBars, STAGE_ORDER } from "./analytics";
+import { analyticsQuerySchema, donutSlices, percentOf, percentText, stageBars, STAGE_ORDER } from "./analytics";
 
 describe("stageBars", () => {
   it("one row per stage in order, each width the count over the largest count", () => {
@@ -51,5 +51,26 @@ describe("analyticsQuerySchema", () => {
   it("takes no query keys (a userId is refused)", () => {
     expect(analyticsQuerySchema.safeParse({}).success).toBe(true);
     expect(analyticsQuerySchema.safeParse({ userId: "x" }).success).toBe(false);
+  });
+});
+
+describe("percentText", () => {
+  it("a whole percent with %, rounded", () => {
+    expect(percentText(6, 12)).toBe("50%");
+    expect(percentText(4, 12)).toBe("33%");
+    expect(percentText(7, 12)).toBe("58%");
+    expect(percentText(8, 18)).toBe("44%");
+    expect(percentText(1, 200)).toBe("1%");
+    expect(percentText(1, 300)).toBe("0%");
+  });
+
+  it("never NaN or Infinity: 0% for a zero, missing or broken total", () => {
+    expect(percentText(0, 0)).toBe("0%");
+    expect(percentText(3, 0)).toBe("0%");
+    expect(percentText(Number.NaN, 4)).toBe("0%");
+    expect(percentText(2, Number.NaN)).toBe("0%");
+    expect(percentText(2, Number.POSITIVE_INFINITY)).toBe("0%");
+    expect(percentText(-1, 4)).toBe("0%");
+    expect(percentOf(3, 0)).toBe(0);
   });
 });

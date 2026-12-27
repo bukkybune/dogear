@@ -159,10 +159,11 @@ The client buckets them in its own days with `activitySeries` in `packages/share
 ### `GET /analytics/summary`
 The Analytics page. Counts only (no ids, titles or anything else about a job), the caller's only, computed in SQL with every part filtered by the token's user id. No query: any key (`userId`, say) is `400`.
 
-`200 { byStatus: { saved, applied, screen, interview, offer, closed }, everApplied, reachedScreenOrLater, people, touches, appliedWithPerson, optFit: { yes, no, unknown }, sponsorship: { yes, no, unknown } }`, all whole numbers:
+`200 { byStatus: { saved, applied, screen, interview, offer, closed }, everApplied, reachedScreenOrLater, reachedInterviewOrLater, people, touches, appliedWithPerson, optFit: { yes, no, unknown }, sponsorship: { yes, no, unknown } }`, all whole numbers:
 - `byStatus`: jobs by current status.
 - `everApplied`: jobs with an `applied` status event, or whose current status is Applied, Screen, Interview or Offer.
 - `reachedScreenOrLater`: jobs with a Screen, Interview or Offer event, or whose current status is one of those. A closed job that had one counts.
+- `reachedInterviewOrLater`: jobs that ever applied (as above) and have an Interview or Offer event, or whose current status is Interview or Offer. A closed job that had one counts.
 - `people`: Outreach people; `touches`: their logged touches (connection requests, messages, emails and calls).
 - `appliedWithPerson`: jobs that ever applied (as above) and have at least one linked person.
 - `optFit`, `sponsorship`: jobs by the user's own answer.
@@ -351,7 +352,7 @@ ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: I
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
 ApplicationMatchResponse = { match: { kind: "link" | "similar", application: Application } | null }
 ActivityResponse = { jobs: { createdAt, firstEventAt, appliedAt: string[] }[], interviews: string[] }   // timestamps only
-AnalyticsSummary = { byStatus: Record<status, number>, everApplied, reachedScreenOrLater, people, touches, appliedWithPerson, optFit: { yes, no, unknown }, sponsorship: { yes, no, unknown } }   // counts only
+AnalyticsSummary = { byStatus: Record<status, number>, everApplied, reachedScreenOrLater, reachedInterviewOrLater, people, touches, appliedWithPerson, optFit: { yes, no, unknown }, sponsorship: { yes, no, unknown } }   // counts only
 Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, createdAt, updatedAt }
 OutreachPerson = { id, name, role, profileUrl, note, status, followUpOn, followUpSuggested, jobCount, touches: OutreachTouch[], createdAt, updatedAt }   // no userId; touches oldest first
 OutreachTouch = { id, kind, occurredOn, replied, note, createdAt }   // kind: connection_request | message | email | call

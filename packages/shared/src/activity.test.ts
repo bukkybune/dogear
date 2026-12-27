@@ -2,7 +2,7 @@
 // user's own calendar days. Instants become days in a fixed time zone
 // (Chicago), so the midnight cases are real.
 import { describe, expect, it } from "vitest";
-import { activitySeries, activitySummary, type ActivityResponse } from "./activity";
+import { activitySeries, activitySummary, appliedSince, type ActivityResponse } from "./activity";
 
 const CHICAGO = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" });
 const toDay = (iso: string) => CHICAGO.format(new Date(iso));
@@ -151,5 +151,28 @@ describe("activitySummary", () => {
     expect(activitySummary("week", { saved: 4, applied: 2, interviews: 1 })).toBe("This week: 4 saved, 2 applied, 1 interview.");
     expect(activitySummary("month", { saved: 0, applied: 0, interviews: 0 })).toBe("This month: 0 saved, 0 applied, 0 interviews.");
     expect(activitySummary("all", { saved: 12, applied: 9, interviews: 2 })).toBe("All time: 12 saved, 9 applied, 2 interviews.");
+  });
+});
+
+describe("appliedSince: jobs whose first applied time is on or after a day", () => {
+  it("counts by each job's first applied event, in the user's days", () => {
+    const series = data([
+      job(noon("2026-11-30"), noon("2026-11-30"), [noon("2026-12-02")]), // first applied Dec 2: counts
+      job(noon("2026-11-20"), noon("2026-11-20"), [noon("2026-11-25"), noon("2026-12-05")]), // first applied Nov 25: does not
+      job(noon("2026-12-01"), noon("2026-12-01"), [noon("2026-12-01")]), // on the start day: counts
+      job(noon("2026-12-03")), // never applied
+      // Applied → Saved → Applied: two applied events, counted once.
+      job(noon("2026-12-04"), noon("2026-12-04"), [noon("2026-12-06"), noon("2026-12-10")]),
+    ]);
+    expect(appliedSince(series, "2026-12-01", toDay)).toBe(3);
+  });
+
+  it("uses the local day: 11:30 PM on Nov 30 in Chicago is before a Dec 1 start", () => {
+    expect(appliedSince(data([job(noon("2026-11-30"), noon("2026-11-30"), ["2026-12-01T05:30:00.000Z"])]), "2026-12-01", toDay)).toBe(0);
+    expect(appliedSince(data([job(noon("2026-11-30"), noon("2026-11-30"), ["2026-12-01T07:00:00.000Z"])]), "2026-12-01", toDay)).toBe(1);
+  });
+
+  it("nothing: 0", () => {
+    expect(appliedSince(data([]), "2026-12-01", toDay)).toBe(0);
   });
 });

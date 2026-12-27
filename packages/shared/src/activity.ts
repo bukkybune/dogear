@@ -117,3 +117,12 @@ export function activitySummary(range: ActivityRange, totals: ActivityCounts): s
   const interviews = totals.interviews === 1 ? "1 interview" : `${totals.interviews} interviews`;
   return `${RANGE_WORDS[range]}: ${totals.saved} saved, ${totals.applied} applied, ${interviews}.`;
 }
+// How many jobs first applied on or after a day (the user's day): each job's
+// earliest applied event, as the Applied line counts it, so a job moved
+// Applied → Saved → Applied counts once, by its first time.
+export function appliedSince(data: ActivityResponse, day: CalendarDay, toDay: (iso: string) => CalendarDay): number {
+  return data.jobs.filter((job) => {
+    const first = earliest(job.appliedAt);
+    return first !== null && toDay(first) >= day;
+  }).length;
+}

@@ -10,6 +10,8 @@ import type { Db } from "../db/client";
 //   Interview or Offer.
 // - reached a screen or later: a Screen, Interview or Offer event, or
 //   current status one of those. Closed jobs that had those events count.
+// - reached an interview or later: ever applied, and an Interview or Offer
+//   event or current status Interview or Offer.
 // - applied with a person: ever applied and at least one linked person.
 export async function getAnalyticsSummary(db: Db, userId: string): Promise<AnalyticsSummary> {
   const rows = await db.execute<Record<string, number>>(sql`
@@ -20,6 +22,7 @@ export async function getAnalyticsSummary(db: Db, userId: string): Promise<Analy
         a.sponsorship,
         exists (select 1 from status_events e where e.application_id = a.id and e.status = 'applied') as had_applied,
         exists (select 1 from status_events e where e.application_id = a.id and e.status in ('screen', 'interview', 'offer')) as had_screen,
+        exists (select 1 from status_events e where e.application_id = a.id and e.status in ('interview', 'offer')) as had_interview,
         exists (select 1 from outreach_links l where l.application_id = a.id) as has_person
       from applications a
       where a.user_id = ${userId}
@@ -28,7 +31,8 @@ export async function getAnalyticsSummary(db: Db, userId: string): Promise<Analy
       select
         *,
         (had_applied or current_status in ('applied', 'screen', 'interview', 'offer')) as ever_applied,
-        (had_screen or current_status in ('screen', 'interview', 'offer')) as reached
+        (had_screen or current_status in ('screen', 'interview', 'offer')) as reached,
+        (had_interview or current_status in ('interview', 'offer')) as reached_interview
       from jobs
     )
     select
@@ -40,6 +44,7 @@ export async function getAnalyticsSummary(db: Db, userId: string): Promise<Analy
       count(*) filter (where current_status = 'closed')::int as closed,
       count(*) filter (where ever_applied)::int as ever_applied,
       count(*) filter (where reached)::int as reached,
+      count(*) filter (where ever_applied and reached_interview)::int as reached_interview,
       count(*) filter (where ever_applied and has_person)::int as applied_with_person,
       count(*) filter (where opt_fit = 'yes')::int as opt_yes,
       count(*) filter (where opt_fit = 'no')::int as opt_no,
@@ -56,6 +61,7 @@ export async function getAnalyticsSummary(db: Db, userId: string): Promise<Analy
     byStatus: { saved: r.saved!, applied: r.applied!, screen: r.screen!, interview: r.interview!, offer: r.offer!, closed: r.closed! },
     everApplied: r.ever_applied!,
     reachedScreenOrLater: r.reached!,
+    reachedInterviewOrLater: r.reached_interview!,
     people: r.people!,
     touches: r.touches!,
     appliedWithPerson: r.applied_with_person!,

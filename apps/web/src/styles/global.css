@@ -6372,19 +6372,104 @@ dialog {
   color: var(--text-muted);
 }
 
-.analytics-stage-rate {
-  margin: 16px 0 0;
+/* Rates: a serif percent, the words, then the count in muted text. */
+.analytics-rates {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
   padding-top: 14px;
   border-top: 1px dashed var(--border);
 }
 
-.analytics-stage-rate-number {
+/* The percent in its own column; the words and count wrap beside it. */
+.analytics-rate {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 10px;
+  margin: 0;
+}
+
+.analytics-rate-percent {
   font-family: var(--font-heading);
   font-size: 1.375rem;
   font-weight: 600;
 }
 
-.analytics-stage-rate-words {
+.analytics-rate-percent--zero {
+  color: var(--text-muted);
+}
+
+.analytics-rate-count {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+/* Work authorization: the top row of two tiles, then a dashed divider. */
+.analytics-auth-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 8px;
+}
+
+@media (max-width: 699px) {
+  .analytics-auth-tiles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.analytics-auth-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+}
+
+.analytics-auth-tile--empty {
+  background: transparent;
+  border: 1.5px dashed var(--border);
+}
+
+.auth-tile-number {
+  font-family: var(--font-heading);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.auth-tile-number--empty {
+  color: var(--text-muted);
+}
+
+.auth-tile-label {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.auth-tile-bar {
+  display: block;
+  margin: 4px 0 2px;
+}
+
+/* Days used: clay, as on Home's OPT bar and the Authorization page. */
+.auth-tile-fill {
+  fill: var(--clay);
+}
+
+.analytics-divider {
+  margin: 16px 0 4px;
+  border: none;
+  border-top: 1px dashed var(--border);
+}
+
+.donut-percent {
   color: var(--text-muted);
 }
 
