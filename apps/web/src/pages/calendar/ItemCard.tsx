@@ -1,8 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { BUILTIN_CATEGORY_NAMES, type InterviewType } from "@dogear/shared";
-import { authorizationLabel, cardDayLabel, formatWallTime, interviewWhen, type CalendarItem } from "../../lib/calendar-view";
-import { INTERVIEW_TYPE_LABELS, STATUS_LABELS } from "../../lib/labels";
+import { authorizationLabel, cardDayLabel, formatWallTime, interviewWhen, type CalendarItem, followUpJobId, isFollowUpItem, markDoneLabel, type FollowUpItem } from "../../lib/calendar-view";
+import { INTERVIEW_TYPE_LABELS, STATUS_LABELS , OUTREACH_STATUS_LABELS } from "../../lib/labels";
 import { safeHttpUrl } from "../../lib/links";
 import { BottomSheet } from "../../components/BottomSheet";
 import { useLayoutSize } from "../../lib/breakpoints";
@@ -62,7 +62,7 @@ type Props = {
   anchor: HTMLElement;
   today: string;
   onClose: () => void;
-  onMarkDone: (item: Extract<CalendarItem, { kind: "follow_up" }>) => void;
+  onMarkDone: (item: FollowUpItem) => void;
   onEdit: (item: Extract<CalendarItem, { kind: "event" }>) => void;
   onDelete: (item: Extract<CalendarItem, { kind: "event" }>) => Promise<void>;
   markingDone: boolean;
@@ -104,6 +104,10 @@ function cardContent(item: CalendarItem) {
     subtitle = item.followUp.roleTitle;
     fields.push({ term: "Status", value: STATUS_LABELS[item.followUp.currentStatus] });
     if (item.followUp.notes) fields.push({ term: "Notes", value: item.followUp.notes });
+  } else if (item.kind === "person_follow_up") {
+    title = item.personFollowUp.name;
+    subtitle = `${item.personFollowUp.roleTitle} at ${item.personFollowUp.company}`;
+    fields.push({ term: "Status", value: OUTREACH_STATUS_LABELS[item.personFollowUp.status] });
   } else if (item.kind === "event") {
     title = item.event.title;
     if (item.event.time) when = `${when} · ${formatWallTime(item.event.time)}`;
@@ -158,11 +162,11 @@ function CardActions({
   const second = (base: string) => `${base}${sheet ? " cal-sheet-second" : ""}`;
   return (
     <div className={sheet ? "cal-card-actions cal-sheet-actions" : "cal-card-actions"}>
-      {item.kind === "follow_up" && (
+      {isFollowUpItem(item) && (
         <button
           type="button"
           className={main("button-primary")}
-          aria-label={`Mark done: ${item.followUp.company} follow-up`}
+          aria-label={markDoneLabel(item)}
           disabled={markingDone}
           onClick={() => {
             onMarkDone(item);
@@ -172,10 +176,10 @@ function CardActions({
           Mark done
         </button>
       )}
-      {(item.kind === "interview" || item.kind === "follow_up") && (
+      {(item.kind === "interview" || isFollowUpItem(item)) && (
         <Link
-          className={`${item.kind === "follow_up" ? second("button-secondary") : main("button-primary")} cal-card-link`}
-          to={`/tracker/${item.kind === "interview" ? item.interview.applicationId : item.followUp.applicationId}`}
+          className={`${isFollowUpItem(item) ? second("button-secondary") : main("button-primary")} cal-card-link`}
+          to={`/tracker/${item.kind === "interview" ? item.interview.applicationId : followUpJobId(item)}`}
         >
           Open in Tracker
         </Link>
@@ -232,7 +236,7 @@ function CardSheet(props: Props) {
       className="cal-sheet"
       head={(closeButton) => (
         <>
-          <ItemTag item={item} overdue={item.kind === "follow_up" && item.day < today} />
+          <ItemTag item={item} overdue={isFollowUpItem(item) && item.day < today} />
           {closeButton}
         </>
       )}
@@ -308,7 +312,7 @@ function CardPopover(props: Props) {
   return (
     <section ref={ref} role="dialog" aria-labelledby={titleId} tabIndex={-1} className={`cal-card cal-card-${side}`}>
       <div className="cal-card-head">
-        <ItemTag item={item} overdue={item.kind === "follow_up" && item.day < today} />
+        <ItemTag item={item} overdue={isFollowUpItem(item) && item.day < today} />
         <button type="button" className="cal-card-close" aria-label="Close" onClick={() => closeRef.current(true)}>
           ×
         </button>

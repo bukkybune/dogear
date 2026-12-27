@@ -8,14 +8,14 @@ import userEvent from "@testing-library/user-event";
 import type { ApplicationWithTimeline, OutreachPerson } from "@dogear/shared";
 
 vi.mock("../../../lib/api", async () => ({
-  api: { createPerson: vi.fn(), updatePerson: vi.fn(), removePersonFromJob: vi.fn() },
+  api: { createPerson: vi.fn(), updatePerson: vi.fn(), removePersonFromJob: vi.fn(), createTouch: vi.fn(), deleteTouch: vi.fn() },
   ApiRequestError: (await vi.importActual<typeof import("../../../lib/api-client")>("../../../lib/api-client")).ApiRequestError,
 }));
 
 import { api } from "../../../lib/api";
 import { OutreachSection } from "./OutreachSection";
 
-const mocked = api as unknown as Record<"createPerson" | "updatePerson" | "removePersonFromJob", ReturnType<typeof vi.fn>>;
+const mocked = api as unknown as Record<"createPerson" | "updatePerson" | "removePersonFromJob" | "createTouch" | "deleteTouch", ReturnType<typeof vi.fn>>;
 
 const person = (over: Partial<OutreachPerson> = {}): OutreachPerson => ({
   id: "p1",
@@ -64,6 +64,8 @@ beforeEach(() => {
   mocked.createPerson.mockResolvedValue(person());
   mocked.updatePerson.mockResolvedValue(person());
   mocked.removePersonFromJob.mockResolvedValue(undefined);
+  mocked.createTouch.mockResolvedValue(person());
+  mocked.deleteTouch.mockResolvedValue(undefined);
 });
 afterEach(() => {
   cleanup();
@@ -264,5 +266,263 @@ describe("removing a person from the job", () => {
     fireEvent.click(within(confirm).getByRole("button", { name: "No" }));
     expect(screen.queryByRole("group", { name: "Confirm removal" })).toBeNull();
     expect(mocked.removePersonFromJob).not.toHaveBeenCalled();
+  });
+});
+
+// --- Slice 2: history, follow-up date, close-out, logging a touch -------------------
+// "Today" is Friday, Dec 25, 2026: the suggested follow-up is Thursday, Dec 31.
+const touch = (id: string, kind: OutreachPerson["touches"][number]["kind"], occurredOn: string, replied = false, note: string | null = null) => ({
+  id,
+  kind,
+  occurredOn,
+  replied,
+  note,
+  createdAt: `${occurredOn}T12:00:00.000Z`,
+});
+
+describe("the history fold", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 25, 10, 0));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("is closed by default, shows a count, and lists each touch newest last", async () => {
+    const user = userEvent.setup();
+    const { container } = renderSection([
+      person({ status: "replied", touches: [touch("t1", "connection_request", "2026-12-21"), touch("t2", "message", "2026-12-23", true, "Said to apply online")] }),
+    ]);
+    const toggle = screen.getByRole("button", { name: /History/ });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.textContent).toContain("2");
+    expect(screen.queryByText("Dec 21 · Connection request")).toBeNull();
+    await user.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const rows = within(screen.getByRole("list", { name: "History for Dana Whitfield" })).getAllByRole("listitem");
+    expect(rows.map((r) => r.querySelector(".outreach-entry-line > span")?.textContent)).toEqual(["Dec 21 · Connection request", "Dec 23 · Message"]);
+    expect(within(rows[1]!).getByText("Replied")).toBeTruthy();
+    expect(within(rows[1]!).getByText("Said to apply online")).toBeTruthy();
+    noStyleAttributes(container);
+  });
+
+  it("is hidden when there are no entries", () => {
+    renderSection([person()]);
+    expect(screen.queryByRole("button", { name: /History/ })).toBeNull();
+    expect(screen.queryByText("None yet")).toBeNull();
+    expect(screen.queryByText("History")).toBeNull();
+  });
+
+  it("an entry can be removed after a plain confirm; No keeps it", async () => {
+    const user = userEvent.setup();
+    renderSection([person({ status: "messaged", followUpOn: "2026-12-31", followUpSuggested: true, touches: [touch("t1", "message", "2026-12-23")] })]);
+    await user.click(screen.getByRole("button", { name: /History/ }));
+    await user.click(screen.getByRole("button", { name: "Remove Dec 23 · Message" }));
+    const confirm = screen.getByRole("group", { name: "Confirm removal" });
+    expect(confirm.textContent).toContain("Remove this entry?");
+    await user.click(within(confirm).getByRole("button", { name: "No" }));
+    expect(mocked.deleteTouch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Remove Dec 23 · Message" }));
+    await act(async () => {
+      await user.click(within(screen.getByRole("group", { name: "Confirm removal" })).getByRole("button", { name: "Yes, remove" }));
+    });
+    expect(mocked.deleteTouch).toHaveBeenCalledWith("p1", "t1");
+    // Removing an entry asks for nothing else: no status or follow-up change.
+    expect(mocked.updatePerson).not.toHaveBeenCalled();
+  });
+
+  it("entries cannot be edited", async () => {
+    const user = userEvent.setup();
+    renderSection([person({ touches: [touch("t1", "message", "2026-12-23")] })]);
+    await user.click(screen.getByRole("button", { name: /History/ }));
+    const list = screen.getByRole("list", { name: "History for Dana Whitfield" });
+    expect(within(list).queryByRole("button", { name: /^Edit/ })).toBeNull();
+  });
+});
+
+describe("the follow-up strip", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 25, 10, 0));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("shows 'Follow up Dec 31' with Suggested, and one Log a touch button; nothing else", () => {
+    const { container } = renderSection([person({ status: "messaged", followUpOn: "2026-12-31", followUpSuggested: true, touches: [touch("t1", "message", "2026-12-25")] })]);
+    const strip = container.querySelector(".outreach-strip") as HTMLElement;
+    expect(strip.textContent).toBe("Follow up Dec 31 SuggestedLog a touch");
+    expect(within(strip).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Log a touch for Dana Whitfield"]);
+    expect(within(strip).getByRole("button").classList.contains("button-primary")).toBe(true);
+    expect(strip.textContent).not.toMatch(/deadline/i);
+    // No inline editor any more.
+    expect(screen.queryByRole("button", { name: /follow-up date for/i })).toBeNull();
+  });
+
+  it("a date set by hand has no Suggested tag; with none it says No follow-up date", () => {
+    const { container } = renderSection([person({ followUpOn: "2027-01-08", followUpSuggested: false }), person({ id: "p2", name: "Sam Ortiz" })]);
+    const strips = container.querySelectorAll(".outreach-strip");
+    expect(strips[0]!.textContent).toBe("Follow up Jan 8Log a touch");
+    expect(strips[1]!.textContent).toBe("No follow-up dateLog a touch");
+  });
+});
+
+describe("the Edit dialog's follow-up date", () => {
+  it("can be changed (set by hand) or cleared", async () => {
+    const user = userEvent.setup();
+    renderSection([person({ followUpOn: "2026-12-31", followUpSuggested: true })]);
+    await user.click(screen.getByRole("button", { name: "Edit Dana Whitfield" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit person" });
+    const input = within(dialog).getByLabelText(/^Follow-up date/) as HTMLInputElement;
+    expect(input.value).toBe("2026-12-31");
+    fireEvent.change(input, { target: { value: "2027-01-08" } });
+    await act(async () => {
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    });
+    expect(mocked.updatePerson).toHaveBeenCalledWith("p1", { followUpOn: "2027-01-08" });
+  });
+
+  it("Clear sends no date", async () => {
+    const user = userEvent.setup();
+    renderSection([person({ followUpOn: "2026-12-31", followUpSuggested: true })]);
+    await user.click(screen.getByRole("button", { name: "Edit Dana Whitfield" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit person" });
+    await user.click(within(dialog).getByRole("button", { name: "Clear the follow-up date" }));
+    expect((within(dialog).getByLabelText(/^Follow-up date/) as HTMLInputElement).value).toBe("");
+    await act(async () => {
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    });
+    expect(mocked.updatePerson).toHaveBeenCalledWith("p1", { followUpOn: null });
+  });
+
+  it("is not in the Add dialog", async () => {
+    const user = userEvent.setup();
+    renderSection([]);
+    await user.click(screen.getByRole("button", { name: "+ Add person" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
+    expect(within(dialog).queryByLabelText(/^Follow-up date/)).toBeNull();
+  });
+});
+
+describe("the close-out offer", () => {
+  it("with replies recorded by the status tag (no flag on any entry): Replied hides it", () => {
+    const three = [touch("t1", "connection_request", "2026-12-10"), touch("t2", "message", "2026-12-15"), touch("t3", "email", "2026-12-21")];
+    renderSection([person({ status: "messaged", touches: three }), person({ id: "p2", name: "Sam Ortiz", status: "replied", touches: three })]);
+    expect(screen.getAllByText("Three tries, no reply.")).toHaveLength(1);
+    expect(screen.getByRole("group", { name: "Close out Dana Whitfield" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Close out Sam Ortiz" })).toBeNull();
+  });
+
+  it("after three tries with no reply: Close out sets No reply", async () => {
+    const user = userEvent.setup();
+    renderSection([
+      person({
+        status: "messaged",
+        followUpOn: "2026-12-31",
+        followUpSuggested: true,
+        touches: [touch("t1", "connection_request", "2026-12-10"), touch("t2", "message", "2026-12-15"), touch("t3", "email", "2026-12-21")],
+      }),
+    ]);
+    const offer = screen.getByRole("group", { name: "Close out Dana Whitfield" });
+    expect(offer.textContent).toContain("Three tries, no reply. Close it out?");
+    await act(async () => {
+      await user.click(within(offer).getByRole("button", { name: "Close out" }));
+    });
+    expect(mocked.updatePerson).toHaveBeenCalledWith("p1", { status: "no_reply" });
+  });
+
+  it("not before three tries, or after a reply", () => {
+    renderSection([
+      person({ status: "messaged", touches: [touch("t1", "message", "2026-12-10"), touch("t2", "email", "2026-12-15")] }),
+      person({ id: "p2", name: "Sam Ortiz", status: "replied", touches: [touch("a", "message", "2026-12-10"), touch("b", "email", "2026-12-15"), touch("c", "call", "2026-12-21", true)] }),
+    ]);
+    expect(screen.queryByText("Three tries, no reply. Close it out?")).toBeNull();
+  });
+});
+
+describe("logging a touch", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 25, 10, 0));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  const openDialog = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: "Log a touch for Dana Whitfield" }));
+    return screen.findByRole("dialog", { name: "Log a touch" });
+  };
+  const fieldOrder = (dialog: HTMLElement) =>
+    [...dialog.querySelectorAll("legend, .field-label, .touch-followup-line p")].map((e) => e.textContent?.replace(/ · Optional$/, ""));
+
+  it("in order: kind chips, Date (today), Note, then one collapsed line 'Follow up Dec 31 · Suggested' with Change", async () => {
+    const user = userEvent.setup();
+    const { container } = renderSection([person()]);
+    const dialog = await openDialog(user);
+    expect(within(dialog).getByText("Dana Whitfield")).toBeTruthy();
+    expect(within(dialog).getAllByRole("radio").map((k) => k.closest("label")?.textContent)).toEqual(["Connection request", "Message", "Email", "Call"]);
+    expect(fieldOrder(dialog)).toEqual(["What did you do?", "Date", "Note", "Follow up Dec 31 Suggested"]);
+    expect((within(dialog).getByLabelText(/^Date/) as HTMLInputElement).value).toBe("2026-12-25");
+    // Collapsed: no date input until Change. No "They replied" any more.
+    expect(within(dialog).queryByLabelText(/^Follow up on/)).toBeNull();
+    expect(within(dialog).queryByLabelText("They replied")).toBeNull();
+    expect(dialog.textContent).not.toMatch(/deadline/i);
+    noStyleAttributes(container);
+
+    await user.click(within(dialog).getByLabelText("Message"));
+    fireEvent.change(within(dialog).getByLabelText(/^Note/), { target: { value: " After they accepted " } });
+    await act(async () => {
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    });
+    expect(mocked.createTouch).toHaveBeenCalledWith("p1", { kind: "message", occurredOn: "2026-12-25", replied: false, note: "After they accepted" });
+  });
+
+  it("an earlier date moves the suggestion; Change reveals the date with help and Clear; a changed date is sent", async () => {
+    const user = userEvent.setup();
+    renderSection([person()]);
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByLabelText("Email"));
+    fireEvent.change(within(dialog).getByLabelText(/^Date/), { target: { value: "2026-12-23" } });
+    expect(dialog.querySelector(".touch-followup-line")?.textContent).toContain("Follow up Dec 29");
+    await user.click(within(dialog).getByRole("button", { name: "Change the follow-up date" }));
+    const followUp = within(dialog).getByLabelText(/^Follow up on/) as HTMLInputElement;
+    expect(followUp.value).toBe("2026-12-29");
+    expect(within(dialog).getByText("Suggested. You can change it.")).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Clear the follow-up date" })).toBeTruthy();
+    fireEvent.change(followUp, { target: { value: "2027-01-05" } });
+    await act(async () => {
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    });
+    expect(mocked.createTouch).toHaveBeenCalledWith("p1", { kind: "email", occurredOn: "2026-12-23", replied: false, note: null, followUpOn: "2027-01-05" });
+  });
+
+  it("Clear in the dialog saves the touch with no follow-up date", async () => {
+    const user = userEvent.setup();
+    renderSection([person()]);
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByLabelText("Call"));
+    await user.click(within(dialog).getByRole("button", { name: "Change the follow-up date" }));
+    await user.click(within(dialog).getByRole("button", { name: "Clear the follow-up date" }));
+    await act(async () => {
+      await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    });
+    expect(mocked.createTouch).toHaveBeenCalledWith("p1", { kind: "call", occurredOn: "2026-12-25", replied: false, note: null, followUpOn: null });
+  });
+
+  it("keeps a follow-up date set by hand, without Suggested", async () => {
+    const user = userEvent.setup();
+    renderSection([person({ followUpOn: "2027-01-15", followUpSuggested: false })]);
+    const dialog = await openDialog(user);
+    expect(dialog.querySelector(".touch-followup-line p")?.textContent).toBe("Follow up Jan 15");
+  });
+
+  it("needs a kind, and refuses a date after today", async () => {
+    const user = userEvent.setup();
+    renderSection([person()]);
+    const dialog = await openDialog(user);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(within(dialog).getByText("Choose what you did.")).toBeTruthy();
+    await user.click(within(dialog).getByLabelText("Message"));
+    fireEvent.change(within(dialog).getByLabelText(/^Date/), { target: { value: "2026-12-26" } });
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(within(dialog).getByText("Cannot be in the future.")).toBeTruthy();
+    expect(mocked.createTouch).not.toHaveBeenCalled();
   });
 });

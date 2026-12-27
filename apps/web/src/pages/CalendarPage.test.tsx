@@ -23,6 +23,7 @@ vi.mock("../lib/api", async () => ({
     updateCalendarCategory: vi.fn(),
     deleteCalendarCategory: vi.fn(),
     updateApplication: vi.fn(),
+    updatePerson: vi.fn(),
     getAuthorization: vi.fn(),
   },
   ApiRequestError: (await vi.importActual<typeof import("../lib/api-client")>("../lib/api-client")).ApiRequestError,
@@ -42,6 +43,7 @@ const STAMP = "2026-12-01T00:00:00.000Z";
 let server: {
   interviews: CalendarResponse["interviews"];
   followUps: CalendarResponse["followUps"];
+  personFollowUps: CalendarResponse["personFollowUps"];
   events: CalendarEvent[];
   categories: CalendarCategory[];
   authorization: AuthorizationResponse;
@@ -94,11 +96,12 @@ beforeEach(() => {
   emulateWidth(1440);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 11, 22, 10, 0));
-  server = { interviews: [], followUps: [], events: [], categories: builtins(), authorization: { enabled: true, setup: null, periods: [] } };
+  server = { interviews: [], followUps: [], personFollowUps: [], events: [], categories: builtins(), authorization: { enabled: true, setup: null, periods: [] } };
   for (const fn of Object.values(mocked)) fn.mockReset();
   mocked.getCalendar.mockImplementation(async (from: string, to: string): Promise<CalendarResponse> => ({
     interviews: structuredClone(server.interviews),
     followUps: server.followUps.filter((f) => f.nextFollowUpOn >= from && f.nextFollowUpOn <= to),
+    personFollowUps: server.personFollowUps.filter((f) => f.followUpOn >= from && f.followUpOn <= to),
     events: server.events.filter((e) => e.date >= from && e.date <= to),
   }));
   mocked.listCalendarCategories.mockImplementation(async () => ({
@@ -134,6 +137,10 @@ beforeEach(() => {
   });
   mocked.updateApplication.mockImplementation(async (id: string, input: { nextFollowUpOn: null }) => {
     if (input.nextFollowUpOn === null) server.followUps = server.followUps.filter((f) => f.applicationId !== id);
+    return {};
+  });
+  mocked.updatePerson.mockImplementation(async (id: string, input: { followUpOn: string | null }) => {
+    if (input.followUpOn === null) server.personFollowUps = server.personFollowUps.filter((f) => f.personId !== id);
     return {};
   });
 });
@@ -266,6 +273,41 @@ describe("month view: the day panel", () => {
     fireEvent.click(within(dayPanel()).getByRole("button", { name: "Mark done: Globex follow-up" }));
     await waitFor(() => expect(mocked.updateApplication).toHaveBeenCalledWith("app-globex", { nextFollowUpOn: null }));
     await waitFor(() => expect(dayCell(/^Thursday, December 24, 2026/).textContent).not.toContain("Globex"));
+  });
+});
+
+describe("person follow-ups (Outreach)", () => {
+  const dana = {
+    personId: "person-dana",
+    name: "Dana Whitfield",
+    status: "messaged" as const,
+    followUpOn: "2026-12-24",
+    applicationId: "app-acme",
+    company: "Acme",
+    roleTitle: "Backend Engineer",
+  };
+
+  it("shows under Follow-ups with the person's name; Mark done clears that person's date; Open in Tracker opens the job", async () => {
+    server.personFollowUps = [dana];
+    renderPage();
+    await grid();
+    await waitFor(() => expect(dayCell(/^Thursday, December 24, 2026/).textContent).toContain("Dana Whitfield"));
+    fireEvent.click(dayButton(/^Thursday, December 24, 2026/));
+    const panel = dayPanel();
+    expect(panel.textContent).toContain("Follow-up");
+    expect(panel.textContent).toContain("Backend Engineer at Acme");
+    expect(within(panel).getByRole("link", { name: "Open in Tracker" }).getAttribute("href")).toBe("/tracker/app-acme");
+    fireEvent.click(within(panel).getByRole("button", { name: "Mark done: follow-up with Dana Whitfield" }));
+    await waitFor(() => expect(mocked.updatePerson).toHaveBeenCalledWith("person-dana", { followUpOn: null }));
+    await waitFor(() => expect(dayCell(/^Thursday, December 24, 2026/).textContent).not.toContain("Dana Whitfield"));
+  });
+
+  it("a missed one is in the agenda's Overdue group", async () => {
+    server.personFollowUps = [{ ...dana, followUpOn: "2026-12-18" }];
+    renderPage("/calendar?view=agenda");
+    const agenda = await screen.findByRole("region", { name: "Agenda" });
+    const overdue = await within(agenda).findByRole("region", { name: "Overdue" });
+    expect(overdue.textContent).toContain("Dana Whitfield");
   });
 });
 

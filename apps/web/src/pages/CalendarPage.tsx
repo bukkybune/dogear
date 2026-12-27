@@ -16,7 +16,7 @@ import {
 } from "@dogear/shared";
 import { PageHeader } from "../layout/PageHeader";
 import { api, type CalendarEventInput } from "../lib/api";
-import { buildItems, type CalendarItem } from "../lib/calendar-view";
+import { buildItems, type CalendarItem, type FollowUpItem } from "../lib/calendar-view";
 import { useLayoutSize } from "../lib/breakpoints";
 import { localDay } from "../lib/dates";
 import { queryKeys } from "../lib/query";
@@ -116,26 +116,30 @@ export function CalendarPage() {
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.calendar });
 
+  // Mark done clears the follow-up date: a job's, or a person's (Outreach).
+  const clearFollowUp = async (item: FollowUpItem, day: string | null): Promise<void> => {
+    if (item.kind === "follow_up") await api.updateApplication(item.followUp.applicationId, { nextFollowUpOn: day });
+    else await api.updatePerson(item.personFollowUp.personId, { followUpOn: day });
+  };
+  const followUpName = (item: FollowUpItem) => (item.kind === "follow_up" ? `${item.followUp.company} follow-up` : `follow-up with ${item.personFollowUp.name}`);
   const markDone = useMutation({
-    mutationFn: (item: Extract<CalendarItem, { kind: "follow_up" }>) =>
-      api.updateApplication(item.followUp.applicationId, { nextFollowUpOn: null }),
+    mutationFn: (item: FollowUpItem) => clearFollowUp(item, null),
     onMutate: (item) => setMarkingDone(item.key),
     onSuccess: async (_data, item) => {
       await Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: queryKeys.applications })]);
+      const name = followUpName(item);
       showToast({
-        message: `${item.followUp.company} follow-up marked done.`,
+        message: `${name.charAt(0).toUpperCase()}${name.slice(1)} marked done.`,
         actions: [
           {
             label: "Undo",
             onClick: () =>
-              void api
-                .updateApplication(item.followUp.applicationId, { nextFollowUpOn: item.day })
-                .then(() => Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: queryKeys.applications })])),
+              void clearFollowUp(item, item.day).then(() => Promise.all([refresh(), queryClient.invalidateQueries({ queryKey: queryKeys.applications })])),
           },
         ],
       });
     },
-    onError: (err, item) => showToast({ message: `Could not mark the ${item.followUp.company} follow-up done. ${err.message}`, tone: "error" }),
+    onError: (err, item) => showToast({ message: `Could not mark the ${followUpName(item)} done. ${err.message}`, tone: "error" }),
     onSettled: () => setMarkingDone(null),
   });
 

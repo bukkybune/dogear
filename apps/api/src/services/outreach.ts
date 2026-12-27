@@ -7,9 +7,13 @@ import type { z } from "zod";
 import {
   MAX_PEOPLE_PER_APPLICATION,
   MAX_PEOPLE_PER_USER,
+  MAX_TOUCHES_PER_PERSON,
+  touchOutcome,
   type OutreachPerson,
   type createPersonSchema,
+  type createTouchSchema,
   type updatePersonSchema,
+  type updateTouchSchema,
 } from "@dogear/shared";
 import type { Db } from "../db/client";
 import { applications, outreachLinks, outreachPeople, outreachTouches, profiles } from "../db/schema";
@@ -17,6 +21,8 @@ import { ApiError, notFound } from "../errors";
 
 type CreateInput = z.output<typeof createPersonSchema>;
 type UpdateInput = z.output<typeof updatePersonSchema>;
+type CreateTouchInput = z.output<typeof createTouchSchema>;
+type UpdateTouchInput = z.output<typeof updateTouchSchema>;
 // A transaction handle has the same query API as Db for what we use here.
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -148,6 +154,8 @@ export async function updatePerson(db: Db, userId: string, personId: string, inp
     ...(input.profileUrl !== undefined && { profileUrl: input.profileUrl || null }),
     ...(input.note !== undefined && { note: input.note || null }),
     ...(input.status !== undefined && { status: input.status }),
+    // A date set here is set by hand: no longer "suggested".
+    ...(input.followUpOn !== undefined && { followUpOn: input.followUpOn, followUpSuggested: false }),
     ...(endsFollowUp && { followUpOn: null, followUpSuggested: false }),
   };
   // updated_at is refreshed by the schema's $onUpdate.
@@ -220,4 +228,115 @@ export async function deleteApplicationWithPeople(db: Db, userId: string, applic
     );
     return true;
   });
+}
+
+// --- Touches ------------------------------------------------------------------
+
+// Log a touch, in one transaction: lock the person (proves ownership, and
+// makes concurrent adds wait, so the cap cannot be raced), insert the touch,
+// then set the status and follow-up date by the shared rules (touchOutcome).
+// If any step fails, nothing is kept.
+export async function createTouch(db: Db, userId: string, personId: string, input: CreateTouchInput): Promise<OutreachPerson> {
+  return db.transaction(async (tx) => {
+    const [person] = await tx
+      .select({ status: outreachPeople.status, followUpOn: outreachPeople.followUpOn, followUpSuggested: outreachPeople.followUpSuggested })
+      .from(outreachPeople)
+      .where(and(eq(outreachPeople.id, personId), eq(outreachPeople.userId, userId)))
+      .for("update");
+    if (!person) throw notFoundPerson();
+
+    const [existing] = await tx.select({ n: count() }).from(outreachTouches).where(eq(outreachTouches.personId, personId));
+    if ((existing?.n ?? 0) >= MAX_TOUCHES_PER_PERSON) {
+      throw new ApiError(409, "too_many_touches", `A person can have at most ${MAX_TOUCHES_PER_PERSON} entries in their history.`);
+    }
+
+    await tx.insert(outreachTouches).values({
+      personId,
+      kind: input.kind,
+      occurredOn: input.occurredOn,
+      replied: input.replied,
+      note: input.note || null,
+    });
+    const outcome = touchOutcome(person, {
+      occurredOn: input.occurredOn,
+      replied: input.replied,
+      ...(input.followUpOn !== undefined && { followUpOn: input.followUpOn }),
+    });
+    await tx.update(outreachPeople).set(outcome).where(eq(outreachPeople.id, personId));
+
+    const updated = await findPerson(tx, userId, personId);
+    if (!updated) throw notFoundPerson();
+    return updated;
+  });
+}
+
+// Matches only a touch of this person when the person belongs to the user,
+// in the same statement as the write.
+const ownedTouch = (userId: string, personId: string, touchId: string) =>
+  and(
+    eq(outreachTouches.id, touchId),
+    eq(outreachTouches.personId, personId),
+    sql`exists (select 1 from ${outreachPeople} where ${outreachPeople.id} = ${personId} and ${outreachPeople.userId} = ${userId})`,
+  );
+
+const notFoundTouch = () => notFound("Entry not found.");
+
+// Edits change the touch only, never the person's status or follow-up date.
+export async function updateTouch(db: Db, userId: string, personId: string, touchId: string, input: UpdateTouchInput): Promise<OutreachPerson> {
+  const changes = {
+    ...(input.kind !== undefined && { kind: input.kind }),
+    ...(input.occurredOn !== undefined && { occurredOn: input.occurredOn }),
+    ...(input.replied !== undefined && { replied: input.replied }),
+    ...(input.note !== undefined && { note: input.note || null }),
+  };
+  const updated = await db.update(outreachTouches).set(changes).where(ownedTouch(userId, personId, touchId)).returning({ id: outreachTouches.id });
+  if (updated.length === 0) throw notFoundTouch();
+  const person = await findPerson(db, userId, personId);
+  if (!person) throw notFoundTouch();
+  return person;
+}
+
+export async function deleteTouch(db: Db, userId: string, personId: string, touchId: string) {
+  const deleted = await db.delete(outreachTouches).where(ownedTouch(userId, personId, touchId)).returning({ id: outreachTouches.id });
+  if (deleted.length === 0) throw notFoundTouch();
+}
+
+// --- Calendar -----------------------------------------------------------------
+
+// People's follow-up dates in a range, ONE per person (Point A, approved
+// 2026-12-26): each names the job the person was most recently linked to
+// (latest link created_at, then the higher job id), so someone on two jobs
+// shows once. DISTINCT ON keeps the first row per person in that order.
+export async function personFollowUpsInRange(db: Db, userId: string, from: string, to: string) {
+  const rows = await db.execute<{
+    person_id: string;
+    name: string;
+    status: OutreachPerson["status"];
+    follow_up_on: string;
+    application_id: string;
+    company: string;
+    role_title: string;
+  }>(sql`
+    select distinct on ("p"."id")
+      "p"."id" as "person_id", "p"."name", "p"."status", "p"."follow_up_on"::text as "follow_up_on",
+      "l"."application_id", "a"."company", "a"."role_title"
+    from "outreach_people" as "p"
+    join "outreach_links" as "l" on "l"."person_id" = "p"."id"
+    join "applications" as "a" on "a"."id" = "l"."application_id"
+    where "p"."user_id" = ${userId}
+      and "a"."user_id" = ${userId}
+      and "p"."follow_up_on" between ${from} and ${to}
+    order by "p"."id", "l"."created_at" desc, "l"."application_id" desc
+  `);
+  return [...rows]
+    .map((r) => ({
+      personId: r.person_id,
+      name: r.name,
+      status: r.status,
+      followUpOn: r.follow_up_on,
+      applicationId: r.application_id,
+      company: r.company,
+      roleTitle: r.role_title,
+    }))
+    .sort((a, b) => (a.followUpOn < b.followUpOn ? -1 : a.followUpOn > b.followUpOn ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : a.personId < b.personId ? -1 : 1));
 }

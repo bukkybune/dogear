@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { addDays, type CalendarDay } from "./authorization/days";
+import { authorizationDaySchema } from "./authorization/schemas";
 
 // Outreach: the people contacted about a job (recruiters, team members,
 // hiring managers). Fully manual. A person can be linked to more than one
@@ -62,6 +64,8 @@ export const updatePersonSchema = z
     profileUrl: profileUrlSchema.nullable().optional(),
     note: noteSchema.nullable().optional(),
     status: outreachStatusSchema.optional(),
+    // Set by hand (no longer "suggested"), or null to clear it.
+    followUpOn: authorizationDaySchema.nullable().optional(),
   })
   .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD);
 export type UpdatePersonInput = z.input<typeof updatePersonSchema>;
@@ -69,6 +73,41 @@ export type UpdatePersonInput = z.input<typeof updatePersonSchema>;
 export const personIdParamsSchema = z.strictObject({ id: z.uuid() });
 // DELETE /applications/:id/people/:personId: remove a person from a job.
 export const personParamsSchema = z.strictObject({ id: z.uuid(), personId: z.uuid() });
+
+// --- Touches (slice 2) ---------------------------------------------------------
+
+// A touch happened today or earlier. The server does not know the user's time
+// zone, so "today" here is tomorrow in UTC at the latest; the web app checks
+// the user's own today.
+const utcToday = (): CalendarDay => new Date().toISOString().slice(0, 10);
+const touchDaySchema = authorizationDaySchema.refine((day) => day <= addDays(utcToday(), 1), "Cannot be in the future.");
+const touchNoteSchema = z.string().trim().max(TOUCH_NOTE_MAX, `At most ${TOUCH_NOTE_MAX} characters.`);
+
+// POST /people/:id/touches. `followUpOn` is the date chosen in the dialog:
+// sent only when the user changed the suggestion (it then counts as set by
+// hand; null clears it). Left out, the server applies the rules.
+export const createTouchSchema = z.strictObject({
+  kind: touchKindSchema,
+  occurredOn: touchDaySchema,
+  replied: z.boolean().default(false),
+  note: touchNoteSchema.nullish(),
+  followUpOn: authorizationDaySchema.nullable().optional(),
+});
+export type CreateTouchInput = z.input<typeof createTouchSchema>;
+
+// PATCH /people/:id/touches/:touchId. Edits change the touch only, never the
+// person's status or follow-up date.
+export const updateTouchSchema = z
+  .strictObject({
+    kind: touchKindSchema.optional(),
+    occurredOn: touchDaySchema.optional(),
+    replied: z.boolean().optional(),
+    note: touchNoteSchema.nullable().optional(),
+  })
+  .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD);
+export type UpdateTouchInput = z.input<typeof updateTouchSchema>;
+
+export const touchParamsSchema = z.strictObject({ id: z.uuid(), touchId: z.uuid() });
 
 export type OutreachTouch = {
   id: string;

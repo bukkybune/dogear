@@ -150,7 +150,7 @@ describe("GET /calendar?from&to", () => {
     const appId = await addJob({ status: "interview", nextFollowUpOn: "2026-12-20" });
     await addInterview(appId, "2026-12-24T20:00:00.000Z");
     await addEvent({ date: "2026-12-20" });
-    expect(await calendar("2026-12-01", "2026-12-31", tokenB)).toEqual({ interviews: [], followUps: [], events: [] });
+    expect(await calendar("2026-12-01", "2026-12-31", tokenB)).toEqual({ interviews: [], followUps: [], personFollowUps: [], events: [] });
   });
 
   it("401 without a token", async () => {

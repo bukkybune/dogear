@@ -1147,7 +1147,11 @@ td > .tag:first-child {
   gap: 10px;
 }
 
+/* One vertical rhythm: every block in the card is 12px apart (the grid gap);
+   no block adds its own top margin. */
 .outreach-person {
+  display: grid;
+  gap: 12px;
   padding: 14px 16px;
   background: var(--card);
   border: 1px solid var(--border);
@@ -1182,7 +1186,7 @@ td > .tag:first-child {
 }
 
 .outreach-note {
-  margin: 10px 0 0;
+  margin: 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -1197,7 +1201,6 @@ td > .tag:first-child {
   align-items: center;
   justify-content: space-between;
   gap: 0 18px;
-  margin-top: 12px;
   padding-top: 4px;
   border-top: 1px dashed var(--border);
 }
@@ -1314,6 +1317,167 @@ td > .tag:first-child {
 
 .status-menu-check {
   font-weight: 600;
+}
+
+/* The strip under the name: the follow-up date on the left, Log a touch on
+   the right; the button wraps under the text when they do not fit. */
+.outreach-strip,
+.outreach-closeout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 10px 12px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+}
+
+.outreach-strip-text,
+.outreach-closeout p {
+  margin: 0;
+}
+
+.outreach-strip-none {
+  color: var(--text-muted);
+}
+
+.outreach-log {
+  min-height: 44px;
+}
+
+.outreach-suggested {
+  margin-left: 4px;
+  padding: 1px 8px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  color: var(--straw-text);
+  background: var(--straw);
+  border-radius: 10px 12px 9px 13px;
+}
+
+/* History fold (the shared fold: triangle, title, count pill). */
+.outreach-history {
+  display: grid;
+  gap: 6px;
+}
+
+.outreach-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 16px;
+  display: grid;
+  gap: 8px;
+  border-left: 2px solid var(--border);
+}
+
+.outreach-entry-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.outreach-entry-remove {
+  margin-left: auto;
+  font-size: 0.875rem;
+}
+
+.outreach-replied {
+  padding: 1px 8px;
+  font-size: 0.8125rem;
+  color: var(--sage-text);
+  background: var(--sage);
+  border-radius: 10px 12px 9px 13px;
+}
+
+.outreach-touch-note {
+  margin: 2px 0 0;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* A date field with a Clear link beside it (Edit person, Log a touch). */
+.outreach-date-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 4px 16px;
+}
+
+.outreach-date-field .field {
+  flex: 1 1 220px;
+}
+
+.outreach-date-field .link-button {
+  min-height: 44px;
+}
+
+/* Log a touch: the follow-up date, one line until Change. */
+.touch-followup-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.touch-followup-line p {
+  margin: 0;
+}
+
+/* Log a touch: what did you do? Radio buttons shown as chips. */
+.touch-kinds {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.touch-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.touch-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 0.9375rem;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  cursor: pointer;
+}
+
+/* The radio stays in the page for keyboards and screen readers. */
+.touch-chip input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.touch-chip:has(input:checked) {
+  font-weight: 600;
+  color: #fff;
+  background: var(--clay);
+  border-color: var(--clay);
+}
+
+.touch-chip:has(input:focus-visible) {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
 }
 
 .outreach-confirm {

@@ -1,4 +1,4 @@
-import type { ApplicationSource, ApplicationStatus, CloseReason, InterviewType, OutreachStatus } from "@dogear/shared";
+import type { ApplicationSource, ApplicationStatus, CloseReason, InterviewType, OutreachStatus, TouchKind } from "@dogear/shared";
 
 // Display labels for stored values (sentence case). Later, profiles can
 // override status labels (profiles.status_labels, postponed until Settings).
@@ -41,4 +41,12 @@ export const OUTREACH_STATUS_LABELS: Record<OutreachStatus, string> = {
   messaged: "Messaged",
   replied: "Replied",
   no_reply: "No reply",
+};
+
+// Outreach: what was done to reach someone (a person's history).
+export const TOUCH_KIND_LABELS: Record<TouchKind, string> = {
+  connection_request: "Connection request",
+  message: "Message",
+  email: "Email",
+  call: "Call",
 };

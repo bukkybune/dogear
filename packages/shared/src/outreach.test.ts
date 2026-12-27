@@ -14,7 +14,11 @@ import {
   personIdParamsSchema,
   PROFILE_URL_MAX,
   TOUCH_KINDS,
+  TOUCH_NOTE_MAX,
+  createTouchSchema,
+  touchParamsSchema,
   updatePersonSchema,
+  updateTouchSchema,
 } from "./index";
 
 const issues = (result: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) =>
@@ -93,5 +97,45 @@ describe("route params", () => {
     expect(personIdParamsSchema.safeParse({ id: "not-an-id" }).success).toBe(false);
     const id = "11111111-1111-4111-8111-111111111111";
     expect(personParamsSchema.parse({ id, personId: id })).toEqual({ id, personId: id });
+  });
+});
+
+describe("touches: createTouchSchema and updateTouchSchema", () => {
+  // Dates relative to now: "cannot be in the future" allows tomorrow in UTC
+  // only, for time zones ahead of UTC (the web app checks the user's own day).
+  const utcDay = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+
+  it("takes a kind and a date; replied defaults to false", () => {
+    expect(createTouchSchema.parse({ kind: "message", occurredOn: "2026-12-25" })).toEqual({ kind: "message", occurredOn: "2026-12-25", replied: false });
+    expect(
+      createTouchSchema.parse({ kind: "call", occurredOn: "2026-12-25", replied: true, note: "  Talked 10 min ", followUpOn: "2027-01-04" }),
+    ).toEqual({ kind: "call", occurredOn: "2026-12-25", replied: true, note: "Talked 10 min", followUpOn: "2027-01-04" });
+  });
+
+  it("refuses a date in the future (tomorrow in UTC is allowed for time zones)", () => {
+    expect(createTouchSchema.safeParse({ kind: "email", occurredOn: utcDay(0) }).success).toBe(true);
+    expect(createTouchSchema.safeParse({ kind: "email", occurredOn: utcDay(1) }).success).toBe(true);
+    expect(issues(createTouchSchema.safeParse({ kind: "email", occurredOn: utcDay(2) }))).toEqual(["occurredOn"]);
+    expect(issues(createTouchSchema.safeParse({ kind: "email", occurredOn: "2026-02-30" }))).toEqual(["occurredOn"]);
+  });
+
+  it("refuses an unknown kind, a long note, and extra fields", () => {
+    expect(issues(createTouchSchema.safeParse({ kind: "dm", occurredOn: "2026-12-25" }))).toEqual(["kind"]);
+    expect(issues(createTouchSchema.safeParse({ kind: "message", occurredOn: "2026-12-25", note: "x".repeat(TOUCH_NOTE_MAX + 1) }))).toEqual(["note"]);
+    expect(createTouchSchema.safeParse({ kind: "message", occurredOn: "2026-12-25", status: "replied" }).success).toBe(false);
+  });
+
+  it("edits change the touch only: no status; at least one field", () => {
+    expect(updateTouchSchema.parse({ note: null, replied: true })).toEqual({ note: null, replied: true });
+    expect(updateTouchSchema.safeParse({}).success).toBe(false);
+    expect(updateTouchSchema.safeParse({ status: "replied" }).success).toBe(false);
+    expect(updateTouchSchema.safeParse({ followUpOn: "2027-01-04" }).success).toBe(false);
+    expect(touchParamsSchema.safeParse({ id: "x", touchId: "y" }).success).toBe(false);
+  });
+
+  it("a person's follow-up date can be set by hand or cleared", () => {
+    expect(updatePersonSchema.parse({ followUpOn: "2027-01-04" })).toEqual({ followUpOn: "2027-01-04" });
+    expect(updatePersonSchema.parse({ followUpOn: null })).toEqual({ followUpOn: null });
+    expect([...new Set(issues(updatePersonSchema.safeParse({ followUpOn: "next week" })))]).toEqual(["followUpOn"]);
   });
 });

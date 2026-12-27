@@ -191,3 +191,11 @@ describe("authorization dates (estimates, never stored)", () => {
     expect([...kinds].some((k) => /limit|reach/.test(k))).toBe(false);
   });
 });
+
+describe("agendaGroup for person follow-ups (Outreach)", () => {
+  it("a missed one is Overdue, like a job's follow-up; otherwise grouped by day", () => {
+    expect(agendaGroup("person_follow_up", "2026-12-20", "2026-12-22")).toBe("overdue");
+    expect(agendaGroup("person_follow_up", "2026-12-22", "2026-12-22")).toBe("today");
+    expect(agendaGroup("person_follow_up", "2026-12-24", "2026-12-22")).toBe("thisWeek");
+  });
+});

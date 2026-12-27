@@ -26,6 +26,7 @@ import type {
   UpdateInterviewInput,
   UpdateStatusInput,
   CreatePersonInput,
+  CreateTouchInput,
   OutreachPerson,
   UpdatePersonInput,
 } from "@dogear/shared";
@@ -112,6 +113,12 @@ export const api = {
 
   removePersonFromJob: (applicationId: string, personId: string) =>
     client.request<void>(`/applications/${applicationId}/people/${personId}`, { method: "DELETE" }),
+
+  createTouch: (personId: string, input: CreateTouchInput) =>
+    client.request<OutreachPerson>(`/people/${personId}/touches`, { method: "POST", body: input }),
+
+  deleteTouch: (personId: string, touchId: string) =>
+    client.request<void>(`/people/${personId}/touches/${touchId}`, { method: "DELETE" }),
 
   // Work authorization (owner-only immigration data).
   getAuthorization: () => client.request<AuthorizationResponse>("/authorization"),

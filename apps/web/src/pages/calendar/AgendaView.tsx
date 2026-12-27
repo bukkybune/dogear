@@ -7,7 +7,10 @@ import {
   groupAgenda,
   overdueDayLabel,
   rangeLabel,
+  isFollowUpItem,
+  markDoneLabel,
   type CalendarItem,
+  type FollowUpItem,
 } from "../../lib/calendar-view";
 import { ItemTag, itemTitle, itemDetail } from "./ItemRow";
 
@@ -29,7 +32,7 @@ export function AgendaView({
   items: CalendarItem[];
   openKey: string | null;
   onOpen: (item: CalendarItem, anchor: HTMLElement) => void;
-  onMarkDone: (item: Extract<CalendarItem, { kind: "follow_up" }>) => void;
+  onMarkDone: (item: FollowUpItem) => void;
   markingDone: string | null;
 }) {
   const groups = groupAgenda(items, today);
@@ -97,7 +100,7 @@ export function AgendaTile({
   dateLabel: string | null;
   open: boolean;
   onOpen: (item: CalendarItem, anchor: HTMLElement) => void;
-  onMarkDone: (item: Extract<CalendarItem, { kind: "follow_up" }>) => void;
+  onMarkDone: (item: FollowUpItem) => void;
   markingDone: boolean;
 }) {
   const detail = itemDetail(item, "agenda", today, overdue);
@@ -123,11 +126,11 @@ export function AgendaTile({
           {detail && <span className="cal-item-detail">{detail}</span>}
         </span>
       </button>
-      {item.kind === "follow_up" && (
+      {isFollowUpItem(item) && (
         <button
           type="button"
           className="button-secondary cal-tile-done"
-          aria-label={`Mark done: ${item.followUp.company} follow-up`}
+          aria-label={markDoneLabel(item)}
           disabled={markingDone}
           onClick={() => onMarkDone(item)}
         >

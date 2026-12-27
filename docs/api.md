@@ -36,6 +36,7 @@ Every error has one shape:
 | 409 | `last_event` | Deleting the only timeline entry of an application |
 | 409 | `too_many_interviews` | Adding a 51st interview to an application |
 | 409 | `too_many_people` | Adding a 51st person to a job, or a 501st person to your account (Outreach) |
+| 409 | `too_many_touches` | Adding a 51st entry to a person's history (Outreach) |
 | 409 | `period_overlap` | An OPT, STEM OPT or pre-completion OPT period (created or edited) would share a day with another period of those types |
 | 409 | `too_many_periods` | Adding a 21st authorization period |
 | 409 | `too_many_jobs` | Adding a 51st job to a period |
@@ -172,7 +173,30 @@ People contacted about a job (recruiters, team members, hiring managers). Fully 
 Creates the person and links them to the job. `201` with an `OutreachPerson`. `409 too_many_people` past 50 people on the job or 500 people in the account.
 
 #### `PATCH /people/:id`
-Same fields, all optional; `null` clears `role`, `profileUrl` and `note`; the name cannot be cleared. Moving to `replied` or `no_reply` clears the follow-up date. An empty body is `400`. `200` with the `OutreachPerson`.
+Same fields, all optional, plus `followUpOn` (`YYYY-MM-DD` or `null`): a date set here is set by hand (`followUpSuggested` becomes false); `null` clears it. `null` also clears `role`, `profileUrl` and `note`; the name cannot be cleared. Moving to `replied` or `no_reply` clears the follow-up date. An empty body is `400`. `200` with the `OutreachPerson`. Mark done in the Calendar is `{ followUpOn: null }`.
+
+#### `POST /people/:id/touches`
+Log what you did to reach someone (their history).
+
+| Field | Rule |
+|---|---|
+| `kind` | required; `connection_request`, `message`, `email`, `call` |
+| `occurredOn` | required, `YYYY-MM-DD`; not in the future (the server allows up to tomorrow in UTC for time zones ahead of it; the web app checks the user's own today) |
+| `replied` | optional, default `false`; "They replied" |
+| `note` | optional or null; up to 500 |
+| `followUpOn` | optional; `YYYY-MM-DD` or `null`. Sent only when the user changed the suggested date in the dialog: it then counts as set by hand; `null` leaves none |
+
+One transaction, with the person row locked (proves ownership; concurrent adds wait, so the cap cannot be raced): insert the touch, then apply the shared rules (`touchOutcome` in `packages/shared` `outreach/rules.ts`):
+- Status: `replied: true` moves the person to `replied`; any other touch moves `to_contact` or `no_reply` to `messaged`; `replied` never moves back on its own.
+- Follow-up date: cleared when the person is now `replied`; else the date sent, if any (set by hand); else a date set by hand earlier is kept; else `occurredOn` plus 4 business days (Saturdays and Sundays skipped, no holidays), marked suggested.
+
+If any step fails, nothing is kept. `201` with the `OutreachPerson` (touches oldest first). `409 too_many_touches` past 50.
+
+#### `PATCH /people/:id/touches/:touchId`
+`kind`, `occurredOn`, `replied`, `note` (null clears), all optional; an empty body is `400`. Edits change the touch only, never the person's status or follow-up date. `200` with the `OutreachPerson`.
+
+#### `DELETE /people/:id/touches/:touchId`
+`204`; the status and follow-up date stay. `404` the second time, or for a touch of another person.
 
 #### `DELETE /applications/:id/people/:personId`
 Removes the person from the job. If no other job uses them, the person and their history are deleted in the same transaction. `204`; `404` for a person not on this job.
@@ -246,9 +270,10 @@ Owner-only, like everything else: every read and write filters by the caller (in
 #### `GET /calendar?from=YYYY-MM-DD&to=YYYY-MM-DD`
 Everything dated in the range, both ends included. `to` on or after `from`, at most 400 days (`CALENDAR_RANGE_MAX_DAYS`); otherwise `400`. Unknown query keys are `400`.
 
-`200 { interviews, followUps, events }`:
+`200 { interviews, followUps, personFollowUps, events }`:
 - `interviews`: `{ id, applicationId, company, roleTitle, scheduledAt, type, durationMinutes, linkOrLocation, notes }`, by `scheduledAt`. Interviews are instants and the range is in the user's days, which the server does not know, so it sends every interview from 00:00 UTC the day before `from` to 00:00 UTC two days after `to`; the client keeps those whose local day is in range.
 - `followUps`: `{ applicationId, company, roleTitle, nextFollowUpOn, currentStatus, notes }` (the application's status and notes, for the agenda's cards) for applications whose `nextFollowUpOn` is in range, by day. "Mark done" is `PATCH /applications/:id { nextFollowUpOn: null }`.
+- `personFollowUps`: Outreach follow-up dates in range, `{ personId, name, status, followUpOn, applicationId, company, roleTitle }`, by day, then name. ONE per person: each names the job the person was most recently linked to (latest link `created_at`, then the higher job id), so someone on two jobs shows once. "Mark done" is `PATCH /people/:id { followUpOn: null }`.
 - `events`: the caller's own `CalendarEvent`s in range, by day, all-day first, then by time.
 
 #### `POST /calendar/events`
@@ -295,7 +320,8 @@ AuthorizationPeriod = { id, type, startDate, endDate, note, priorUnemploymentDay
 AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: EmploymentRecord[] }
 EmploymentRecord = { id, employer, jobTitle, startDate, endDate, hoursPerWeek, paid, relatedToField, createdAt, updatedAt }
 AuthorizationSetup = { situation, programEndDate, requestedStartDate, skippedAt, updatedAt }   // situation null when skipped
-CalendarResponse = { interviews: CalendarInterview[], followUps: CalendarFollowUp[], events: CalendarEvent[] }
+CalendarResponse = { interviews: CalendarInterview[], followUps: CalendarFollowUp[], personFollowUps: CalendarPersonFollowUp[], events: CalendarEvent[] }
+CalendarPersonFollowUp = { personId, name, status, followUpOn, applicationId, company, roleTitle }
 CalendarInterview = { id, applicationId, company, roleTitle, scheduledAt, type, durationMinutes, linkOrLocation, notes }
 CalendarFollowUp = { applicationId, company, roleTitle, nextFollowUpOn, currentStatus, notes }
 CalendarEvent = { id, title, date, time, categoryId, note, createdAt, updatedAt }   // time "HH:MM" or null; no userId

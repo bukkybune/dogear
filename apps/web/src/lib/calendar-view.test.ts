@@ -36,7 +36,7 @@ const CATEGORIES = [
 // An instant at a local wall-clock time, so the tests hold in any time zone.
 const at = (y: number, m: number, d: number, h: number, min = 0) => new Date(y, m - 1, d, h, min).toISOString();
 
-const EMPTY: CalendarResponse = { interviews: [], followUps: [], events: [] };
+const EMPTY: CalendarResponse = { interviews: [], followUps: [], personFollowUps: [], events: [] };
 const interview = (id: string, scheduledAt: string, company = "Umbrella") => ({
   id,
   applicationId: `app-${id}`,
@@ -93,6 +93,7 @@ describe("items", () => {
   it("colors: built-ins from their category, own events from theirs, no category (or a deleted one) is stone", () => {
     const items = buildItems({
       calendar: {
+        personFollowUps: [],
         interviews: [interview("x", at(2026, 12, 24, 14))],
         followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24", currentStatus: "applied" as const, notes: null }],
         events: [event("own", "2026-12-24", null, "n"), event("none", "2026-12-24", null), event("gone", "2026-12-24", null, "deleted-id")],
@@ -115,6 +116,7 @@ describe("items", () => {
   it("order on a day: timed items by time, then follow-ups, events (all day) and authorization dates", () => {
     const items = buildItems({
       calendar: {
+        personFollowUps: [],
         interviews: [interview("pm", at(2026, 12, 24, 14))],
         followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24", currentStatus: "applied" as const, notes: null }],
         events: [event("allday", "2026-12-24", null), event("am", "2026-12-24", "09:30")],
@@ -136,6 +138,7 @@ describe("items", () => {
   it("chips (the mockup): '2 PM Umbrella', 'Globex', '10 AM Coffee chat', 'OPT ends', 'Filing opens'", () => {
     const items = buildItems({
       calendar: {
+        personFollowUps: [],
         interviews: [interview("u", at(2026, 12, 24, 14))],
         followUps: [{ applicationId: "g", company: "Globex", roleTitle: "Product engineer", nextFollowUpOn: "2026-12-24", currentStatus: "applied" as const, notes: null }],
         events: [{ ...event("c", "2026-12-29", "10:00"), title: "Coffee chat" }],
@@ -175,6 +178,7 @@ describe("agenda grouping (today Tue, Dec 22, 2026)", () => {
   it("Overdue: missed follow-ups only, oldest first; Today; This week; Later; past interviews and events dropped", () => {
     const items = buildItems({
       calendar: {
+        personFollowUps: [],
         interviews: [interview("past", at(2026, 12, 20, 15)), interview("thu", at(2026, 12, 24, 14))],
         followUps: [
           { applicationId: "acme", company: "Acme", roleTitle: "Backend engineer", nextFollowUpOn: "2026-12-18", currentStatus: "applied" as const, notes: null },
@@ -210,5 +214,44 @@ describe("card dates (browser-local time)", () => {
     expect(interviewWhen(at(2026, 12, 24, 11, 30), 45)).toBe("Thursday, Dec 24, 2026 · 11:30 AM – 12:15 PM");
     expect(interviewWhen(at(2026, 12, 24, 9), null)).toBe("Thursday, Dec 24, 2026 · 9:00 AM");
     expect(interviewWhen(at(2026, 12, 24, 23, 30), 60)).toBe("Thursday, Dec 24, 2026 · 11:30 PM – 12:30 AM");
+  });
+});
+
+describe("person follow-ups (Outreach)", () => {
+  const personFollowUp = (over: Partial<CalendarResponse["personFollowUps"][number]> = {}) => ({
+    personId: "p1",
+    name: "Dana Whitfield",
+    status: "messaged" as const,
+    followUpOn: "2026-12-24",
+    applicationId: "job1",
+    company: "Acme",
+    roleTitle: "Backend Engineer",
+    ...over,
+  });
+
+  it("one item per person, keyed by the person, in the Follow-ups color, labeled with the name", () => {
+    const items = buildItems({
+      calendar: { interviews: [], followUps: [], personFollowUps: [personFollowUp(), personFollowUp({ personId: "p2", name: "Sam Ortiz", followUpOn: "2026-12-28" })], events: [] },
+      authorizationDates: [],
+      categories: [cat("f", "follow_ups", null, "straw")],
+      from: "2026-12-01",
+      to: "2026-12-31",
+    });
+    expect(items.map((i) => [i.key, i.kind, i.day, i.color, chipLabel(i)])).toEqual([
+      ["person_follow_up:p1", "person_follow_up", "2026-12-24", "straw", "Dana Whitfield"],
+      ["person_follow_up:p2", "person_follow_up", "2026-12-28", "straw", "Sam Ortiz"],
+    ]);
+  });
+
+  it("a missed one is in the Agenda's Overdue group, next to job follow-ups", () => {
+    const items = buildItems({
+      calendar: { ...EMPTY, personFollowUps: [personFollowUp({ followUpOn: "2026-12-18" })] },
+      authorizationDates: [],
+      categories: undefined,
+      from: "2026-01-01",
+      to: "2027-02-20",
+    });
+    const groups = groupAgenda(items, "2026-12-22");
+    expect(groups.overdue.map((i) => i.key)).toEqual(["person_follow_up:p1"]);
   });
 });

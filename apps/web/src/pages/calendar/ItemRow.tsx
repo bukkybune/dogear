@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { BUILTIN_CATEGORY_NAMES, type CalendarDay, type InterviewType } from "@dogear/shared";
-import { authorizationLabel, formatWallTime, type CalendarItem } from "../../lib/calendar-view";
+import { authorizationLabel, followUpJobId, formatWallTime, isFollowUpItem, markDoneLabel, type CalendarItem, type FollowUpItem } from "../../lib/calendar-view";
 import { formatDaysAgo } from "../../lib/dates";
 import { INTERVIEW_TYPE_LABELS } from "../../lib/labels";
 
@@ -23,6 +23,8 @@ export function itemTitle(item: CalendarItem): string {
       return item.interview.company;
     case "follow_up":
       return item.followUp.company;
+    case "person_follow_up":
+      return item.personFollowUp.name;
     case "event":
       return item.event.title;
     case "authorization":
@@ -37,6 +39,7 @@ export function itemDetail(item: CalendarItem, variant: "panel" | "agenda", toda
   if (variant === "agenda") {
     if (item.kind === "interview") return item.interview.roleTitle;
     if (item.kind === "follow_up") return item.followUp.roleTitle;
+    if (item.kind === "person_follow_up") return personJob(item);
     if (item.kind === "authorization") return "Estimate";
   }
   switch (item.kind) {
@@ -44,6 +47,8 @@ export function itemDetail(item: CalendarItem, variant: "panel" | "agenda", toda
       return interviewDetail(item, variant === "agenda");
     case "follow_up":
       return overdue ? `${item.followUp.roleTitle} · ${formatDaysAgo(daysBetween(item.day, today))}` : item.followUp.roleTitle;
+    case "person_follow_up":
+      return overdue ? `${personJob(item)} · ${formatDaysAgo(daysBetween(item.day, today))}` : personJob(item);
     case "event":
       return item.event.note;
     case "authorization":
@@ -56,7 +61,7 @@ export function ItemTag({ item, overdue = false }: { item: CalendarItem; overdue
   const label =
     item.kind === "interview"
       ? "Interview"
-      : item.kind === "follow_up"
+      : isFollowUpItem(item)
         ? "Follow-up"
         : item.kind === "authorization"
           ? "Authorization"
@@ -77,7 +82,7 @@ export function ItemRow({
   variant: "panel" | "agenda";
   today: CalendarDay;
   overdue?: boolean;
-  onMarkDone: (item: Extract<CalendarItem, { kind: "follow_up" }>) => void;
+  onMarkDone: (item: FollowUpItem) => void;
   onEdit: (item: Extract<CalendarItem, { kind: "event" }>) => void;
   markingDone?: boolean;
 }) {
@@ -105,19 +110,19 @@ export function ItemRow({
         {detail && <p className="cal-item-detail">{detail}</p>}
       </div>
       <div className="cal-item-actions">
-        {item.kind === "follow_up" && (
+        {isFollowUpItem(item) && (
           <button
             type="button"
             className="button-secondary"
-            aria-label={`Mark done: ${item.followUp.company} follow-up`}
+            aria-label={markDoneLabel(item)}
             disabled={markingDone}
             onClick={() => onMarkDone(item)}
           >
             Mark done
           </button>
         )}
-        {(item.kind === "interview" || item.kind === "follow_up") && (
-          <Link to={`/tracker/${item.kind === "interview" ? item.interview.applicationId : item.followUp.applicationId}`}>Open in Tracker</Link>
+        {(item.kind === "interview" || isFollowUpItem(item)) && (
+          <Link to={`/tracker/${item.kind === "interview" ? item.interview.applicationId : followUpJobId(item)}`}>Open in Tracker</Link>
         )}
         {item.kind === "authorization" && <Link to="/authorization">Open Authorization</Link>}
         {item.kind === "event" && (
@@ -129,6 +134,9 @@ export function ItemRow({
     </div>
   );
 }
+
+// "Backend Engineer at Acme": the job a person follow-up is for.
+const personJob = (item: Extract<CalendarItem, { kind: "person_follow_up" }>) => `${item.personFollowUp.roleTitle} at ${item.personFollowUp.company}`;
 
 const daysBetween = (from: CalendarDay, to: CalendarDay) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);

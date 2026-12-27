@@ -1,13 +1,15 @@
 import { addMonthsToMonth, monthGrid, monthOf, type CalendarDay, type CalendarMonth } from "@dogear/shared";
 import type { LayoutSize } from "../../lib/breakpoints";
-import { chipLabel, dayPanelTitle, itemsByDay, monthTitle, type CalendarItem } from "../../lib/calendar-view";
+import { chipLabel, dayPanelTitle, itemsByDay, monthTitle, type CalendarItem, isFollowUpItem, type FollowUpItem } from "../../lib/calendar-view";
 import { AgendaTile } from "./AgendaView";
 import { ItemRow } from "./ItemRow";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const CHIPS_SHOWN = 3;
 // Phone dots: one per kind of item on the day, in this order.
+// Job and person follow-ups share one dot (the Follow-ups color).
 const DOT_ORDER = ["interview", "follow_up", "authorization", "event"] as const;
+const dotKind = (kind: CalendarItem["kind"]) => (kind === "person_follow_up" ? "follow_up" : kind);
 
 const longDay = (day: CalendarDay) =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "long", day: "numeric", year: "numeric" });
@@ -51,7 +53,7 @@ export function MonthView({
   onSelect: (day: CalendarDay) => void;
   onToday: () => void;
   onAddEvent: (day: CalendarDay) => void;
-  onMarkDone: (item: Extract<CalendarItem, { kind: "follow_up" }>) => void;
+  onMarkDone: (item: FollowUpItem) => void;
   onEdit: (item: Extract<CalendarItem, { kind: "event" }>) => void;
   markingDone: string | null;
   openKey: string | null;
@@ -144,7 +146,7 @@ export function MonthView({
                         {phone ? (
                           <span className="cal-dots" aria-hidden="true">
                             {DOT_ORDER.map((kind) => {
-                              const first = dayItems.find((i) => i.kind === kind);
+                              const first = dayItems.find((i) => dotKind(i.kind) === kind);
                               return first ? (
                                 <span key={kind} className={`cal-dot cal-c-${first.color}${kind === "authorization" ? " cal-estimate" : ""}`} />
                               ) : null;
@@ -185,7 +187,7 @@ export function MonthView({
                   item={item}
                   variant="panel"
                   today={today}
-                  overdue={item.kind === "follow_up" && item.day < today}
+                  overdue={isFollowUpItem(item) && item.day < today}
                   onMarkDone={onMarkDone}
                   onEdit={onEdit}
                   markingDone={markingDone === item.key}
@@ -201,7 +203,7 @@ export function MonthView({
                 key={item.key}
                 item={item}
                 today={today}
-                overdue={item.kind === "follow_up" && item.day < today}
+                overdue={isFollowUpItem(item) && item.day < today}
                 dateLabel={null}
                 open={openKey === item.key}
                 onOpen={onOpen}

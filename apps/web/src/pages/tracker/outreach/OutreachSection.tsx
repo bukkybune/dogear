@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type SubmitEven
 import {
   createPersonSchema,
   OUTREACH_STATUSES,
+  shouldOfferCloseOut,
   PERSON_NAME_MAX,
   PERSON_NOTE_MAX,
   PERSON_ROLE_MAX,
@@ -17,13 +18,15 @@ import { BottomSheet } from "../../../components/BottomSheet";
 import { Dialog } from "../../../components/Dialog";
 import { Field, toFieldErrors } from "../../../components/Field";
 import { ApiRequestError } from "../../../lib/api";
-import { useCreatePerson, useRemovePerson, useUpdatePerson } from "../../../lib/applications";
-import { OUTREACH_STATUS_LABELS } from "../../../lib/labels";
+import { useCreatePerson, useDeleteTouch, useRemovePerson, useUpdatePerson } from "../../../lib/applications";
+import { formatDay } from "../../../lib/dates";
+import { OUTREACH_STATUS_LABELS, TOUCH_KIND_LABELS } from "../../../lib/labels";
 import { useLayoutSize } from "../../../lib/breakpoints";
 import { safeHttpUrl } from "../../../lib/links";
 import { menuAlign, type MenuAlign } from "../../../lib/menu-placement";
 import { peopleCountLabel, removePersonPrompt } from "../../../lib/outreach";
 import { FormError } from "../../FormError";
+import { TouchDialog } from "./TouchDialog";
 
 // Outreach in a job's drawer: the people contacted about this job. Fully
 // manual. Add and edit use a dialog over the drawer, like Add interview.
@@ -88,6 +91,7 @@ function PersonCard({
   const update = useUpdatePerson();
   const remove = useRemovePerson(applicationId);
   const [confirming, setConfirming] = useState(false);
+  const [logging, setLogging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const yesRef = useRef<HTMLButtonElement>(null);
   const removeRef = useRef<HTMLButtonElement>(null);
@@ -135,6 +139,20 @@ function PersonCard({
       </div>
       {person.note && <p className="outreach-note">{person.note}</p>}
 
+      <FollowUpStrip person={person} onLogTouch={() => setLogging(true)} />
+      {shouldOfferCloseOut(person) && (
+        <div className="outreach-closeout" role="group" aria-label={`Close out ${person.name}`}>
+          <p>
+            <strong>Three tries, no reply.</strong> Close it out?
+          </p>
+          <button type="button" className="button-secondary button-small" disabled={update.isPending} onClick={() => void changeStatus("no_reply")}>
+            Close out
+          </button>
+        </div>
+      )}
+      {person.touches.length > 0 && <HistoryFold person={person} />}
+      <TouchDialog person={person} open={logging} onClose={() => setLogging(false)} />
+
       {confirming ? (
         <div className="confirm-inline outreach-confirm" role="group" aria-label="Confirm removal">
           <span>{removePersonPrompt(person.name, person.jobCount)}</span>
@@ -167,6 +185,104 @@ function PersonCard({
       )}
       {error && <FormError message={error} />}
     </li>
+  );
+}
+
+// A person's history, newest last, folded behind "History <count>" (the
+// shared fold pattern: a 44px button with a triangle and a count pill). Shown
+// only when there is at least one entry. Each entry can be removed (never
+// edited); removing one never changes the status or the follow-up date.
+function HistoryFold({ person }: { person: OutreachPerson }) {
+  const [open, setOpen] = useState(false);
+  const listId = useId();
+  const now = new Date();
+  return (
+    <div className="outreach-history">
+      <button type="button" className="auth-jobs-toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen((o) => !o)}>
+        <span className="auth-jobs-caret" aria-hidden="true" />
+        <span className="auth-jobs-title">History</span>
+        <span className="auth-count-pill">{person.touches.length}</span>
+      </button>
+      {open && (
+        <ol id={listId} className="outreach-history-list" aria-label={`History for ${person.name}`}>
+          {person.touches.map((t) => (
+            <HistoryEntry key={t.id} personId={person.id} touch={t} now={now} />
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function HistoryEntry({ personId, touch, now }: { personId: string; touch: OutreachPerson["touches"][number]; now: Date }) {
+  const remove = useDeleteTouch();
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const label = `${formatDay(touch.occurredOn, now)} · ${TOUCH_KIND_LABELS[touch.kind]}`;
+
+  async function confirmRemove() {
+    setError(null);
+    try {
+      await remove.mutateAsync({ personId, touchId: touch.id });
+    } catch (e) {
+      setConfirming(false);
+      setError(e instanceof Error ? e.message : "Could not remove this entry.");
+    }
+  }
+
+  return (
+    <li className="outreach-entry">
+      <div className="outreach-entry-line">
+        <span>{label}</span>
+        {touch.replied && <span className="outreach-replied">Replied</span>}
+        {!confirming && (
+          <button type="button" className="link-button outreach-entry-remove" onClick={() => setConfirming(true)}>
+            Remove<span className="visually-hidden"> {label}</span>
+          </button>
+        )}
+      </div>
+      {touch.note && <p className="outreach-touch-note">{touch.note}</p>}
+      {confirming && (
+        <div className="confirm-inline" role="group" aria-label="Confirm removal">
+          <span>Remove this entry?</span>
+          <button type="button" className="button-danger button-small" disabled={remove.isPending} onClick={() => void confirmRemove()}>
+            {remove.isPending ? "Removing…" : "Yes, remove"}
+          </button>
+          <button type="button" className="button-secondary button-small" disabled={remove.isPending} onClick={() => setConfirming(false)}>
+            No
+          </button>
+        </div>
+      )}
+      {error && <FormError message={error} />}
+    </li>
+  );
+}
+
+// One strip under the name: the follow-up date ("Suggested" until set by
+// hand) and Log a touch. The date is changed in Log a touch or Edit.
+function FollowUpStrip({ person, onLogTouch }: { person: OutreachPerson; onLogTouch: () => void }) {
+  const now = new Date();
+  return (
+    <div className="outreach-strip">
+      <p className="outreach-strip-text">
+        {person.followUpOn ? (
+          <>
+            Follow up {formatDay(person.followUpOn, now)}
+            {person.followUpSuggested && (
+              <>
+                {" "}
+                <span className="outreach-suggested">Suggested</span>
+              </>
+            )}
+          </>
+        ) : (
+          <span className="outreach-strip-none">No follow-up date</span>
+        )}
+      </p>
+      <button type="button" className="button-primary outreach-log" aria-label={`Log a touch for ${person.name}`} onClick={onLogTouch}>
+        Log a touch
+      </button>
+    </div>
   );
 }
 
@@ -350,6 +466,7 @@ function PersonForm({
   const [profileUrl, setProfileUrl] = useState(person?.profileUrl ?? "");
   const [note, setNote] = useState(person?.note ?? "");
   const [status, setStatus] = useState<OutreachStatus>(person?.status ?? "to_contact");
+  const [followUpOn, setFollowUpOn] = useState(person?.followUpOn ?? "");
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const pending = create.isPending || update.isPending;
@@ -379,6 +496,8 @@ function PersonForm({
         if (values.profileUrl !== person.profileUrl) input.profileUrl = values.profileUrl;
         if (values.note !== person.note) input.note = values.note;
         if (values.status !== person.status) input.status = values.status;
+        // A date changed here is set by hand; cleared, there is none.
+        if ((followUpOn || null) !== person.followUpOn) input.followUpOn = followUpOn || null;
         if (Object.keys(input).length === 0) return onDone();
         const check = updatePersonSchema.safeParse(input);
         if (!check.success) return setFieldErrors(toFieldErrors(check.error.issues));
@@ -422,6 +541,18 @@ function PersonForm({
       <Field label="Note" hint="Optional" error={fieldErrors.note} wide>
         <textarea rows={2} maxLength={PERSON_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
+      {person && (
+        <div className="form-wide outreach-date-field">
+          <Field label="Follow-up date" hint="Optional" error={fieldErrors.followUpOn}>
+            <input type="date" value={followUpOn} onChange={(e) => setFollowUpOn(e.target.value)} />
+          </Field>
+          {followUpOn && (
+            <button type="button" className="link-button" aria-label="Clear the follow-up date" onClick={() => setFollowUpOn("")}>
+              Clear
+            </button>
+          )}
+        </div>
+      )}
       <div className="form-wide">
         <FormError message={formError} />
       </div>

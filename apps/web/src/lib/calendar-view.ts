@@ -16,6 +16,7 @@ import {
   type CalendarFollowUp,
   type CalendarInterview,
   type CalendarMonth,
+  type CalendarPersonFollowUp,
   type CalendarResponse,
 } from "@dogear/shared";
 import { TYPE_LABELS } from "./authorization-view";
@@ -24,9 +25,20 @@ import { localDay } from "./dates";
 export type CalendarItem = { key: string; day: CalendarDay; time: string | null; color: CalendarColor } & (
   | { kind: "interview"; interview: CalendarInterview }
   | { kind: "follow_up"; followUp: CalendarFollowUp }
+  | { kind: "person_follow_up"; personFollowUp: CalendarPersonFollowUp }
   | { kind: "event"; event: CalendarEvent; category: CalendarCategory | null }
   | { kind: "authorization"; date: AuthorizationDate }
 );
+
+// A job's follow-up or a person's (Outreach): both have Mark done and Open in
+// Tracker, and are Overdue once missed.
+export type FollowUpItem = Extract<CalendarItem, { kind: "follow_up" | "person_follow_up" }>;
+export const isFollowUpItem = (item: CalendarItem): item is FollowUpItem => item.kind === "follow_up" || item.kind === "person_follow_up";
+// The job "Open in Tracker" goes to.
+export const followUpJobId = (item: FollowUpItem) => (item.kind === "follow_up" ? item.followUp.applicationId : item.personFollowUp.applicationId);
+// "Mark done: Globex follow-up" / "Mark done: follow-up with Dana Whitfield".
+export const markDoneLabel = (item: FollowUpItem) =>
+  item.kind === "follow_up" ? `Mark done: ${item.followUp.company} follow-up` : `Mark done: follow-up with ${item.personFollowUp.name}`;
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -114,7 +126,7 @@ export function colorOfBuiltin(categories: readonly CalendarCategory[] | undefin
 
 // Within a day: timed items by time, then the all-day ones (follow-ups,
 // events, authorization dates). The key breaks every tie.
-const KIND_ORDER = { interview: 0, follow_up: 1, event: 2, authorization: 3 } as const;
+const KIND_ORDER = { interview: 0, follow_up: 1, person_follow_up: 2, event: 3, authorization: 4 } as const;
 function compareItems(a: CalendarItem, b: CalendarItem): number {
   if (a.day !== b.day) return a.day < b.day ? -1 : 1;
   if ((a.time === null) !== (b.time === null)) return a.time === null ? 1 : -1;
@@ -149,6 +161,11 @@ export function buildItems({
     const color = colorOfBuiltin(categories, "follow_ups");
     items.push({ key: `follow_up:${followUp.applicationId}`, kind: "follow_up", day: followUp.nextFollowUpOn, time: null, color, followUp });
   }
+  // Outreach: one per person (the API already names their most recent job).
+  for (const personFollowUp of calendar.personFollowUps) {
+    const color = colorOfBuiltin(categories, "follow_ups");
+    items.push({ key: `person_follow_up:${personFollowUp.personId}`, kind: "person_follow_up", day: personFollowUp.followUpOn, time: null, color, personFollowUp });
+  }
   for (const event of calendar.events) {
     const category = categories?.find((c) => c.id === event.categoryId && c.builtin === null) ?? null;
     items.push({ key: `event:${event.id}`, kind: "event", day: event.date, time: event.time, color: category?.color ?? NO_CATEGORY_COLOR, event, category });
@@ -175,6 +192,8 @@ export function chipLabel(item: CalendarItem, { time = true }: { time?: boolean 
       return `${at}${item.interview.company}`;
     case "follow_up":
       return item.followUp.company;
+    case "person_follow_up":
+      return item.personFollowUp.name;
     case "event":
       return `${at}${item.event.title}`;
     case "authorization":

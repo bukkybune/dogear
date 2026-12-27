@@ -23,6 +23,7 @@ import {
 import type { Db } from "../db/client";
 import { applications, calendarCategories, calendarEvents, interviews, profiles } from "../db/schema";
 import { ApiError, notFound } from "../errors";
+import { personFollowUpsInRange } from "./outreach";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type CreateEvent = z.output<typeof createCalendarEventSchema>;
@@ -115,6 +116,7 @@ export async function getCalendar(db: Db, userId: string, from: CalendarDay, to:
   return {
     interviews: interviewRows.map((row) => ({ ...row, scheduledAt: row.scheduledAt.toISOString() })),
     followUps: followUps.map((row) => ({ ...row, nextFollowUpOn: row.nextFollowUpOn! })),
+    personFollowUps: await personFollowUpsInRange(db, userId, from, to),
     events: events.map(toEvent),
   };
 }

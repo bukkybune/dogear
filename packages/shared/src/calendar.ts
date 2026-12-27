@@ -9,6 +9,7 @@ import { addDays, dayNumber, fromDayNumber, isCalendarDay, type CalendarDay } fr
 import { stemWindowOpens } from "./authorization/periods";
 import type { AuthorizationResponse } from "./authorization/schemas";
 import { optFilingWindow } from "./authorization/setup";
+import type { OutreachStatus } from "./outreach";
 
 // --- Colors and categories ----------------------------------------------------
 
@@ -158,9 +159,22 @@ export type CalendarFollowUp = {
   notes: string | null; // the application's notes
 };
 
+// A person's follow-up (Outreach): one per person, naming the job they were
+// most recently linked to.
+export type CalendarPersonFollowUp = {
+  personId: string;
+  name: string;
+  status: OutreachStatus;
+  followUpOn: CalendarDay;
+  applicationId: string;
+  company: string;
+  roleTitle: string;
+};
+
 export type CalendarResponse = {
   interviews: CalendarInterview[];
   followUps: CalendarFollowUp[];
+  personFollowUps: CalendarPersonFollowUp[];
   events: CalendarEvent[];
 };
 
@@ -202,7 +216,7 @@ export function monthGridRange(month: CalendarMonth): { from: CalendarDay; to: C
 
 // --- Agenda ---------------------------------------------------------------------------
 
-export type AgendaKind = "interview" | "follow_up" | "event" | "authorization";
+export type AgendaKind = "interview" | "follow_up" | "person_follow_up" | "event" | "authorization";
 export type AgendaGroupName = "overdue" | "today" | "thisWeek" | "later";
 
 // "This week" runs through the coming Sunday (the mockup: on Tue, Dec 22 it
@@ -223,7 +237,7 @@ export function agendaRange(today: CalendarDay) {
 // Overdue holds missed follow-ups only: past interviews, events and dates
 // are not listed (they stay on the Month view).
 export function agendaGroup(kind: AgendaKind, day: CalendarDay, today: CalendarDay): AgendaGroupName | null {
-  if (day < today) return kind === "follow_up" ? "overdue" : null;
+  if (day < today) return kind === "follow_up" || kind === "person_follow_up" ? "overdue" : null;
   if (day === today) return "today";
   if (day > addDays(today, AGENDA_DAYS_AHEAD)) return null;
   return day <= endOfWeek(today) ? "thisWeek" : "later";
