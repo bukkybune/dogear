@@ -113,7 +113,8 @@ async function readAll(entries: Entry[]) {
     // Wait for Chrome to exit before deleting its profile (it writes while closing).
     await new Promise<void>((resolve) => (proc.exitCode !== null ? resolve() : (proc.once("exit", () => resolve()), proc.kill())));
     server.close();
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    // Best effort: Chrome's helper processes can still be writing; a leftover temp folder is harmless.
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* left for the OS to clean */ }
   }
   return { results, refused };
 }
