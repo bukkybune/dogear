@@ -8,9 +8,30 @@ export type MessageSituation = (typeof MESSAGE_SITUATIONS)[number];
 // LinkedIn's connection note length.
 export const CONNECTION_NOTE_MAX = 200;
 
-// Where one real detail about the person's work goes. It stays visible in
-// brackets until filled, so it is never sent by accident.
+// Where one real detail goes. It stays visible in brackets until filled, so it
+// is never sent by accident. Each template asks for the detail that fits it.
 export const DETAIL_SLOT = "[one specific detail about their work]";
+const ROLE_SLOT = "[what stood out to you about the role]";
+const INTERVIEW_SLOT = "[something they said in the interview]";
+
+export const DETAIL_SLOTS: Record<MessageSituation, string | null> = {
+  connection_note: null,
+  after_accept: DETAIL_SLOT,
+  recruiter: ROLE_SLOT,
+  team_member: DETAIL_SLOT,
+  hiring_manager: DETAIL_SLOT,
+  thank_you: INTERVIEW_SLOT,
+};
+
+// The "One real detail" field's help line, matching the template.
+export const DETAIL_HELP: Record<MessageSituation, string | null> = {
+  connection_note: null,
+  after_accept: "Add one real detail before you send.",
+  recruiter: "Add what stood out to you about the role.",
+  team_member: "Add one real detail before you send.",
+  hiring_manager: "Add one real detail before you send.",
+  thank_you: "Add something they said in the interview.",
+};
 
 // Short, one ask each, a detail slot in all but the connection note.
 export const MESSAGE_TEMPLATES: Record<MessageSituation, string> = {
@@ -28,7 +49,7 @@ Thank you,
 
   recruiter: `Hi {firstName},
 
-I applied for the {jobTitle} role at {company}, and ${DETAIL_SLOT} is a big part of why it stood out to me.
+I applied for the {jobTitle} role at {company}, and ${ROLE_SLOT} is a big part of why it stood out to me.
 
 Is there anything I can share that would help as you review applications?
 
@@ -55,7 +76,7 @@ Best regards,
 
   thank_you: `Hi {firstName},
 
-Thank you for talking with me about the {jobTitle} role at {company}. I keep thinking about what you said about ${DETAIL_SLOT}.
+Thank you for talking with me about the {jobTitle} role at {company}. I keep thinking about ${INTERVIEW_SLOT}.
 
 If there's anything else I can share, I'd be glad to send it.
 
@@ -85,17 +106,19 @@ export function fillTemplate(situation: MessageSituation, values: TemplateValues
   };
   const text = MESSAGE_TEMPLATES[situation].replace(/\{(firstName|company|jobTitle|myName)\}/g, (_m, key: string) => fills[key]!);
   const detail = values.detail?.replace(/\s+/g, " ").trim();
-  return detail ? text.replace(DETAIL_SLOT, detail) : text;
+  const slot = DETAIL_SLOTS[situation];
+  return detail && slot ? text.replace(slot, detail) : text;
 }
 
 // Change the detail inside text the user may have edited by hand, touching
-// nothing else: the bracket (or the previous detail, when it appears exactly
-// once) becomes the new detail; an empty new detail brings the bracket back.
-// null when it cannot tell where the detail is: then leave the text alone.
-export function applyDetail(text: string, previousDetail: string, nextDetail: string): string | null {
+// nothing else: the template's bracket (or the previous detail, when it
+// appears exactly once) becomes the new detail; an empty new detail brings
+// the bracket back. null when it cannot tell where the detail is: then leave
+// the text alone.
+export function applyDetail(text: string, previousDetail: string, nextDetail: string, slot: string = DETAIL_SLOT): string | null {
   const previous = previousDetail.replace(/\s+/g, " ").trim();
-  const next = nextDetail.replace(/\s+/g, " ").trim() || DETAIL_SLOT;
-  const target = previous || DETAIL_SLOT;
+  const next = nextDetail.replace(/\s+/g, " ").trim() || slot;
+  const target = previous || slot;
   if (text.split(target).length - 1 !== 1) return null;
   return text.replace(target, next);
 }

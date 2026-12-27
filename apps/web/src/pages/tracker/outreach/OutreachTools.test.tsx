@@ -374,3 +374,56 @@ describe("Add person: someone you already added", () => {
     expect(await within(dialog).findByText("No one else yet.")).toBeTruthy();
   });
 });
+
+describe("Templates: per-template detail wording", () => {
+  const openTemplates = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: "Templates" }));
+    return screen.findByRole("dialog", { name: "Templates" });
+  };
+  const area = (dialog: HTMLElement) => within(dialog).getByLabelText(/^Message/) as HTMLTextAreaElement;
+  const detail = (dialog: HTMLElement) => within(dialog).getByLabelText(/^One real detail/) as HTMLInputElement;
+  const DEFAULT = "[one specific detail about their work]";
+  const RECRUITER = "[what stood out to you about the role]";
+  const THANK_YOU = "[something they said in the interview]";
+
+  it("the help line and the bracket follow the template; the label stays", async () => {
+    const user = userEvent.setup();
+    renderSection([person("p1", "Dana Whitfield")]);
+    const dialog = await openTemplates(user);
+    await waitFor(() => expect(area(dialog).value).toContain(DEFAULT));
+    expect(within(dialog).getByText("Add one real detail before you send.")).toBeTruthy();
+    await user.click(within(dialog).getByLabelText("Recruiter"));
+    expect(area(dialog).value).toContain(RECRUITER);
+    expect(within(dialog).getByText("Add what stood out to you about the role.")).toBeTruthy();
+    expect(detail(dialog)).toBeTruthy();
+    await user.click(within(dialog).getByLabelText("Thank you"));
+    expect(area(dialog).value).toContain(THANK_YOU);
+    expect(within(dialog).getByText("Add something they said in the interview.")).toBeTruthy();
+  });
+
+  it("Recruiter: the detail fills its own bracket live; hand edits survive a detail change", async () => {
+    const user = userEvent.setup();
+    renderSection([person("p1", "Dana Whitfield")]);
+    const dialog = await openTemplates(user);
+    await user.click(within(dialog).getByLabelText("Recruiter"));
+    await user.type(area(dialog), " PS: mine.");
+    await user.type(detail(dialog), "the focus on accessibility");
+    expect(area(dialog).value).toContain("the focus on accessibility");
+    expect(area(dialog).value).not.toContain(RECRUITER);
+    expect(area(dialog).value.endsWith("PS: mine.")).toBe(true);
+  });
+
+  it("switching to a template with the same bracket keeps the detail; a different bracket clears it", async () => {
+    const user = userEvent.setup();
+    renderSection([person("p1", "Dana Whitfield")]);
+    const dialog = await openTemplates(user);
+    await user.type(detail(dialog), "the payments rewrite");
+    await user.click(within(dialog).getByLabelText("Team member"));
+    expect(detail(dialog).value).toBe("the payments rewrite");
+    expect(area(dialog).value).toContain("the payments rewrite");
+    await user.click(within(dialog).getByLabelText("Thank you"));
+    expect(detail(dialog).value).toBe("");
+    expect(area(dialog).value).toContain(THANK_YOU);
+    expect(area(dialog).value).not.toContain("the payments rewrite");
+  });
+});

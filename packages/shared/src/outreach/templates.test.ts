@@ -1,7 +1,7 @@
 // Message templates: pure text with fill-ins. Only the connection note has a
 // limit (200 characters); every connection note fits with realistic long values.
 import { describe, expect, it } from "vitest";
-import { applyDetail, CONNECTION_NOTE_MAX, DETAIL_SLOT, fillTemplate, MESSAGE_SITUATIONS, MESSAGE_TEMPLATES, type MessageSituation } from "../index";
+import { applyDetail, CONNECTION_NOTE_MAX, DETAIL_HELP, DETAIL_SLOT, DETAIL_SLOTS, fillTemplate, MESSAGE_SITUATIONS, MESSAGE_TEMPLATES, type MessageSituation } from "../index";
 
 const full = { name: "Dana Whitfield", company: "Acme", jobTitle: "Backend Engineer", myName: "Sam Rivera" };
 // Realistic long values: a long first name, company and title, and a full name.
@@ -28,8 +28,8 @@ describe("message templates", () => {
     expect(text).not.toMatch(/[{}]/);
     expect(text).not.toMatch(/deadline/i);
     expect(text).not.toContain("!");
-    // Only the intentional placeholders may be in brackets.
-    for (const bracket of text.match(/\[[^\]]*\]/g) ?? []) expect([DETAIL_SLOT]).toContain(bracket);
+    // Only this template's own detail bracket may be left in brackets.
+    for (const bracket of text.match(/\[[^\]]*\]/g) ?? []) expect([DETAIL_SLOTS[situation]]).toContain(bracket);
   });
 
   it.each(MESSAGE_SITUATIONS)("%s: missing values become plain placeholders to fill in", (situation) => {
@@ -82,15 +82,19 @@ describe("the rewrite: short, one ask, a personal-detail slot", () => {
     for (const s of MESSAGE_SITUATIONS) expect(fillTemplate(s, full)).not.toMatch(/excited to contribute|reach out|touch base|synergy|passionate/i);
   });
 
-  it("every template but the connection note has the detail slot once; the note has none", () => {
+  it("every template but the connection note has its own detail bracket once; the note has none", () => {
     for (const s of MESSAGE_SITUATIONS) {
-      const count = MESSAGE_TEMPLATES[s].split(DETAIL_SLOT).length - 1;
-      expect(count, s).toBe(s === "connection_note" ? 0 : 1);
+      const slot = DETAIL_SLOTS[s];
+      if (s === "connection_note") {
+        expect(slot).toBeNull();
+        expect(MESSAGE_TEMPLATES[s]).not.toMatch(/\[/);
+      } else {
+        expect(MESSAGE_TEMPLATES[s].split(slot!).length - 1, s).toBe(1);
+      }
     }
-    expect(DETAIL_SLOT).toBe("[one specific detail about their work]");
   });
 
-  it("a detail fills the slot; empty or blank keeps the bracket visible", () => {
+  it("a detail fills the slot; empty or blank keeps the bracket visible (default bracket)", () => {
     const filled = fillTemplate("team_member", { ...full, detail: "  the open-source scheduler your team released  " });
     expect(filled).toContain("the open-source scheduler your team released");
     expect(filled).not.toContain(DETAIL_SLOT);
@@ -114,5 +118,48 @@ describe("applyDetail: changing the detail never wipes hand edits", () => {
   it("returns null when it cannot find where the detail goes (the caller leaves the text alone)", () => {
     expect(applyDetail("Hi Dana, I rewrote this whole thing.", "", "x")).toBeNull();
     expect(applyDetail("I said caching and caching again.", "caching", "y")).toBeNull();
+  });
+});
+
+describe("per-template detail wording", () => {
+  it("each template has its own bracket", () => {
+    expect(DETAIL_SLOTS).toEqual({
+      connection_note: null,
+      after_accept: "[one specific detail about their work]",
+      recruiter: "[what stood out to you about the role]",
+      team_member: "[one specific detail about their work]",
+      hiring_manager: "[one specific detail about their work]",
+      thank_you: "[something they said in the interview]",
+    });
+    expect(DETAIL_SLOT).toBe("[one specific detail about their work]");
+  });
+
+  it("the detail field's help line matches the template", () => {
+    expect(DETAIL_HELP).toEqual({
+      connection_note: null,
+      after_accept: "Add one real detail before you send.",
+      recruiter: "Add what stood out to you about the role.",
+      team_member: "Add one real detail before you send.",
+      hiring_manager: "Add one real detail before you send.",
+      thank_you: "Add something they said in the interview.",
+    });
+  });
+
+  it.each(["recruiter", "thank_you"] as MessageSituation[])("%s: the detail fills its own bracket; empty keeps it visible", (situation) => {
+    const slot = DETAIL_SLOTS[situation]!;
+    expect(fillTemplate(situation, full)).toContain(slot);
+    const filled = fillTemplate(situation, { ...full, detail: "the focus on accessibility" });
+    expect(filled).toContain("the focus on accessibility");
+    expect(filled).not.toContain(slot);
+    expect(filled).not.toContain(DETAIL_SLOT);
+  });
+
+  it("applyDetail works with a template's own bracket and leaves other edits alone", () => {
+    const slot = DETAIL_SLOTS.thank_you!;
+    const edited = `Hi Dana, I keep thinking about ${slot}. PS: mine.`;
+    expect(applyDetail(edited, "", "your take on code review", slot)).toBe("Hi Dana, I keep thinking about your take on code review. PS: mine.");
+    expect(applyDetail("Hi Dana, I keep thinking about your take on code review.", "your take on code review", "", slot)).toBe(`Hi Dana, I keep thinking about ${slot}.`);
+    // The default bracket is not this template's: nothing to swap.
+    expect(applyDetail(edited, "", "x", DETAIL_SLOT)).toBeNull();
   });
 });

@@ -2,7 +2,8 @@ import { useEffect, useId, useState } from "react";
 import {
   applyDetail,
   CONNECTION_NOTE_MAX,
-  DETAIL_SLOT,
+  DETAIL_HELP,
+  DETAIL_SLOTS,
   fillTemplate,
   MESSAGE_SITUATIONS,
   type ApplicationWithTimeline,
@@ -69,11 +70,20 @@ function TemplatesForm({
     const start = t.indexOf(value);
     return start >= 0 && t.indexOf(value, start + 1) < 0 ? { start, value } : null;
   };
-  const slotValue = (det: string) => det.replace(/\s+/g, " ").trim() || DETAIL_SLOT;
-  const [detailAt, setDetailAt] = useState(() => locate(text, slotValue(detail)));
-  const setFilled = (t: string, det: string) => {
+  // What sits in the detail's spot: the detail, or this template's bracket
+  // (null for the connection note, which has no slot).
+  const slotValue = (det: string, sit: MessageSituation) => {
+    const slot = DETAIL_SLOTS[sit];
+    return slot ? det.replace(/\s+/g, " ").trim() || slot : null;
+  };
+  const locateFor = (t: string, det: string, sit: MessageSituation) => {
+    const value = slotValue(det, sit);
+    return value ? locate(t, value) : null;
+  };
+  const [detailAt, setDetailAt] = useState(() => locateFor(text, detail, situation));
+  const setFilled = (t: string, det: string, sit: MessageSituation = situation) => {
     setText(t);
-    setDetailAt(locate(t, slotValue(det)));
+    setDetailAt(locateFor(t, det, sit));
   };
   // Edited by hand: then nothing refills the box silently.
   const [edited, setEdited] = useState(false);
@@ -97,9 +107,13 @@ function TemplatesForm({
   function apply(choice: Choice) {
     const pid = choice.personId ?? personId;
     const sit = choice.situation ?? situation;
+    // A template that asks for a different detail starts with it empty: a
+    // detail written for one question would read wrong in the other.
+    const det = DETAIL_SLOTS[sit] === DETAIL_SLOTS[situation] ? detail : "";
     setPersonId(pid);
     setSituation(sit);
-    setFilled(fill(pid, sit, detail), detail);
+    setDetail(det);
+    setFilled(fill(pid, sit, det), det, sit);
     setEdited(false);
     setAsking(null);
     setCopied(null);
@@ -110,13 +124,14 @@ function TemplatesForm({
     const previous = detail;
     setDetail(next);
     if (!edited) return setFilled(fill(personId, situation, next), next);
-    const value = slotValue(next);
+    const value = slotValue(next, situation);
+    if (!value) return;
     if (detailAt && text.slice(detailAt.start, detailAt.start + detailAt.value.length) === detailAt.value) {
       setText(text.slice(0, detailAt.start) + value + text.slice(detailAt.start + detailAt.value.length));
       setDetailAt({ start: detailAt.start, value });
       return;
     }
-    const swapped = applyDetail(text, previous, next);
+    const swapped = applyDetail(text, previous, next, DETAIL_SLOTS[situation] ?? undefined);
     if (swapped !== null) setFilled(swapped, next);
   }
 
@@ -176,7 +191,7 @@ function TemplatesForm({
             One real detail<span className="field-optional"> · Optional</span>
           </span>
           <input value={detail} maxLength={200} onChange={(e) => changeDetail(e.target.value)} />
-          <span className="field-help">Add one real detail before you send.</span>
+          <span className="field-help">{DETAIL_HELP[situation]}</span>
         </label>
       )}
       <label className="field form-wide" htmlFor={textId}>
