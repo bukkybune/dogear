@@ -261,15 +261,11 @@ describe("Settings by width (slice 5)", () => {
     expect(rule).toMatch(/flex:\s*none/);
   });
 
-  it("Account (phone only) holds a full-width 46px Sign out", async () => {
+  it("has no Account section and no Sign out (the navigation drawer and the sidebar have it)", async () => {
     renderSettings();
     await screen.findByRole("switch", { name: "Show Authorization" });
-    expect(screen.getByRole("region", { name: "Account" })).toBeTruthy();
-    expect(cssRule(".settings-account")).toMatch(/display:\s*none/);
-    expect(cssRule(".settings-account", inQuery(PHONE))).toMatch(/display:\s*block/);
-    const signOut = cssRule(".settings-signout", inQuery(PHONE));
-    expect(signOut).toMatch(/width:\s*100%/);
-    expect(signOut).toMatch(/min-height:\s*46px/);
+    expect(screen.queryByRole("region", { name: "Account" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Sign out/ })).toBeNull();
   });
 });
 

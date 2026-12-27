@@ -479,12 +479,6 @@ a {
   border-top: 1px dashed var(--border);
 }
 
-/* Settings' Account section (Sign out) is for phones only: elsewhere the
-   sidebar or rail has Sign out. */
-.settings-account {
-  display: none;
-}
-
 /* The rail: the folded desktop sidebar (the shell adds .app-shell--rail). */
 .app-shell--rail {
   grid-template-columns: var(--nav-rail-width) minmax(0, 1fr);
@@ -571,11 +565,6 @@ a {
 }
 
 @media (max-width: 699px) {
-  /* Sign out also lives in Settings (Account) on a phone. */
-  .settings-account {
-    display: block;
-  }
-
   .app-main {
     padding: 12px 16px calc(32px + env(safe-area-inset-bottom));
     padding-top: max(12px, env(safe-area-inset-top));
@@ -5611,11 +5600,6 @@ dialog {
   .settings-row--action .button-danger {
     width: 100%;
     min-height: 48px;
-  }
-
-  .settings-signout {
-    width: 100%;
-    min-height: 46px;
   }
 }
 

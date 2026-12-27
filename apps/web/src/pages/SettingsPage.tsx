@@ -4,7 +4,6 @@ import { Field, toFieldErrors } from "../components/Field";
 import { PageHeader } from "../layout/PageHeader";
 import { useAuthorization } from "../lib/authorization";
 import { useMe, useSetAuthorizationEnabled, useSetMyName } from "../lib/me";
-import { useSignOut } from "../lib/sign-out";
 import { useToast } from "../lib/toast";
 import { FormError } from "./FormError";
 import { DeleteAllDialog } from "./authorization/Dialogs";
@@ -18,7 +17,6 @@ export function SettingsPage() {
   const { showToast } = useToast();
   const [deletingAll, setDeletingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { signingOut, signOut } = useSignOut();
   const labelId = useId();
   const helpId = useId();
 
@@ -100,14 +98,6 @@ export function SettingsPage() {
           showToast({ message: "All work authorization data was deleted." });
         }}
       />
-      {/* On a phone the sidebar's Sign out is gone (bottom tabs): it lives
-          here. Shown only at phone width (CSS), so one Sign out at a time. */}
-      <section className="panel settings-section settings-account" aria-labelledby="settings-account">
-        <h2 id="settings-account">Account</h2>
-        <button type="button" className="button-secondary settings-signout" onClick={signOut} disabled={signingOut}>
-          {signingOut ? "Signing out…" : "Sign out"}
-        </button>
-      </section>
     </>
   );
 }

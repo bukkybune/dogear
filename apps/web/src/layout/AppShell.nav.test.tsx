@@ -313,12 +313,23 @@ describe("desktop sidebar collapse (over 1100)", () => {
 });
 
 describe("Sign out", () => {
-  it("Settings has a Sign out button (the way to sign out on a phone), and it signs out", async () => {
+  it("Settings has no Account section and no Sign out at phone width: the drawer has it", async () => {
     emulateWidth(390);
     renderShell("/settings");
-    const section = await screen.findByRole("region", { name: "Account" });
-    fireEvent.click(within(section).getByRole("button", { name: "Sign out" }));
-    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1));
+    await screen.findByRole("switch", { name: "Show Authorization" });
+    expect(screen.queryByRole("region", { name: "Account" })).toBeNull();
+    expect(within(document.querySelector(".app-main")!).queryByRole("button", { name: /Sign out/ })).toBeNull();
+  });
+
+  it("Sign out is reachable in the drawer at phone and tablet widths", async () => {
+    for (const width of [390, 900]) {
+      emulateWidth(width);
+      renderShell("/settings");
+      const drawer = await openMenu();
+      fireEvent.click(within(drawer).getByRole("button", { name: "Sign out" }));
+      cleanup();
+    }
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(2));
   });
 
   it("the desktop sidebar keeps its Sign out", () => {
@@ -373,9 +384,9 @@ describe("styles", () => {
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^}]*\.dialog\.nav-drawer[^{]*\{[^}]*animation:\s*none/);
   });
 
-  it("Settings' Sign out shows only on a phone (the sidebar has it elsewhere)", () => {
-    expect(rule(".settings-account")).toMatch(/display:\s*none/);
-    expect(rule(".settings-account", block("(max-width: 699px)"))).toMatch(/display:\s*block/);
+  it("no styles are left for the removed Settings Sign out", () => {
+    expect(css).not.toContain(".settings-account");
+    expect(css).not.toContain(".settings-signout");
   });
 
   it("rail: one set of rules, for the collapsed desktop sidebar only", () => {
