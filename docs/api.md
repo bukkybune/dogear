@@ -37,6 +37,7 @@ Every error has one shape:
 | 409 | `too_many_interviews` | Adding a 51st interview to an application |
 | 409 | `too_many_people` | Adding a 51st person to a job, or a 501st person to your account (Outreach) |
 | 409 | `too_many_touches` | Adding a 51st entry to a person's history (Outreach) |
+| 409 | `already_on_job` | Linking someone who is already on this job ("Dana Whitfield is already on this job.") |
 | 409 | `period_overlap` | An OPT, STEM OPT or pre-completion OPT period (created or edited) would share a day with another period of those types |
 | 409 | `too_many_periods` | Adding a 21st authorization period |
 | 409 | `too_many_jobs` | Adding a 51st job to a period |
@@ -178,6 +179,11 @@ People contacted about a job (recruiters, team members, hiring managers). Fully 
 | `status` | optional, default `to_contact`; `to_contact`, `messaged`, `replied`, `no_reply` |
 
 Creates the person and links them to the job. `201` with an `OutreachPerson`. `409 too_many_people` past 50 people on the job or 500 people in the account.
+
+**Someone already added:** the body `{ personId }` (strict: nothing else with it) links one of the caller's existing people to this job too; no new person is created. `201` with the `OutreachPerson` (its `jobCount` grows). Another user's person, an unknown person or another user's job is `404`; a person already on this job is `409 already_on_job`; the job's cap of 50 counts linked people too (`409 too_many_people`, raced safely under the same profile lock). The per-user cap is unaffected (no new person).
+
+#### `GET /people?company=`
+The caller's people, for "Someone you already added": `200 { people: KnownPerson[] }` with `{ id, name, role, companies, atCompany }`. `companies` are the companies of the jobs they are linked to; `atCompany` is true when one of them is the same company as `company` after normalizing (case, punctuation, endings like Inc). Those come first, then by name. `company` is optional (trimmed, up to 200); unknown query keys are `400`. At most 500 rows (the per-user cap). Names are never logged.
 
 #### `PATCH /people/:id`
 Same fields, all optional, plus `followUpOn` (`YYYY-MM-DD` or `null`): a date set here is set by hand (`followUpSuggested` becomes false); `null` clears it. `null` also clears `role`, `profileUrl` and `note`; the name cannot be cleared. Moving to `replied` or `no_reply` clears the follow-up date. An empty body is `400`. `200` with the `OutreachPerson`. Mark done in the Calendar is `{ followUpOn: null }`.
@@ -323,6 +329,7 @@ ApplicationMatchResponse = { match: { kind: "link" | "similar", application: App
 Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, createdAt, updatedAt }
 OutreachPerson = { id, name, role, profileUrl, note, status, followUpOn, followUpSuggested, jobCount, touches: OutreachTouch[], createdAt, updatedAt }   // no userId; touches oldest first
 OutreachTouch = { id, kind, occurredOn, replied, note, createdAt }   // kind: connection_request | message | email | call
+KnownPerson = { id, name, role, companies: string[], atCompany }
 AuthorizationPeriod = { id, type, startDate, endDate, note, priorUnemploymentDays, employer, workSchedule, createdAt, updatedAt }   // no userId, no limit
 AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: EmploymentRecord[] }
 EmploymentRecord = { id, employer, jobTitle, startDate, endDate, hoursPerWeek, paid, relatedToField, createdAt, updatedAt }

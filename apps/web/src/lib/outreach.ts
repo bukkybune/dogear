@@ -10,3 +10,33 @@ export function removePersonPrompt(name: string, jobCount: number): string {
   const others = jobCount - 1;
   return `${ask} ${name} stays on your ${others === 1 ? "other job" : `${others} other jobs`}.`;
 }
+
+// "Not now" on the drawer's nudges, remembered per job and per nudge in this
+// browser. Storage can be blocked or hold junk: never throw.
+export type NudgeKind = "applied" | "thank_you";
+const NUDGES_KEY = "dogear.outreach.nudges";
+
+function readDismissed(): Record<string, NudgeKind[]> {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(NUDGES_KEY) ?? "{}");
+    return typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, NudgeKind[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function isNudgeDismissed(jobId: string, kind: NudgeKind): boolean {
+  const kinds = readDismissed()[jobId];
+  return Array.isArray(kinds) && kinds.includes(kind);
+}
+
+export function dismissNudge(jobId: string, kind: NudgeKind): void {
+  try {
+    const all = readDismissed();
+    const kinds = Array.isArray(all[jobId]) ? all[jobId]! : [];
+    if (!kinds.includes(kind)) all[jobId] = [...kinds, kind];
+    localStorage.setItem(NUDGES_KEY, JSON.stringify(all));
+  } catch {
+    // Storage blocked: the nudge just comes back next time.
+  }
+}

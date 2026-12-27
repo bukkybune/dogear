@@ -11,6 +11,7 @@ import { menuAlign, type MenuAlign } from "../../../lib/menu-placement";
 
 const KIND_LABELS: Record<PeopleSearchKind, string> = {
   recruiters: "Recruiters",
+  university_recruiters: "University recruiters",
   team: "People on the team",
   hiring_managers: "Hiring managers",
 };

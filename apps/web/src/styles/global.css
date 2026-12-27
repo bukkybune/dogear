@@ -1140,6 +1140,104 @@ td > .tag:first-child {
   margin: 10px 0 14px;
 }
 
+/* The nudge bar at the top of Outreach (straw, like follow-ups). */
+.outreach-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  color: var(--straw-text);
+  background: var(--straw);
+  border-radius: var(--radius-card);
+}
+
+.outreach-nudge p {
+  margin: 0;
+}
+
+.outreach-nudge-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.outreach-nudge .link-button {
+  color: var(--straw-text);
+}
+
+.outreach-hint {
+  margin: -6px 0 12px;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+}
+
+/* Add person: New person / Someone you already added. */
+/* More specific than .touch-kinds (defined later, margin 0). */
+.touch-kinds.add-person-mode {
+  margin-bottom: 18px;
+}
+
+.known-people {
+  display: grid;
+  gap: 6px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.known-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+  cursor: pointer;
+}
+
+.known-person:has(input:checked) {
+  border-color: var(--clay);
+  background: var(--page);
+}
+
+.known-person input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--clay);
+}
+
+.known-name {
+  display: block;
+  font-weight: 600;
+}
+
+.known-detail {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* Templates: asking before an edited message is replaced. */
+.template-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 8px 12px;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-input);
+}
+
+.template-ask-buttons {
+  display: inline-flex;
+  gap: 10px;
+}
+
 /* Find people: the menu (a panel on tablet and desktop, a sheet on phone). */
 .find-people-wrap {
   position: relative;

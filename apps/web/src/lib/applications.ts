@@ -152,6 +152,9 @@ export const useUpdatePerson = () =>
 export const useRemovePerson = (applicationId: string) =>
   usePeopleMutation((personId: string) => api.removePersonFromJob(applicationId, personId));
 
+export const useLinkPerson = (applicationId: string) =>
+  usePeopleMutation((personId: string) => api.linkPerson(applicationId, personId));
+
 export const useCreateTouch = () =>
   usePeopleMutation(({ personId, input }: { personId: string; input: CreateTouchInput }) => api.createTouch(personId, input));
 

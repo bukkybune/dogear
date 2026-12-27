@@ -27,6 +27,7 @@ import type {
   UpdateStatusInput,
   CreatePersonInput,
   CreateTouchInput,
+  KnownPerson,
   OutreachPerson,
   UpdatePersonInput,
 } from "@dogear/shared";
@@ -116,6 +117,12 @@ export const api = {
 
   createTouch: (personId: string, input: CreateTouchInput) =>
     client.request<OutreachPerson>(`/people/${personId}/touches`, { method: "POST", body: input }),
+
+  listKnownPeople: (company: string) =>
+    client.request<{ people: KnownPerson[] }>(`/people?company=${encodeURIComponent(company)}`),
+
+  linkPerson: (applicationId: string, personId: string) =>
+    client.request<OutreachPerson>(`/applications/${applicationId}/people`, { method: "POST", body: { personId } }),
 
   deleteTouch: (personId: string, touchId: string) =>
     client.request<void>(`/people/${personId}/touches/${touchId}`, { method: "DELETE" }),

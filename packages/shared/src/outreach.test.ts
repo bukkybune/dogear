@@ -16,6 +16,8 @@ import {
   TOUCH_KINDS,
   TOUCH_NOTE_MAX,
   createTouchSchema,
+  linkPersonSchema,
+  peopleQuerySchema,
   touchParamsSchema,
   updatePersonSchema,
   updateTouchSchema,
@@ -137,5 +139,21 @@ describe("touches: createTouchSchema and updateTouchSchema", () => {
     expect(updatePersonSchema.parse({ followUpOn: "2027-01-04" })).toEqual({ followUpOn: "2027-01-04" });
     expect(updatePersonSchema.parse({ followUpOn: null })).toEqual({ followUpOn: null });
     expect([...new Set(issues(updatePersonSchema.safeParse({ followUpOn: "next week" })))]).toEqual(["followUpOn"]);
+  });
+});
+
+describe("linking someone already added (slice 3b)", () => {
+  it("POST /applications/:id/people takes { personId } to link an existing person", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    expect(linkPersonSchema.parse({ personId: id })).toEqual({ personId: id });
+    expect(linkPersonSchema.safeParse({ personId: "nope" }).success).toBe(false);
+    expect(linkPersonSchema.safeParse({ personId: id, name: "x" }).success).toBe(false);
+  });
+
+  it("GET /people takes an optional company, nothing else", () => {
+    expect(peopleQuerySchema.parse({})).toEqual({});
+    expect(peopleQuerySchema.parse({ company: "  Acme " })).toEqual({ company: "Acme" });
+    expect(peopleQuerySchema.safeParse({ company: "x".repeat(201) }).success).toBe(false);
+    expect(peopleQuerySchema.safeParse({ userId: "x" }).success).toBe(false);
   });
 });

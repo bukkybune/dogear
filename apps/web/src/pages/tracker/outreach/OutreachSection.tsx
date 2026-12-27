@@ -1,7 +1,11 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type SubmitEvent } from "react";
 import {
+  appliedNudge,
   createPersonSchema,
+  isLinkedInJobPost,
   OUTREACH_STATUSES,
+  thankYouNudge,
+  type MessageSituation,
   shouldOfferCloseOut,
   PERSON_NAME_MAX,
   PERSON_NOTE_MAX,
@@ -17,14 +21,15 @@ import {
 import { BottomSheet } from "../../../components/BottomSheet";
 import { Dialog } from "../../../components/Dialog";
 import { Field, toFieldErrors } from "../../../components/Field";
-import { ApiRequestError } from "../../../lib/api";
-import { useCreatePerson, useDeleteTouch, useRemovePerson, useUpdatePerson } from "../../../lib/applications";
-import { formatDay } from "../../../lib/dates";
+import { api, ApiRequestError } from "../../../lib/api";
+import { useQuery } from "@tanstack/react-query";
+import { useCreatePerson, useDeleteTouch, useLinkPerson, useRemovePerson, useUpdatePerson } from "../../../lib/applications";
+import { formatDay, localDay } from "../../../lib/dates";
 import { OUTREACH_STATUS_LABELS, TOUCH_KIND_LABELS } from "../../../lib/labels";
 import { useLayoutSize } from "../../../lib/breakpoints";
 import { safeHttpUrl } from "../../../lib/links";
 import { menuAlign, type MenuAlign } from "../../../lib/menu-placement";
-import { peopleCountLabel, removePersonPrompt } from "../../../lib/outreach";
+import { dismissNudge, isNudgeDismissed, peopleCountLabel, removePersonPrompt, type NudgeKind } from "../../../lib/outreach";
 import { FormError } from "../../FormError";
 import { FindPeopleMenu } from "./FindPeopleMenu";
 import { TemplatesDialog } from "./TemplatesDialog";
@@ -38,11 +43,45 @@ type FormState = { mode: "add" } | { mode: "edit"; person: OutreachPerson } | nu
 export function OutreachSection({ application }: { application: ApplicationWithTimeline }) {
   const { people } = application;
   const [form, setForm] = useState<FormState>(null);
-  const [templatesOpen, setTemplatesOpen] = useState(false);
+  const [templates, setTemplates] = useState<{ situation: MessageSituation } | null>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
+  // The nudges: computed from the job; "Not now" is remembered per job.
+  const [dismissed, setDismissed] = useState(() => ({
+    applied: isNudgeDismissed(application.id, "applied"),
+    thank_you: isNudgeDismissed(application.id, "thank_you"),
+  }));
+  const nudge: NudgeKind | null =
+    appliedNudge(application) && !dismissed.applied
+      ? "applied"
+      : thankYouNudge(application, new Date(), (iso) => localDay(new Date(iso))) && !dismissed.thank_you
+        ? "thank_you"
+        : null;
+  const notNow = (kind: NudgeKind) => {
+    dismissNudge(application.id, kind);
+    setDismissed((d) => ({ ...d, [kind]: true }));
+  };
 
   return (
     <section aria-labelledby="drawer-outreach">
+      {nudge && (
+        <div className="outreach-nudge" role="region" aria-label="Suggestion">
+          <p>{nudge === "applied" ? "You applied to this job. Reach out to someone on the team?" : "Send a thank-you note after your interview?"}</p>
+          <span className="outreach-nudge-actions">
+            {nudge === "applied" ? (
+              <button type="button" className="button-secondary button-small" onClick={() => setForm({ mode: "add" })}>
+                Add person
+              </button>
+            ) : (
+              <button type="button" className="button-secondary button-small" onClick={() => setTemplates({ situation: "thank_you" })}>
+                Write a thank-you
+              </button>
+            )}
+            <button type="button" className="link-button" onClick={() => notNow(nudge)}>
+              Not now
+            </button>
+          </span>
+        </div>
+      )}
       <div className="outreach-heading">
         <h3 id="drawer-outreach">Outreach</h3>
         <span className="outreach-count">{peopleCountLabel(people.length)}</span>
@@ -52,11 +91,19 @@ export function OutreachSection({ application }: { application: ApplicationWithT
           + Add person
         </button>
         <FindPeopleMenu company={application.company} roleTitle={application.roleTitle} />
-        <button type="button" className="button-secondary button-small" onClick={() => setTemplatesOpen(true)}>
+        <button type="button" className="button-secondary button-small" onClick={() => setTemplates({ situation: "after_accept" })}>
           Templates
         </button>
       </div>
-      <TemplatesDialog application={application} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
+      {isLinkedInJobPost(application.jobUrl) && <p className="outreach-hint">Check the job post for a hiring team section.</p>}
+      <TemplatesDialog
+        // A new opening starts from its own situation.
+        key={templates?.situation ?? "closed"}
+        application={application}
+        open={templates !== null}
+        initialSituation={templates?.situation}
+        onClose={() => setTemplates(null)}
+      />
 
       {people.length === 0 ? (
         <p className="muted">No one yet.</p>
@@ -75,13 +122,8 @@ export function OutreachSection({ application }: { application: ApplicationWithT
       )}
 
       <Dialog open={form !== null} onClose={() => setForm(null)} title={form?.mode === "edit" ? "Edit person" : "Add a person"}>
-        {form && (
-          <PersonForm
-            applicationId={application.id}
-            person={form.mode === "edit" ? form.person : undefined}
-            onDone={() => setForm(null)}
-          />
-        )}
+        {form?.mode === "edit" && <PersonForm applicationId={application.id} person={form.person} onDone={() => setForm(null)} />}
+        {form?.mode === "add" && <AddPerson application={application} onDone={() => setForm(null)} />}
       </Dialog>
     </section>
   );
@@ -456,6 +498,92 @@ function StatusMenu({
           }
         </BottomSheet>
       )}
+    </div>
+  );
+}
+
+// Add a person: someone new, or someone you already added to another job.
+function AddPerson({ application, onDone }: { application: ApplicationWithTimeline; onDone: () => void }) {
+  const [mode, setMode] = useState<"new" | "existing">("new");
+  return (
+    <>
+      <fieldset className="touch-kinds add-person-mode">
+        <legend className="visually-hidden">Who</legend>
+        <div className="touch-chips">
+          <label className="touch-chip">
+            <input type="radio" name="add-person-mode" checked={mode === "new"} onChange={() => setMode("new")} />
+            New person
+          </label>
+          <label className="touch-chip">
+            <input type="radio" name="add-person-mode" checked={mode === "existing"} onChange={() => setMode("existing")} />
+            Someone you already added
+          </label>
+        </div>
+      </fieldset>
+      {mode === "new" ? <PersonForm applicationId={application.id} onDone={onDone} /> : <KnownPeoplePicker application={application} onDone={onDone} />}
+    </>
+  );
+}
+
+// Your people from other jobs, this company first; a plain search by name.
+function KnownPeoplePicker({ application, onDone }: { application: ApplicationWithTimeline; onDone: () => void }) {
+  const known = useQuery({ queryKey: ["people", application.company], queryFn: () => api.listKnownPeople(application.company) });
+  const link = useLinkPerson(application.id);
+  const [search, setSearch] = useState("");
+  const [picked, setPicked] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const here = new Set(application.people.map((p) => p.id));
+  const fold = (v: string) => v.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const choices = (known.data?.people ?? []).filter((p) => !here.has(p.id) && fold(p.name).includes(fold(search.trim())));
+
+  async function add() {
+    if (!picked) return setError("Choose someone.");
+    setError(null);
+    try {
+      await link.mutateAsync(picked);
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not add them.");
+    }
+  }
+
+  return (
+    <div className="form-grid">
+      <Field label="Search by name" hint="Optional" wide>
+        <input value={search} autoComplete="off" onChange={(e) => setSearch(e.target.value)} />
+      </Field>
+      <div className="form-wide">
+        {known.isPending ? (
+          <p className="muted" role="status">
+            Loading…
+          </p>
+        ) : choices.length === 0 ? (
+          <p className="muted">No one else yet.</p>
+        ) : (
+          <div className="known-people" role="radiogroup" aria-label="People you already added">
+            {choices.map((p) => (
+              <label key={p.id} className="known-person">
+                <input type="radio" name="known-person" checked={picked === p.id} onChange={() => setPicked(p.id)} />
+                <span>
+                  <span className="known-name">{p.name}</span>
+                  <span className="known-detail">{[p.role, p.companies.join(", ")].filter(Boolean).join(" · ")}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="form-wide">
+        <FormError message={error} />
+      </div>
+      <div className="form-actions form-wide">
+        <button type="button" className="button-secondary" onClick={onDone}>
+          Cancel
+        </button>
+        <button type="button" className="button-primary" disabled={link.isPending} onClick={() => void add()}>
+          {link.isPending ? "Adding…" : "Add to this job"}
+        </button>
+      </div>
     </div>
   );
 }

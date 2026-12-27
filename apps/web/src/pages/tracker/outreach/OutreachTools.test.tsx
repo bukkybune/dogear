@@ -8,14 +8,23 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ApplicationWithTimeline, MeResponse, OutreachPerson } from "@dogear/shared";
 
 vi.mock("../../../lib/api", async () => ({
-  api: { createPerson: vi.fn(), updatePerson: vi.fn(), removePersonFromJob: vi.fn(), createTouch: vi.fn(), deleteTouch: vi.fn(), getMe: vi.fn() },
+  api: {
+    createPerson: vi.fn(),
+    updatePerson: vi.fn(),
+    removePersonFromJob: vi.fn(),
+    createTouch: vi.fn(),
+    deleteTouch: vi.fn(),
+    getMe: vi.fn(),
+    listKnownPeople: vi.fn(),
+    linkPerson: vi.fn(),
+  },
   ApiRequestError: (await vi.importActual<typeof import("../../../lib/api-client")>("../../../lib/api-client")).ApiRequestError,
 }));
 
 import { api } from "../../../lib/api";
 import { OutreachSection } from "./OutreachSection";
 
-const mocked = api as unknown as Record<"getMe", ReturnType<typeof vi.fn>>;
+const mocked = api as unknown as Record<"getMe" | "listKnownPeople" | "linkPerson", ReturnType<typeof vi.fn>>;
 
 const person = (id: string, name: string, over: Partial<OutreachPerson> = {}): OutreachPerson => ({
   id,
@@ -57,11 +66,11 @@ const meWith = (name: string | null): MeResponse => ({
   profile: { name, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" },
 });
 
-function renderSection(people: OutreachPerson[], myName: string | null = "Sam Rivera") {
+function renderSection(people: OutreachPerson[], myName: string | null = "Sam Rivera", over: Partial<ApplicationWithTimeline> = {}) {
   mocked.getMe.mockResolvedValue(meWith(myName));
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <OutreachSection application={job(people)} />
+      <OutreachSection application={job(people, over)} />
     </QueryClientProvider>,
   );
 }
@@ -75,7 +84,10 @@ function emulateWidth(width: number) {
   });
 }
 
-beforeEach(() => mocked.getMe.mockReset());
+beforeEach(() => {
+  for (const fn of Object.values(mocked)) fn.mockReset();
+  localStorage.clear();
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -102,15 +114,17 @@ describe("Find people", () => {
     await user.click(button);
     const menu = screen.getByRole("menu", { name: "Find people" });
     const links = within(menu).getAllByRole("menuitem");
-    expect(links.map((l) => l.textContent)).toEqual(["Recruiters", "People on the team", "Hiring managers"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Recruiters", "University recruiters", "People on the team", "Hiring managers"]);
     for (const link of links) {
       expect(link.getAttribute("target")).toBe("_blank");
       expect(link.getAttribute("rel")).toBe("noopener noreferrer");
       expect(link.getAttribute("href")!.startsWith("https://www.linkedin.com/search/results/people/?keywords=")).toBe(true);
     }
-    expect(new URL(links[0]!.getAttribute("href")!).searchParams.get("keywords")).toBe('"Acme & Sons" recruiter');
-    expect(new URL(links[1]!.getAttribute("href")!).searchParams.get("keywords")).toBe('"Acme & Sons" Backend Engineer');
-    expect(new URL(links[2]!.getAttribute("href")!).searchParams.get("keywords")).toBe('"Acme & Sons" hiring manager');
+    const kw = (i: number) => new URL(links[i]!.getAttribute("href")!).searchParams.get("keywords");
+    expect(kw(0)).toBe('"Acme & Sons" AND recruiter AND ("Backend Engineer" OR Backend)');
+    expect(kw(1)).toBe('"Acme & Sons" AND ("university recruiter" OR "campus recruiter" OR "early careers" OR "talent acquisition")');
+    expect(kw(2)).toBe('"Acme & Sons" AND "Backend Engineer"');
+    expect(kw(3)).toBe('"Acme & Sons" AND (manager OR director OR "head of") AND Backend');
     expect(menu.closest(".find-people-wrap")?.textContent).toContain("Opens LinkedIn in a new tab.");
     expect(document.activeElement).toBe(links[0]);
   });
@@ -121,7 +135,7 @@ describe("Find people", () => {
     const button = screen.getByRole("button", { name: "Find people" });
     await user.click(button);
     await user.keyboard("{ArrowDown}");
-    expect(document.activeElement?.textContent).toBe("People on the team");
+    expect(document.activeElement?.textContent).toBe("University recruiters");
     await user.keyboard("{ArrowUp}{ArrowUp}");
     expect(document.activeElement?.textContent).toBe("Hiring managers");
     await user.keyboard("{Escape}");
@@ -136,7 +150,7 @@ describe("Find people", () => {
     await user.click(screen.getByRole("button", { name: "Find people" }));
     const sheet = await screen.findByRole("dialog", { name: "Find people" });
     expect(sheet.classList.contains("bottom-sheet")).toBe(true);
-    expect(within(sheet).getAllByRole("menuitem")).toHaveLength(3);
+    expect(within(sheet).getAllByRole("menuitem")).toHaveLength(4);
     expect(sheet.textContent).toContain("Opens LinkedIn in a new tab.");
   });
 });
@@ -177,7 +191,9 @@ describe("Templates", () => {
     await user.type(area, "x".repeat(201));
     expect(within(dialog).getByText("201 / 200")).toBeTruthy();
     expect(within(dialog).getByText("Longer than 200 characters. Shorten it before you send it.")).toBeTruthy();
+    // The note was edited by hand, so switching asks first.
     await user.click(within(dialog).getByLabelText("Recruiter"));
+    await user.click(within(within(dialog).getByRole("group", { name: "Replace your edited message?" })).getByRole("button", { name: "Replace" }));
     expect(within(dialog).queryByText(/\/ 200$/)).toBeNull();
   });
 
@@ -204,5 +220,157 @@ describe("Templates", () => {
     expect(within(dialog).queryByLabelText(/^For/)).toBeNull();
     await waitFor(() => expect(text(dialog)).toContain("Hi [Name],"));
     expect(text(dialog)).toContain("[Your name]");
+  });
+});
+
+// --- Slice 3b ---------------------------------------------------------------------
+
+describe("the hiring-team hint", () => {
+  it("shows one plain line for a LinkedIn job post, and nothing for other links", () => {
+    renderSection([], "B", { jobUrl: "https://www.linkedin.com/jobs/view/4480381039/" });
+    expect(screen.getByText("Check the job post for a hiring team section.")).toBeTruthy();
+    cleanup();
+    renderSection([], "B", { jobUrl: "https://boards.greenhouse.io/acme/jobs/1" });
+    expect(screen.queryByText("Check the job post for a hiring team section.")).toBeNull();
+  });
+});
+
+describe("Templates: one real detail", () => {
+  const openTemplates = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: "Templates" }));
+    return screen.findByRole("dialog", { name: "Templates" });
+  };
+  const area = (dialog: HTMLElement) => within(dialog).getByLabelText(/^Message/) as HTMLTextAreaElement;
+  const SLOT = "[one specific detail about their work]";
+
+  it("the bracket shows until a detail is typed; the detail fills it live; the help is plain", async () => {
+    const user = userEvent.setup();
+    renderSection([person("p1", "Dana Whitfield")]);
+    const dialog = await openTemplates(user);
+    await waitFor(() => expect(area(dialog).value).toContain(SLOT));
+    expect(within(dialog).getByText("Add one real detail before you send.")).toBeTruthy();
+    await user.type(within(dialog).getByLabelText(/^One real detail/), "the payments rewrite");
+    expect(area(dialog).value).toContain("the payments rewrite");
+    expect(area(dialog).value).not.toContain(SLOT);
+    await user.clear(within(dialog).getByLabelText(/^One real detail/));
+    expect(area(dialog).value).toContain(SLOT);
+  });
+
+  it("the connection note has no detail slot or field effect", async () => {
+    const user = userEvent.setup();
+    renderSection([person("p1", "Dana Whitfield")]);
+    const dialog = await openTemplates(user);
+    await user.click(within(dialog).getByLabelText("Connection note"));
+    expect(area(dialog).value).not.toContain(SLOT);
+  });
+
+  it("after editing by hand, the detail swaps in place and keeps every other edit", async () => {
+    const user = userEvent.setup();
+    renderSection([person("p1", "Dana Whitfield")]);
+    const dialog = await openTemplates(user);
+    await waitFor(() => expect(area(dialog).value).toContain(SLOT));
+    await user.type(area(dialog), " PS: my own line.");
+    await user.type(within(dialog).getByLabelText(/^One real detail/), "your talk on caching");
+    expect(area(dialog).value).toContain("your talk on caching");
+    expect(area(dialog).value.endsWith("PS: my own line.")).toBe(true);
+  });
+
+  it("after editing by hand, changing the situation asks first; Keep mine keeps the text", async () => {
+    const user = userEvent.setup();
+    renderSection([person("p1", "Dana Whitfield")]);
+    const dialog = await openTemplates(user);
+    await waitFor(() => expect(area(dialog).value).toContain("Hi Dana,"));
+    await user.type(area(dialog), " PS: mine.");
+    await user.click(within(dialog).getByLabelText("Recruiter"));
+    const ask = within(dialog).getByRole("group", { name: "Replace your edited message?" });
+    await user.click(within(ask).getByRole("button", { name: "Keep mine" }));
+    expect(area(dialog).value.endsWith("PS: mine.")).toBe(true);
+    await user.click(within(dialog).getByLabelText("Recruiter"));
+    await user.click(within(within(dialog).getByRole("group", { name: "Replace your edited message?" })).getByRole("button", { name: "Replace" }));
+    expect(area(dialog).value).not.toContain("PS: mine.");
+    expect(area(dialog).value).toContain("review applications");
+  });
+});
+
+describe("the nudges", () => {
+  const thankYouJob = {
+    currentStatus: "interview" as const,
+    timeline: [{ id: "e1", status: "interview" as const, occurredAt: "2026-12-15T10:00:00.000Z", note: null, via: "manual" as const, closedReason: null, createdAt: "2026-12-15T10:00:00.000Z" }],
+  };
+
+  it("Applied with no one: the bar opens Add person; Not now hides it and is remembered for this job", async () => {
+    const user = userEvent.setup();
+    const { container } = renderSection([], "B");
+    const bar = screen.getByRole("region", { name: "Suggestion" });
+    expect(bar.textContent).toContain("You applied to this job. Reach out to someone on the team?");
+    await user.click(within(bar).getByRole("button", { name: "Add person" }));
+    expect(await screen.findByRole("dialog", { name: "Add a person" })).toBeTruthy();
+    cleanup();
+    renderSection([], "B");
+    await user.click(within(screen.getByRole("region", { name: "Suggestion" })).getByRole("button", { name: "Not now" }));
+    expect(screen.queryByRole("region", { name: "Suggestion" })).toBeNull();
+    cleanup();
+    renderSection([], "B");
+    expect(screen.queryByRole("region", { name: "Suggestion" })).toBeNull();
+    noStyle(container);
+  });
+
+  it("Interview with someone and no message since: a thank-you bar that opens Templates on Thank you", async () => {
+    const user = userEvent.setup();
+    renderSection([person("p1", "Dana Whitfield")], "B", thankYouJob);
+    const bar = screen.getByRole("region", { name: "Suggestion" });
+    expect(bar.textContent).toContain("Send a thank-you note after your interview?");
+    expect(bar.textContent).not.toMatch(/deadline/i);
+    await user.click(within(bar).getByRole("button", { name: "Write a thank-you" }));
+    const dialog = await screen.findByRole("dialog", { name: "Templates" });
+    expect((within(dialog).getByLabelText("Thank you") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("no bar once a message is logged after the interview, or at other statuses", () => {
+    const messaged = person("p1", "Dana Whitfield", { touches: [{ id: "t", kind: "message", occurredOn: "2026-12-16", replied: false, note: null, createdAt: "2026-12-16T12:00:00.000Z" }] });
+    renderSection([messaged], "B", thankYouJob);
+    expect(screen.queryByRole("region", { name: "Suggestion" })).toBeNull();
+    cleanup();
+    renderSection([person("p1", "Dana")], "B", { currentStatus: "offer" });
+    expect(screen.queryByRole("region", { name: "Suggestion" })).toBeNull();
+  });
+});
+
+describe("Add person: someone you already added", () => {
+  it("lists your people at this company first, searches by name, and links the one you pick", async () => {
+    const user = userEvent.setup();
+    mocked.listKnownPeople.mockResolvedValue({
+      people: [
+        { id: "k1", name: "Dana Whitfield", role: "Recruiter", companies: ["Acme & Sons"], atCompany: true },
+        { id: "k2", name: "Ben Ito", role: null, companies: ["Globex"], atCompany: false },
+        { id: "here", name: "Already Here", role: null, companies: ["Acme & Sons"], atCompany: true },
+      ],
+    });
+    mocked.linkPerson.mockResolvedValue(person("k2", "Ben Ito", { jobCount: 2 }));
+    renderSection([person("here", "Already Here")]);
+    await user.click(screen.getByRole("button", { name: "+ Add person" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
+    await user.click(within(dialog).getByLabelText("Someone you already added"));
+    await waitFor(() => expect(mocked.listKnownPeople).toHaveBeenCalledWith("Acme & Sons"));
+    const list = await within(dialog).findByRole("radiogroup", { name: "People you already added" });
+    // People already on this job are left out; this company first.
+    expect(within(list).getAllByRole("radio").map((r) => r.closest("label")?.querySelector(".known-name")?.textContent)).toEqual(["Dana Whitfield", "Ben Ito"]);
+    await user.type(within(dialog).getByLabelText(/^Search by name/), "ben");
+    expect(within(list).getAllByRole("radio")).toHaveLength(1);
+    await user.click(within(list).getByLabelText(/Ben Ito/));
+    await act(async () => {
+      await user.click(within(dialog).getByRole("button", { name: "Add to this job" }));
+    });
+    expect(mocked.linkPerson).toHaveBeenCalledWith("job1", "k2");
+  });
+
+  it("says so when there is no one else yet", async () => {
+    const user = userEvent.setup();
+    mocked.listKnownPeople.mockResolvedValue({ people: [] });
+    renderSection([]);
+    await user.click(screen.getByRole("button", { name: "+ Add person" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a person" });
+    await user.click(within(dialog).getByLabelText("Someone you already added"));
+    expect(await within(dialog).findByText("No one else yet.")).toBeTruthy();
   });
 });

@@ -1,6 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import {
+  applyDetail,
   CONNECTION_NOTE_MAX,
+  DETAIL_SLOT,
   fillTemplate,
   MESSAGE_SITUATIONS,
   type ApplicationWithTimeline,
@@ -22,33 +24,101 @@ const SITUATION_LABELS: Record<MessageSituation, string> = {
   thank_you: "Thank you",
 };
 
-export function TemplatesDialog({ application, open, onClose }: { application: ApplicationWithTimeline; open: boolean; onClose: () => void }) {
+export function TemplatesDialog({
+  application,
+  open,
+  onClose,
+  initialSituation = "after_accept",
+}: {
+  application: ApplicationWithTimeline;
+  open: boolean;
+  onClose: () => void;
+  initialSituation?: MessageSituation;
+}) {
   return (
     <Dialog open={open} onClose={onClose} title="Templates" subtitle={`${application.roleTitle} at ${application.company}`}>
-      {open && <TemplatesForm application={application} onDone={onClose} />}
+      {open && <TemplatesForm application={application} initialSituation={initialSituation} onDone={onClose} />}
     </Dialog>
   );
 }
 
-function TemplatesForm({ application, onDone }: { application: ApplicationWithTimeline; onDone: () => void }) {
+type Choice = { personId?: string; situation?: MessageSituation };
+
+function TemplatesForm({
+  application,
+  initialSituation,
+  onDone,
+}: {
+  application: ApplicationWithTimeline;
+  initialSituation: MessageSituation;
+  onDone: () => void;
+}) {
   const me = useMe();
   const myName = me.data?.profile?.name ?? null;
   const { people } = application;
   // The most recently added person (people come first added first).
   const [personId, setPersonId] = useState(people.at(-1)?.id ?? "");
-  const [situation, setSituation] = useState<MessageSituation>("after_accept");
-  const person = people.find((p) => p.id === personId) ?? null;
-  const filled = fillTemplate(situation, { name: person?.name, company: application.company, jobTitle: application.roleTitle, myName });
-  const [text, setText] = useState(filled);
+  const [situation, setSituation] = useState<MessageSituation>(initialSituation);
+  const [detail, setDetail] = useState("");
+  const fill = (pid: string, sit: MessageSituation, det: string) =>
+    fillTemplate(sit, { name: people.find((p) => p.id === pid)?.name, company: application.company, jobTitle: application.roleTitle, myName, detail: det });
+  const [text, setText] = useState(() => fill(personId, situation, detail));
+  // Where the detail (or its bracket) sits in the text, so changing it
+  // touches exactly that spot, even after edits elsewhere.
+  const locate = (t: string, value: string) => {
+    const start = t.indexOf(value);
+    return start >= 0 && t.indexOf(value, start + 1) < 0 ? { start, value } : null;
+  };
+  const slotValue = (det: string) => det.replace(/\s+/g, " ").trim() || DETAIL_SLOT;
+  const [detailAt, setDetailAt] = useState(() => locate(text, slotValue(detail)));
+  const setFilled = (t: string, det: string) => {
+    setText(t);
+    setDetailAt(locate(t, slotValue(det)));
+  };
+  // Edited by hand: then nothing refills the box silently.
+  const [edited, setEdited] = useState(false);
+  const [asking, setAsking] = useState<Choice | null>(null);
   const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
   const textId = useId();
   const counterId = useId();
 
-  // A new person, situation or name refills the box.
+  // Your name arrives with /me: refill until the text is edited.
   useEffect(() => {
-    setText(filled);
+    if (!edited) setFilled(fill(personId, situation, detail), detail);
+    // Only when the name changes.
+  }, [myName]);
+
+  // A new person or situation replaces the whole message: ask first when it
+  // was edited by hand.
+  function choose(choice: Choice) {
+    if (edited) return setAsking(choice);
+    apply(choice);
+  }
+  function apply(choice: Choice) {
+    const pid = choice.personId ?? personId;
+    const sit = choice.situation ?? situation;
+    setPersonId(pid);
+    setSituation(sit);
+    setFilled(fill(pid, sit, detail), detail);
+    setEdited(false);
+    setAsking(null);
     setCopied(null);
-  }, [filled]);
+  }
+  // The detail changes only its own spot, even in edited text; if that spot
+  // cannot be found, the text is left as it is.
+  function changeDetail(next: string) {
+    const previous = detail;
+    setDetail(next);
+    if (!edited) return setFilled(fill(personId, situation, next), next);
+    const value = slotValue(next);
+    if (detailAt && text.slice(detailAt.start, detailAt.start + detailAt.value.length) === detailAt.value) {
+      setText(text.slice(0, detailAt.start) + value + text.slice(detailAt.start + detailAt.value.length));
+      setDetailAt({ start: detailAt.start, value });
+      return;
+    }
+    const swapped = applyDetail(text, previous, next);
+    if (swapped !== null) setFilled(swapped, next);
+  }
 
   const isNote = situation === "connection_note";
   const over = isNote && text.length > CONNECTION_NOTE_MAX;
@@ -67,7 +137,7 @@ function TemplatesForm({ application, onDone }: { application: ApplicationWithTi
       {people.length > 0 && (
         <label className="field form-wide">
           <span className="field-label">For</span>
-          <select value={personId} onChange={(e) => setPersonId(e.target.value)}>
+          <select value={personId} onChange={(e) => choose({ personId: e.target.value })}>
             {people.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -81,23 +151,53 @@ function TemplatesForm({ application, onDone }: { application: ApplicationWithTi
         <div className="touch-chips">
           {MESSAGE_SITUATIONS.map((s) => (
             <label key={s} className="touch-chip">
-              <input type="radio" name="template-situation" value={s} checked={situation === s} onChange={() => setSituation(s)} />
+              <input type="radio" name="template-situation" value={s} checked={situation === s} onChange={() => choose({ situation: s })} />
               {SITUATION_LABELS[s]}
             </label>
           ))}
         </div>
       </fieldset>
+      {asking && (
+        <div className="form-wide template-ask" role="group" aria-label="Replace your edited message?">
+          <span>Replace your edited message?</span>
+          <span className="template-ask-buttons">
+            <button type="button" className="button-danger button-small" onClick={() => apply(asking)}>
+              Replace
+            </button>
+            <button type="button" className="button-secondary button-small" onClick={() => setAsking(null)}>
+              Keep mine
+            </button>
+          </span>
+        </div>
+      )}
+      {!isNote && (
+        <label className="field form-wide">
+          <span className="field-label">
+            One real detail<span className="field-optional"> · Optional</span>
+          </span>
+          <input value={detail} maxLength={200} onChange={(e) => changeDetail(e.target.value)} />
+          <span className="field-help">Add one real detail before you send.</span>
+        </label>
+      )}
       <label className="field form-wide" htmlFor={textId}>
         <span className="field-label">Message</span>
         <textarea
           id={textId}
           className="template-text"
-          rows={isNote ? 4 : 10}
+          rows={isNote ? 4 : 9}
           value={text}
           aria-describedby={isNote ? counterId : undefined}
           onChange={(e) => {
-            setText(e.target.value);
+            const next = e.target.value;
+            setText(next);
+            setEdited(true);
             setCopied(null);
+            // Keep track of the detail's spot while the text around it changes.
+            setDetailAt((at) => {
+              if (!at) return null;
+              if (next.slice(at.start, at.start + at.value.length) === at.value) return at;
+              return locate(next, at.value);
+            });
           }}
         />
       </label>

@@ -70,6 +70,27 @@ export const updatePersonSchema = z
   .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD);
 export type UpdatePersonInput = z.input<typeof updatePersonSchema>;
 
+// POST /applications/:id/people with { personId }: link someone already
+// added (to another of the caller's jobs) to this job. No new person.
+export const linkPersonSchema = z.strictObject({ personId: z.uuid() });
+export type LinkPersonInput = z.input<typeof linkPersonSchema>;
+
+// GET /people?company=: the caller's people, those at this company first.
+export const peopleQuerySchema = z.strictObject({
+  company: z.string().trim().max(200).optional(),
+});
+
+// One row of GET /people: enough to recognize someone, nothing more.
+export type KnownPerson = {
+  id: string;
+  name: string;
+  role: string | null;
+  // The companies of the jobs they are linked to.
+  companies: string[];
+  // Linked to a job at the company asked about.
+  atCompany: boolean;
+};
+
 export const personIdParamsSchema = z.strictObject({ id: z.uuid() });
 // DELETE /applications/:id/people/:personId: remove a person from a job.
 export const personParamsSchema = z.strictObject({ id: z.uuid(), personId: z.uuid() });

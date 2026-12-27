@@ -8,7 +8,9 @@ import {
   MAX_PEOPLE_PER_APPLICATION,
   MAX_PEOPLE_PER_USER,
   MAX_TOUCHES_PER_PERSON,
+  companiesMatch,
   touchOutcome,
+  type KnownPerson,
   type OutreachPerson,
   type createPersonSchema,
   type createTouchSchema,
@@ -339,4 +341,59 @@ export async function personFollowUpsInRange(db: Db, userId: string, from: strin
       roleTitle: r.role_title,
     }))
     .sort((a, b) => (a.followUpOn < b.followUpOn ? -1 : a.followUpOn > b.followUpOn ? 1 : a.name < b.name ? -1 : a.name > b.name ? 1 : a.personId < b.personId ? -1 : 1));
+}
+
+// --- Someone already added (slice 3b) --------------------------------------------
+
+// Link one of the caller's people to another of their jobs. Same lock as
+// adding a person, so the per-job cap cannot be raced. No new person, so the
+// per-user cap is unaffected.
+export async function linkPerson(db: Db, userId: string, applicationId: string, personId: string): Promise<OutreachPerson> {
+  return db.transaction(async (tx) => {
+    await lockProfile(tx, userId);
+    const [owned] = await tx
+      .select({ id: applications.id })
+      .from(applications)
+      .where(and(eq(applications.id, applicationId), eq(applications.userId, userId)));
+    if (!owned) throw notFound("Application not found.");
+    const [person] = await tx
+      .select({ id: outreachPeople.id, name: outreachPeople.name })
+      .from(outreachPeople)
+      .where(and(eq(outreachPeople.id, personId), eq(outreachPeople.userId, userId)));
+    if (!person) throw notFoundPerson();
+
+    const [already] = await tx
+      .select({ personId: outreachLinks.personId })
+      .from(outreachLinks)
+      .where(and(eq(outreachLinks.applicationId, applicationId), eq(outreachLinks.personId, personId)));
+    if (already) throw new ApiError(409, "already_on_job", `${person.name} is already on this job.`);
+
+    const [onJob] = await tx.select({ n: count() }).from(outreachLinks).where(eq(outreachLinks.applicationId, applicationId));
+    if ((onJob?.n ?? 0) >= MAX_PEOPLE_PER_APPLICATION) throw tooMany(`A job can have at most ${MAX_PEOPLE_PER_APPLICATION} people.`);
+
+    await tx.insert(outreachLinks).values({ applicationId, personId });
+    const linked = await findPerson(tx, userId, personId);
+    if (!linked) throw notFoundPerson();
+    return linked;
+  });
+}
+
+// GET /people: the caller's people with the companies of their jobs; those
+// at `company` (same company after normalizing, as the extension matches it)
+// first, then by name. At most 500 rows (the per-user cap).
+export async function listKnownPeople(db: Db, userId: string, company?: string): Promise<KnownPerson[]> {
+  const rows = await db.execute<{ id: string; name: string; role: string | null; companies: string[] | null }>(sql`
+    select "p"."id", "p"."name", "p"."role",
+      array_remove(array_agg(distinct "a"."company"), null) as "companies"
+    from "outreach_people" as "p"
+    left join "outreach_links" as "l" on "l"."person_id" = "p"."id"
+    left join "applications" as "a" on "a"."id" = "l"."application_id" and "a"."user_id" = ${userId}
+    where "p"."user_id" = ${userId}
+    group by "p"."id"
+  `);
+  const people = [...rows].map((r) => {
+    const companies = [...(r.companies ?? [])].sort();
+    return { id: r.id, name: r.name, role: r.role, companies, atCompany: !!company && companies.some((c) => companiesMatch(c, company)) };
+  });
+  return people.sort((a, b) => Number(b.atCompany) - Number(a.atCompany) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
 }
