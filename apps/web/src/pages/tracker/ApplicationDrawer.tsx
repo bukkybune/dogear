@@ -25,7 +25,7 @@ import { CLOSE_REASON_LABELS, FIT_LABELS, SOURCE_LABELS, STATUS_LABELS } from ".
 import { useMe } from "../../lib/me";
 import { useReportUnsaved, UnsavedChangesProvider } from "../../lib/unsaved";
 import { FormError } from "../FormError";
-import { FIT_HELP, FitChoice } from "./FitChoice";
+import { FitChoice } from "./FitChoice";
 import { InterviewsSection } from "./InterviewsSection";
 import { OutreachSection } from "./outreach/OutreachSection";
 import { Timeline } from "./Timeline";
@@ -326,7 +326,6 @@ function EditDetailsForm({
       {showFit && (
         <fieldset className="form-wide fit-section">
           <legend className="details-subheading">Work authorization fit</legend>
-          <p className="field-help">{FIT_HELP}</p>
           <FitChoice legend="Open to OPT or STEM OPT?" value={form.optFit} onChange={(answer) => set("optFit", answer)} />
           <FitChoice legend="Visa sponsorship?" value={form.sponsorship} onChange={(answer) => set("sponsorship", answer)} />
           <Field label="Fit notes" hint="Optional" error={fieldErrors.workAuthNote}>

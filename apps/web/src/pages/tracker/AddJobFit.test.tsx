@@ -39,7 +39,7 @@ const submit = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole
 const sent = () => mocked.createApplication.mock.calls[0]![0] as Record<string, unknown>;
 
 describe("Add a job: work authorization fit", () => {
-  it("asks both questions as Yes / No / Unknown chips, Unknown chosen, with the help line and no notes field", async () => {
+  it("asks both questions as Yes / No / Unknown chips, Unknown chosen, with no helper line and no notes field", async () => {
     const dialog = await renderForm();
     const section = await within(dialog).findByRole("group", { name: "Work authorization fit" });
     for (const name of ["Open to OPT or STEM OPT?", "Visa sponsorship?"]) {
@@ -48,7 +48,9 @@ describe("Add a job: work authorization fit", () => {
       expect(radios.find((r) => r.checked)?.labels?.[0]?.textContent).toBe("Unknown");
       expect(radios.every((r) => r.closest("label")?.classList.contains("choice-chip"))).toBe(true);
     }
-    expect(within(section).getByText("From the posting or the recruiter. Leave Unknown if you're not sure.")).toBeTruthy();
+    // No helper line under the heading: the question labels say enough.
+    expect(within(dialog).queryByText(/From the posting or the recruiter/)).toBeNull();
+    expect(section.querySelector(".field-help")).toBeNull();
     expect(within(dialog).queryByLabelText(/Fit notes/)).toBeNull();
   });
 

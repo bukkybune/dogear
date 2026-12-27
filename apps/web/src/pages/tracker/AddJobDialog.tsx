@@ -20,7 +20,7 @@ import { zonedDateTimeToIso } from "../../lib/datetime";
 import { INTERVIEW_TYPE_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
 import { useMe } from "../../lib/me";
 import { FormError } from "../FormError";
-import { FIT_HELP, FitChoice } from "./FitChoice";
+import { FitChoice } from "./FitChoice";
 
 type FieldErrors = Partial<Record<string, string>>;
 
@@ -226,7 +226,6 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
       {showFit && (
         <fieldset className="form-wide form-fieldset fit-fieldset">
           <legend>Work authorization fit</legend>
-          <p className="field-help">{FIT_HELP}</p>
           <div className="form-grid">
             <FitChoice legend="Open to OPT or STEM OPT?" value={form.optFit} onChange={(answer) => set("optFit", answer)} />
             <FitChoice legend="Visa sponsorship?" value={form.sponsorship} onChange={(answer) => set("sponsorship", answer)} />

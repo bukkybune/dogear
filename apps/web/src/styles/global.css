@@ -973,10 +973,6 @@ td > .tag:first-child {
   margin: 4px 0 0;
 }
 
-.fit-section > .field-help {
-  margin: 0;
-}
-
 .choice-group {
   min-width: 0;
   margin: 0;
@@ -1747,10 +1743,6 @@ td > .tag:first-child {
 }
 
 /* Add job: the work authorization fit questions. */
-.fit-fieldset > .field-help {
-  margin: 0 0 10px;
-}
-
 /* Two questions side by side: narrower chips keep each on one line. */
 .fit-fieldset .choice-chip {
   padding: 0 12px;

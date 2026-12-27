@@ -136,6 +136,7 @@ describe("Details: work authorization fit", () => {
     expect(dd("Open to OPT or STEM OPT?")).toBe("Yes (your answer)");
     expect(dd("Visa sponsorship?")).toBe("Unknown");
     expect(dd("Fit notes")).toBe("Recruiter said OPT is fine");
+    expect(details().textContent).not.toMatch(/From the posting or the recruiter/);
     cleanup();
     renderDrawer({ sponsorship: "no" });
     await screen.findByRole("heading", { name: "Details" });
@@ -144,7 +145,7 @@ describe("Details: work authorization fit", () => {
     expect(dd("Fit notes")).toBe("None");
   });
 
-  it("edit: two Yes / No / Unknown groups starting on Unknown, a note and the help line", async () => {
+  it("edit: two Yes / No / Unknown groups starting on Unknown, a note, and no helper line", async () => {
     renderDrawer();
     await openEdit();
     const section = await within(details()).findByRole("group", { name: "Work authorization fit" });
@@ -156,7 +157,9 @@ describe("Details: work authorization fit", () => {
       // Each choice is a 44px chip (the whole label is the target).
       expect(radios.every((r) => r.closest("label")?.classList.contains("choice-chip"))).toBe(true);
     }
-    expect(within(section).getByText("From the posting or the recruiter. Leave Unknown if you're not sure.")).toBeTruthy();
+    // No helper line under the heading: the question labels say enough.
+    expect(within(details()).queryByText(/From the posting or the recruiter/)).toBeNull();
+    expect(section.querySelector(".field-help")).toBeNull();
     const note = within(section).getByLabelText(/Fit notes/) as HTMLTextAreaElement;
     expect(note.maxLength).toBe(500);
   });
