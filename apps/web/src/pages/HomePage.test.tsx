@@ -8,14 +8,14 @@ import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
 import type { ApplicationListItem, AuthorizationPeriodWithJobs, CalendarResponse, EmploymentRecord } from "@dogear/shared";
 
 vi.mock("../lib/api", async () => ({
-  api: { getMe: vi.fn(), listApplications: vi.fn(), getCalendar: vi.fn(), getAuthorization: vi.fn(), createApplication: vi.fn() },
+  api: { getMe: vi.fn(), listApplications: vi.fn(), getCalendar: vi.fn(), getAuthorization: vi.fn(), createApplication: vi.fn(), getActivity: vi.fn() },
   ApiRequestError: (await vi.importActual<typeof import("../lib/api-client")>("../lib/api-client")).ApiRequestError,
 }));
 
 import { api } from "../lib/api";
 import { HomePage } from "./HomePage";
 
-const mocked = api as unknown as Record<"getMe" | "listApplications" | "getCalendar" | "getAuthorization", ReturnType<typeof vi.fn>>;
+const mocked = api as unknown as Record<"getMe" | "listApplications" | "getCalendar" | "getAuthorization" | "getActivity", ReturnType<typeof vi.fn>>;
 const local = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOString();
 const stamp = "2026-12-01T00:00:00.000Z";
 
@@ -87,6 +87,7 @@ function renderHome({ name = null, enabled = true, jobs = [], calendar = {}, per
   mocked.listApplications.mockResolvedValue({ applications: jobs, hasMore: false, nextCursor: null });
   mocked.getCalendar.mockResolvedValue({ ...emptyCalendar, ...calendar });
   mocked.getAuthorization.mockResolvedValue({ enabled, periods, setup: null });
+  mocked.getActivity.mockResolvedValue({ jobs: [], interviews: [] });
   const router = createMemoryRouter(
     [
       { path: "/", element: <HomePage /> },
@@ -478,5 +479,23 @@ describe("new-user Home", () => {
     expect(order).toEqual(["home-greeting", "home-start", "home-today", "home-opt"]);
     expect(document.querySelectorAll("[style]")).toHaveLength(0);
     expect(document.body.textContent).not.toMatch(/deadline/i);
+  });
+});
+
+describe("slice C: the Activity card on Home", () => {
+  it("comes after the OPT bar in the page (phone order), before Closing soon", async () => {
+    renderHome({ periods: [period()], jobs: [job({ id: "c1", company: "Contoso", currentStatus: "saved", closesOn: "2026-12-31" })] });
+    await waitFor(() => expect(optBar()).not.toBeNull());
+    await screen.findByRole("region", { name: "Activity" });
+    await screen.findByRole("region", { name: "Closing soon" });
+    const order = [...document.querySelectorAll(".home-greeting, .home-today, .home-opt, .home-activity, .home-closing")].map((el) => el.className.split(" ")[0]);
+    expect(order).toEqual(["home-greeting", "home-today", "home-opt", "home-activity", "home-closing"]);
+  });
+
+  it("a brand-new user sees the ghost chart, with no Analytics link", async () => {
+    renderHome();
+    const card = await screen.findByRole("region", { name: "Activity" });
+    await waitFor(() => expect(card.querySelector(".chart-baseline--dashed")).not.toBeNull());
+    expect(within(card).queryByRole("link")).toBeNull();
   });
 });

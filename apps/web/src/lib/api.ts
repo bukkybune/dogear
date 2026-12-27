@@ -1,4 +1,5 @@
 import type {
+  ActivityResponse,
   Application,
   CalendarCategory,
   CalendarColor,
@@ -154,6 +155,9 @@ export const api = {
 
   saveSetup: (input: SetupInput) =>
     client.request<AuthorizationSetup>("/authorization/setup", { method: "PUT", body: input }),
+
+  // Home's Activity chart: timestamps only, bucketed on the client.
+  getActivity: () => client.request<ActivityResponse>("/activity"),
 
   // Calendar: one range read, own events, categories and their colors.
   getCalendar: (from: string, to: string) => client.request<CalendarResponse>(`/calendar?from=${from}&to=${to}`),

@@ -22,6 +22,9 @@ export const queryClient = new QueryClient({
 export const queryKeys = {
   applications: ["applications"] as const,
   application: (id: string) => ["applications", id] as const,
+  // Under "applications", so every job change (which invalidates that key)
+  // refreshes the Activity chart too.
+  activity: ["applications", "activity"] as const,
   authorization: ["authorization"] as const,
   me: ["me"] as const,
   // Every calendar range starts with "calendar", so one invalidation refreshes them all.

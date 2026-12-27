@@ -8,6 +8,7 @@ import { greetingText, optBarModel, thingsText, todayLabel } from "../lib/home-v
 import { useMe } from "../lib/me";
 import { queryKeys } from "../lib/query";
 import { useNow } from "../lib/use-now";
+import { ActivityCard } from "./home/ActivityCard";
 import { ClosingSoon } from "./home/ClosingSoon";
 import { GetStarted } from "./home/GetStarted";
 import { OptBarCard, OptPlaceholder } from "./home/OptBarCard";
@@ -19,8 +20,7 @@ import { AddJobDialog } from "./tracker/AddJobDialog";
 // It reads what the other pages already load (the job list, the calendar
 // range, the authorization data) and derives everything for the user's own
 // today. The DOM is in phone order (greeting, Get started, Today, OPT bar,
-// Closing soon); on a wide screen Today sits on the left, and the space on
-// its right is kept for the Activity card (slice C).
+// Activity, Closing soon); on a wide screen Activity sits beside Today.
 export function HomePage() {
   const [adding, setAdding] = useState(false);
   const now = useNow();
@@ -90,6 +90,7 @@ export function HomePage() {
           noJobs={jobs.length === 0}
         />
         {bar ? <OptBarCard bar={bar} today={today} /> : optPlaceholder && <OptPlaceholder />}
+        <ActivityCard />
         <ClosingSoon jobs={closing} now={now} />
       </div>
     </div>

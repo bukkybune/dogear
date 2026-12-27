@@ -24,6 +24,8 @@
   --bar-closed: #8c7b66;
   /* Home OPT bar: how much of the period has passed. */
   --home-passed: #7d9466;
+  /* Activity chart, Saved line: 4.4:1 on the card (straw is too light for a line). */
+  --chart-saved: #9a6a1c;
 
   /* Errors. Red text 6.7:1 on the error box, border 4.5:1 on the card. */
   --error-text: #9f1d14;
@@ -5570,20 +5572,25 @@ dialog {
   color: var(--text-muted);
 }
 
+/* Desktop: Today and Activity side by side on the first row; the OPT bar and
+   Closing soon span the width below, in DOM order. Placed explicitly (no
+   template areas), so a card that is not shown leaves no empty row. */
 .home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-  grid-template-areas:
-    "today activity"
-    "opt opt"
-    "closing closing";
   gap: 20px;
   align-items: start;
 }
 
 .home-today {
-  grid-area: today;
+  grid-column: 1;
+  grid-row: 1;
   position: relative;
+}
+
+.home-activity {
+  grid-column: 2;
+  grid-row: 1;
 }
 
 /* Get started (new users), above the grid, with the same folded corner. */
@@ -5592,12 +5599,9 @@ dialog {
   margin-bottom: 20px;
 }
 
-.home-opt {
-  grid-area: opt;
-}
-
+.home-opt,
 .home-closing {
-  grid-area: closing;
+  grid-column: 1 / -1;
 }
 
 /* The small folded corner of the Today and Get started cards (a dog-ear). */
@@ -5916,14 +5920,19 @@ dialog {
   white-space: pre;
 }
 
-/* Phone and tablet: one column, in DOM order. */
+/* Phone and tablet: one column, in DOM order (Today, OPT bar, Activity,
+   Closing soon). */
 @media (max-width: 1100px) {
   .home-grid {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "today"
-      "opt"
-      "closing";
+  }
+
+  .home-today,
+  .home-activity,
+  .home-opt,
+  .home-closing {
+    grid-column: 1;
+    grid-row: auto;
   }
 }
 
@@ -5960,4 +5969,222 @@ dialog {
 
 .nowrap {
   white-space: nowrap;
+}
+
+/* --- Activity chart (Home, slice C) -------------------------------------------------
+   Home shows grouped bars: Saved (--chart-saved), Applied (--clay), Interviews
+   (--sage-text), always in that order in a group, with a count over each bar
+   and a legend in words. The line kind (kept for later) tells them apart by
+   line style and point shape. */
+.activity-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 6px;
+}
+
+.activity-head .home-card-title {
+  margin: 0;
+}
+
+.chart-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+  background: var(--card);
+  overflow: hidden;
+}
+
+.chart-switch button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 14px;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--text);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+.chart-switch button + button {
+  border-left: 1px solid var(--border);
+}
+
+.chart-switch button[aria-pressed="true"] {
+  font-weight: 700;
+  color: var(--toggle-active-fg);
+  background: var(--toggle-active-bg);
+}
+
+.chart-switch button:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: -2px;
+}
+
+/* No activity yet: the switch is shown, dimmed and disabled. */
+.chart-switch--dim {
+  opacity: 0.5;
+}
+
+.chart-switch--dim button {
+  cursor: default;
+}
+
+.chart {
+  min-width: 0;
+}
+
+.chart-svg {
+  display: block;
+  overflow: visible;
+}
+
+.chart-axis {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+}
+
+.chart-axis--faint {
+  stroke: var(--border);
+}
+
+.chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.chart-y-label,
+.chart-x-label {
+  fill: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+
+.chart-segment {
+  fill: none;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+}
+
+.chart-series--saved .chart-segment {
+  stroke: var(--chart-saved);
+}
+
+.chart-series--applied .chart-segment {
+  stroke: var(--clay);
+  stroke-dasharray: 7 5;
+}
+
+.chart-series--interviews .chart-segment {
+  stroke: var(--sage-text);
+  stroke-dasharray: 1 5;
+}
+
+.chart-point {
+  stroke-width: 1.75;
+}
+
+.chart-series--saved .chart-point {
+  fill: var(--card);
+  stroke: var(--chart-saved);
+}
+
+.chart-series--applied .chart-point {
+  fill: var(--clay);
+  stroke: var(--clay);
+}
+
+.chart-series--interviews .chart-point {
+  fill: var(--sage-text);
+  stroke: var(--sage-text);
+}
+
+.chart-bar--saved {
+  fill: var(--chart-saved);
+}
+
+.chart-bar--applied {
+  fill: var(--clay);
+}
+
+.chart-bar--interviews {
+  fill: var(--sage-text);
+}
+
+/* The count over a bar: primary ink, at least 11px. */
+.chart-count {
+  fill: var(--text);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.chart-legend-square {
+  display: inline-block;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.chart-legend-square--saved {
+  background: var(--chart-saved);
+}
+
+.chart-legend-square--applied {
+  background: var(--clay);
+}
+
+.chart-legend-square--interviews {
+  background: var(--sage-text);
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.chart-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.chart-legend-mark {
+  flex: none;
+  overflow: visible;
+}
+
+.chart-summary {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* Ghost: the shape of the chart, in a dashed box, before there is data. */
+.chart-ghost {
+  padding: 8px 12px 4px;
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-card);
+}
+
+/* Ghost: faint axis and gridlines, a dashed baseline, no bars. */
+.chart-grid--faint {
+  stroke: color-mix(in srgb, var(--border) 60%, var(--card));
+}
+
+.chart-baseline--dashed {
+  stroke: var(--border);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
 }

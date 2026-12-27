@@ -147,6 +147,15 @@ Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFo
 ### `DELETE /applications/:id`
 Hard delete; the timeline, interviews and Outreach links are removed by `ON DELETE CASCADE`, and in the same transaction the people it leaves with no job (and their touches) are deleted. People linked to another job stay. `204` with no body. `404` if not found, not yours, or already deleted.
 
+### `GET /activity`
+Home's Activity chart. Timestamps only, the caller's only (every query filters by the token's user id; events and interviews through their application). No query: any key (`userId`, say) is `400`.
+
+`200 { jobs: { createdAt, firstEventAt, appliedAt: string[] }[], interviews: string[] }`:
+- `jobs`: one per job, oldest created first, with no id or anything else about it: when it was added, its earliest status event's `occurredAt`, and the `occurredAt` of every `applied` event (oldest first).
+- `interviews`: `scheduledAt` of the caller's interviews up to now (never future ones), oldest first.
+
+The client buckets them in its own days with `activitySeries` in `packages/shared` `activity.ts`: Saved = each job once, on the day of its earliest event or creation; Applied = each job's earliest applied event; Interviews = interviews up to now. Week = Monday to Sunday, cut at today; Month = Monday-to-Sunday weeks inside the month, cut at its edges; All = one point per calendar month since the first activity. Nothing is stored.
+
 ### Interviews
 Scheduled interviews belong to an application. They are separate from status events: adding one does not change the status, does not create a timeline entry, and does not count as activity for `lastActivityAt`.
 
@@ -330,6 +339,7 @@ ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduled
 ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[], people: OutreachPerson[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
 ApplicationMatchResponse = { match: { kind: "link" | "similar", application: Application } | null }
+ActivityResponse = { jobs: { createdAt, firstEventAt, appliedAt: string[] }[], interviews: string[] }   // timestamps only
 Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, createdAt, updatedAt }
 OutreachPerson = { id, name, role, profileUrl, note, status, followUpOn, followUpSuggested, jobCount, touches: OutreachTouch[], createdAt, updatedAt }   // no userId; touches oldest first
 OutreachTouch = { id, kind, occurredOn, replied, note, createdAt }   // kind: connection_request | message | email | call

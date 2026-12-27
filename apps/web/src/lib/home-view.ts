@@ -8,6 +8,8 @@ import {
   stemSummary,
   stemWarningLevel,
   warningLevel,
+  type ActivityPoint,
+  type ActivityRange,
   type AuthorizationResponse,
   type CalendarDay,
   type GreetingPart,
@@ -146,4 +148,19 @@ export function todayLine(row: TodayRow, today: CalendarDay, now: Date): string 
   }
   const saved = row.days === 1 ? "Saved 1 day ago" : `Saved ${row.days} days ago`;
   return row.closesOn ? `${saved} · closing date ${formatDay(row.closesOn, now)}` : `${saved}, not applied yet`;
+}
+
+// The Activity chart's aria-label: every group and its non-zero values.
+// "Activity chart, this week. Mon: 1 saved. Tue: none. Wed: 1 interview."
+const RANGE_PHRASE: Record<ActivityRange, string> = { week: "this week", month: "this month", all: "all time" };
+export function activityAriaLabel(range: ActivityRange, points: readonly ActivityPoint[]): string {
+  const groups = points.map((p) => {
+    const parts = [
+      ...(p.saved ? [`${p.saved} saved`] : []),
+      ...(p.applied ? [`${p.applied} applied`] : []),
+      ...(p.interviews ? [p.interviews === 1 ? "1 interview" : `${p.interviews} interviews`] : []),
+    ];
+    return `${p.label}: ${parts.length ? parts.join(", ") : "none"}.`;
+  });
+  return [`Activity chart, ${RANGE_PHRASE[range]}.`, ...groups].join(" ");
 }
