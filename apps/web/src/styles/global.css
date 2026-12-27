@@ -23,9 +23,13 @@
   --bar-track: #e4d9c3;
   --bar-closed: #8c7b66;
   /* Home OPT bar: how much of the period has passed. */
-  --home-passed: #7d9466;
+  --home-passed: #687d55;
   /* Activity chart, Saved line: 4.4:1 on the card (straw is too light for a line). */
   --chart-saved: #9a6a1c;
+  /* Field outlines (inputs, selects, text areas, unselected chips, toggles,
+     the Settings switch, the Get started circle): the lightest brown with
+     3:1 on both the card (3.41:1) and the page (3.02:1). */
+  --field-border: #928472;
   /* Analytics stage and fit colors: each at least 3:1 on the card and on
      the bar track (Offer and Closed/Unknown darkened from #5e8f4a and #9c8b70,
      which were under 3:1 on the track). */
@@ -255,7 +259,7 @@ a {
   padding: 10px 12px;
   background: #fff;
   color: var(--text);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-input);
 }
 
@@ -788,7 +792,7 @@ td > .tag:first-child {
   padding: 4px 8px;
   color: var(--text);
   background: var(--page);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-input);
 }
 
@@ -883,7 +887,7 @@ td > .tag:first-child {
   padding: 9px 12px;
   color: var(--text);
   background: #fff;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-input);
 }
 
@@ -1744,7 +1748,7 @@ td > .tag:first-child {
   font-size: 0.9375rem;
   color: var(--text);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-button);
   cursor: pointer;
 }
@@ -1906,7 +1910,7 @@ td > .tag:first-child {
   padding: 9px 14px;
   color: var(--text);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-button);
 }
 
@@ -1924,7 +1928,7 @@ td > .tag:first-child {
   font-size: 0.9375rem;
   color: var(--text);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-button);
   cursor: pointer;
   list-style: none;
@@ -2042,7 +2046,7 @@ td > .tag:first-child {
 
 .view-toggle {
   display: inline-flex;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-button);
   background: var(--card);
   overflow: hidden;
@@ -2345,7 +2349,7 @@ td > .tag:first-child {
   height: 22px;
   color: var(--text-muted);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: 50%;
   pointer-events: none;
 }
@@ -2965,7 +2969,7 @@ td > .tag:first-child {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   margin-top: 6px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-input);
   overflow: hidden;
 }
@@ -3105,7 +3109,7 @@ td > .tag:first-child {
   font-weight: 700;
   color: var(--text);
   background: var(--bar-track);
-  border: 1px solid var(--bar-closed);
+  border: 1px solid var(--field-border);
   border-radius: 22px;
   cursor: pointer;
 }
@@ -3174,7 +3178,7 @@ td > .tag:first-child {
   gap: 12px;
   padding: 12px 14px;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-input);
   cursor: pointer;
 }
@@ -3871,7 +3875,7 @@ p.field-warning {
 .setup-tick-row {
   padding: 12px 14px;
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-input);
 }
 
@@ -5106,7 +5110,7 @@ dialog {
   font-size: 0.9375rem;
   color: var(--text);
   background: var(--card);
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-button);
   cursor: pointer;
 }
@@ -5701,7 +5705,7 @@ dialog {
 .setup-mark {
   flex: none;
   fill: none;
-  stroke: var(--border);
+  stroke: var(--field-border);
   stroke-width: 1.6;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -6048,7 +6052,7 @@ dialog {
 
 .chart-switch {
   display: inline-flex;
-  border: 1px solid var(--border);
+  border: 1px solid var(--field-border);
   border-radius: var(--radius-button);
   background: var(--card);
   overflow: hidden;
@@ -6609,6 +6613,12 @@ dialog {
 }
 
 /* --- Accessibility audit fixes ------------------------------------------------- */
+
+/* Placeholders in the muted text color (6.09:1 on the card). */
+::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
 
 /* "Skip to content": the first tab stop, shown only when focused. */
 .skip-link {
