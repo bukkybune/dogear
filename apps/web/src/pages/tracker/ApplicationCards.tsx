@@ -1,4 +1,5 @@
 import { daysSince, type ApplicationListItem } from "@dogear/shared";
+import { rememberOpener } from "../../lib/focus-return";
 import { Link, useLocation } from "react-router";
 import { formatDaysAgo } from "../../lib/dates";
 import { formatInterviewTime, upcomingNextInterview } from "../../lib/interviews";
@@ -18,7 +19,12 @@ export function ApplicationCards({ applications, now }: { applications: Applicat
         const next = upcomingNextInterview(a, now);
         return (
           <li key={a.id}>
-            <Link to={{ pathname: `/tracker/${a.id}`, search }} className="job-card">
+            <Link
+              to={{ pathname: `/tracker/${a.id}`, search }}
+              className="job-card"
+              data-focus-key={`row:${a.id}`}
+              onClick={() => rememberOpener(`row:${a.id}`)}
+            >
               <span className="job-card-top">
                 <span className="job-card-role">{a.roleTitle}</span>
                 <span className={`status-pill status-pill--${a.currentStatus}`}>{STATUS_LABELS[a.currentStatus]}</span>

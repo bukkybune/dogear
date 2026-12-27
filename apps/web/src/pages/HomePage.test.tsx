@@ -499,3 +499,19 @@ describe("slice C: the Activity card on Home", () => {
     expect(within(card).queryByRole("link")).toBeNull();
   });
 });
+
+describe("focus keys (for returning focus after the drawer closes)", () => {
+  it("Today rows and Closing soon chips carry a focus key", async () => {
+    renderHome({ jobs: [job({ id: "f", nextFollowUpOn: "2026-12-24" }), job({ id: "c1", company: "Contoso", currentStatus: "saved", closesOn: "2026-12-31" })] });
+    const card = await today();
+    const row = await within(card).findAllByRole("link");
+    expect(row[0]!.getAttribute("data-focus-key")).toMatch(/^today:/);
+    const chips = await screen.findByRole("region", { name: "Closing soon" });
+    expect(within(chips).getAllByRole("link")[0]!.getAttribute("data-focus-key")).toBe("closing:c1");
+  });
+
+  it("the greeting h1 can take focus from code (tabindex -1)", async () => {
+    renderHome();
+    expect((await screen.findByRole("heading", { level: 1 })).getAttribute("tabindex")).toBe("-1");
+  });
+});

@@ -19,6 +19,7 @@ import { api } from "../../lib/api";
 import { PendingDeleteProvider } from "../../lib/pending-delete";
 import { ToastProvider } from "../../lib/toast";
 import { ApplicationDrawer } from "./ApplicationDrawer";
+import { rememberOpener } from "../../lib/focus-return";
 
 const job: ApplicationWithTimeline = {
   id: "job1",
@@ -228,5 +229,104 @@ describe("opened from Home", () => {
     await screen.findByRole("heading", { name: "Outreach" });
     act(() => clickOutside(drawer()));
     await waitFor(() => expect(router.state.location.pathname).toBe("/tracker"));
+  });
+});
+
+// --- Focus after the drawer closes ---------------------------------------------
+// Back to the row, chip or card that opened it; when there is none (opened
+// from a URL, or after Delete job), to the page's h1.
+
+function renderWithPages(state: object | null) {
+  const mockedApi = api as unknown as { getApplication: ReturnType<typeof vi.fn>; getMe: ReturnType<typeof vi.fn> };
+  mockedApi.getApplication.mockResolvedValue(structuredClone(job));
+  mockedApi.getMe.mockResolvedValue({ id: "u", email: null, profile: { name: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } });
+  const drawerPage = (
+    <ToastProvider>
+      <PendingDeleteProvider>
+        <h1 tabIndex={-1}>Tracker</h1>
+        <a href="/tracker/job1" data-focus-key="card:job1">
+          Backend Engineer
+        </a>
+        <ApplicationDrawer />
+      </PendingDeleteProvider>
+    </ToastProvider>
+  );
+  const router = createMemoryRouter(
+    [
+      {
+        path: "/",
+        element: (
+          <>
+            <h1 tabIndex={-1}>Home</h1>
+            <a href="/tracker/job1" data-focus-key="today:job1">
+              Backend Engineer row
+            </a>
+          </>
+        ),
+      },
+      {
+        path: "/tracker",
+        element: (
+          <>
+            <h1 tabIndex={-1}>Tracker</h1>
+            <a href="/tracker/job1" data-focus-key="card:job1">
+              Backend Engineer
+            </a>
+          </>
+        ),
+      },
+      { path: "/tracker/:id", element: drawerPage },
+    ],
+    { initialEntries: [{ pathname: "/tracker/job1", state }] },
+  );
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  return router;
+}
+const closeWith = {
+  "the × button": () => fireEvent.click(within(drawer()).getAllByRole("button", { name: "Close" })[0]!),
+  Escape: () => fireEvent(drawer(), new Event("cancel", { cancelable: true })),
+  "a click outside": () => clickOutside(drawer()),
+};
+
+describe("focus after the job drawer closes", () => {
+  for (const [how, close] of Object.entries(closeWith)) {
+    it(`opened from a Home row, closed with ${how}: focus goes back to that row`, async () => {
+      rememberOpener("today:job1");
+      const router = renderWithPages({ from: "home" });
+      await screen.findByRole("heading", { name: "Outreach" });
+      act(() => close());
+      await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+      await waitFor(() => expect(document.activeElement?.textContent).toBe("Backend Engineer row"));
+    });
+  }
+
+  it("opened from a Tracker card: focus goes back to the card", async () => {
+    rememberOpener("card:job1");
+    const router = renderWithPages(null);
+    await screen.findByRole("heading", { name: "Outreach" });
+    act(() => closeWith.Escape());
+    await waitFor(() => expect(router.state.location.pathname).toBe("/tracker"));
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Backend Engineer"));
+  });
+
+  it("opened from a URL (nothing remembered): focus goes to the page's h1", async () => {
+    const router = renderWithPages(null);
+    await screen.findByRole("heading", { name: "Outreach" });
+    act(() => closeWith["the × button"]());
+    await waitFor(() => expect(router.state.location.pathname).toBe("/tracker"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Tracker" })));
+  });
+
+  it("after Delete job: focus goes to the page's h1, even when a card was remembered", async () => {
+    rememberOpener("card:job1");
+    const router = renderWithPages(null);
+    await screen.findByRole("heading", { name: "Outreach" });
+    fireEvent.click(screen.getByRole("button", { name: "Delete job" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/tracker"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Tracker" })));
   });
 });

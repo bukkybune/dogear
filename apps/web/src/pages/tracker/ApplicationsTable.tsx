@@ -1,4 +1,5 @@
 import { APPLICATION_STATUSES, daysSince, isNoReply, type ApplicationListItem, type ApplicationStatus } from "@dogear/shared";
+import { rememberOpener } from "../../lib/focus-return";
 import { Link, useLocation } from "react-router";
 import { formatDay, formatDaysAgo } from "../../lib/dates";
 import { formatInterviewTime, upcomingNextInterview } from "../../lib/interviews";
@@ -37,7 +38,9 @@ export function ApplicationsTable({
             <tr key={a.id}>
               <th scope="row" className="jobs-role">
                 {/* A real link: keyboard, middle-click, and "open in new tab" all work. */}
-                <Link to={{ pathname: `/tracker/${a.id}`, search }}>{a.roleTitle}</Link>
+                <Link to={{ pathname: `/tracker/${a.id}`, search }} data-focus-key={`row:${a.id}`} onClick={() => rememberOpener(`row:${a.id}`)}>
+                  {a.roleTitle}
+                </Link>
               </th>
               <td>{a.company}</td>
               <td>

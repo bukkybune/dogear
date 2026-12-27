@@ -226,3 +226,11 @@ describe("the people tag", () => {
     expect(screen.queryByText("0 people")).toBeNull();
   });
 });
+
+describe("accessibility (audit fixes)", () => {
+  it("each card's title link is a focus key, so the drawer can return focus to it", async () => {
+    renderBoard();
+    const link = (await screen.findAllByRole("link"))[0]!;
+    expect(link.getAttribute("data-focus-key")).toMatch(/^card:/);
+  });
+});

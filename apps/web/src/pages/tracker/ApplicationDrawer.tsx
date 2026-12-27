@@ -24,6 +24,7 @@ import { defaultDayFor, planStatusSave } from "../../lib/status-save";
 import { CLOSE_REASON_LABELS, FIT_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
 import { useMe } from "../../lib/me";
 import { useReportUnsaved, UnsavedChangesProvider } from "../../lib/unsaved";
+import { returnFocusAfterClose } from "../../lib/focus-return";
 import { FormError } from "../FormError";
 import { FitChoice } from "./FitChoice";
 import { InterviewsSection } from "./InterviewsSection";
@@ -40,7 +41,13 @@ export function ApplicationDrawer() {
   const { search, state } = useLocation();
   const fromHome = (state as { from?: unknown } | null)?.from === "home";
   const { data, isPending, isError, error } = useApplication(id);
-  const close = () => (fromHome ? navigate("/") : navigate({ pathname: "/tracker", search }));
+  // Every way of closing returns focus to the row, chip or card that opened
+  // the drawer (or the page's h1 when there is none, or after Delete job).
+  const close = (options?: { toHeading?: boolean }) => {
+    if (fromHome) navigate("/");
+    else navigate({ pathname: "/tracker", search });
+    returnFocusAfterClose(options);
+  };
 
   // Forms in the drawer report unsaved changes; closing (Escape, ×, a click
   // on the dimmed area) asks first instead of throwing them away.
@@ -58,7 +65,7 @@ export function ApplicationDrawer() {
 
   const title = data ? data.roleTitle : isError ? "Job not found" : "Loading…";
   return (
-    <Dialog open onClose={close} title={title} subtitle={data?.company} variant="drawer" dismissOnBackdrop beforeClose={beforeClose}>
+    <Dialog open onClose={() => close()} title={title} subtitle={data?.company} variant="drawer" dismissOnBackdrop beforeClose={beforeClose}>
       {isPending && (
         <p className="muted" role="status">
           Loading…
@@ -71,7 +78,7 @@ export function ApplicationDrawer() {
             : `Could not load this job. ${error.message}`}
         </p>
       )}
-      <UnsavedChangesProvider value={report}>{data && <DrawerBody application={data} onDeleted={close} />}</UnsavedChangesProvider>
+      <UnsavedChangesProvider value={report}>{data && <DrawerBody application={data} onDeleted={() => close({ toHeading: true })} />}</UnsavedChangesProvider>
       <Dialog open={confirmingClose} onClose={() => setConfirmingClose(false)} title="Discard your changes?">
         <p>Some changes in this job are not saved.</p>
         <div className="form-actions">

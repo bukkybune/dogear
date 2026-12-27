@@ -4,7 +4,8 @@ import type { ReactNode } from "react";
 export function PageHeader({ title, actions }: { title: string; actions?: ReactNode }) {
   return (
     <header className="page-header">
-      <h1>{title}</h1>
+      {/* tabIndex -1: focus can be sent here from code (e.g. when a drawer closes). */}
+      <h1 tabIndex={-1}>{title}</h1>
       {actions && <div className="page-actions">{actions}</div>}
     </header>
   );

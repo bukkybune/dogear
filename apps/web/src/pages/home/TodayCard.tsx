@@ -2,6 +2,7 @@ import { useId } from "react";
 import { Link } from "react-router";
 import type { CalendarDay, TodayResult } from "@dogear/shared";
 import { TODAY_TAGS, todayLine, todayTitle } from "../../lib/home-view";
+import { rememberOpener } from "../../lib/focus-return";
 
 // The marker that makes the drawer return to Home when it closes.
 export const FROM_HOME = { from: "home" } as const;
@@ -44,7 +45,13 @@ export function TodayCard({
         <ul className="today-list">
           {result.rows.map((row) => (
             <li key={row.key}>
-              <Link className="today-row" to={`/tracker/${row.applicationId}`} state={FROM_HOME}>
+              <Link
+                className="today-row"
+                to={`/tracker/${row.applicationId}`}
+                state={FROM_HOME}
+                data-focus-key={`today:${row.key}`}
+                onClick={() => rememberOpener(`today:${row.key}`)}
+              >
                 {/* Spaces between the parts, so the link's name reads as words. */}
                 <span className={`today-tag today-tag--${row.kind}`}>{TODAY_TAGS[row.kind]}</span>{" "}
                 <span className="today-text">

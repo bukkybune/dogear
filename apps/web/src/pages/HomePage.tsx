@@ -64,7 +64,7 @@ export function HomePage() {
     <div className="home-page">
       {/* No Add job button here: the Get started card has one for new users. */}
       <header className="home-greeting">
-        <h1>{greetingText(greetingPart(now.getHours()), name)}</h1>
+        <h1 tabIndex={-1}>{greetingText(greetingPart(now.getHours()), name)}</h1>
         <p className="home-sub">
           {todayLabel(now)}
           {!loading && result.total > 0 && ` · ${thingsText(result.total)}`}

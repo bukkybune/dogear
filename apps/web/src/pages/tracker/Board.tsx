@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { rememberOpener } from "../../lib/focus-return";
 import {
   draggable,
   dropTargetForElements,
@@ -403,11 +404,13 @@ export function BoardCard({
           <Link
             to={{ pathname: `/tracker/${a.id}`, search }}
             className="board-card-role"
+            data-focus-key={`card:${a.id}`}
             // The card is what drags; the link must not start its own URL drag.
             draggable={false}
             onClick={(event) => {
               // The click some browsers fire on release after a drop.
-              if (clickGuard?.shouldBlockClick()) event.preventDefault();
+              if (clickGuard?.shouldBlockClick()) return event.preventDefault();
+              rememberOpener(`card:${a.id}`);
             }}
           >
             {a.roleTitle}
