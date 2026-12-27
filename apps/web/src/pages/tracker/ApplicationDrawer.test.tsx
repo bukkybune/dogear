@@ -71,6 +71,7 @@ describe("the job drawer", () => {
       (s) => s.querySelector("h3")?.textContent ?? s.textContent?.trim().split("\n")[0]?.slice(0, 10),
     );
     expect(sections).toEqual(["Details", "Status", "Outreach", "Interviews", "Timeline", "Delete job"]);
+    expect(screen.queryByText("You can undo for a few seconds.")).toBeNull(); // copy sweep
   });
 });
 

@@ -166,7 +166,7 @@ describe("the student path (the mockup's four dialogs)", () => {
     click("Next");
     expect(eyebrow()).toBe("Step 3 of 3 · Still a student");
     expect(heading()).toBe("CPT or pre-completion OPT?");
-    expect(within(dialog()).getByText("Both happen while you study. Neither has an unemployment counter. Tick what you have, and add the details next.")).toBeTruthy();
+    expect(within(dialog()).getByText("Tick what you have, and add the details next.")).toBeTruthy();
     expect((within(dialog()).getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(tick("I have CPT"));
     fireEvent.click(tick("I have pre-completion OPT"));

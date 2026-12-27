@@ -489,7 +489,7 @@ describe("jobs saved on CPT or Other before stage 3 stay visible and removable",
       openEdit();
       const edit = screen.getByRole("dialog", { name: "Edit period" });
       expect(within(edit).getByText(employer, { selector: "strong" })).toBeTruthy();
-      expect(within(edit).getByText("Saved before jobs were only for OPT and STEM OPT. Not counted.")).toBeTruthy();
+      expect(within(edit).getByText("Not counted.")).toBeTruthy();
       fireEvent.click(within(edit).getByRole("button", { name: `Edit ${employer}` }));
       const job = screen.getByRole("dialog", { name: "Edit job" });
       expect(within(job).getByRole("button", { name: "Delete job" })).toBeTruthy();
@@ -524,7 +524,7 @@ describe("rules dialog: the stage 3 rows", () => {
     const dialog = screen.getByRole("dialog", { name: "What counts toward unemployment days" });
     const row = (text: string) => within(dialog).getByText(text).closest("li")!;
     expect(row("One year or more of full-time CPT ends your eligibility for OPT at the same degree level.").textContent).not.toMatch(/confirmed|choice/i);
-    expect(row("Dogear does not add part-time CPT to the full-time total. Ask your DSO if part-time CPT affects your OPT.").textContent).toContain(
+    expect(row("Ask your DSO if part-time CPT affects your OPT.").textContent).toContain(
       "Not confirmed by an official source. Ask your DSO.",
     );
     expect(row("Dogear counts a year of full-time CPT as 365 days, and says “Getting close” from 274 days.").textContent).toContain(
@@ -577,7 +577,7 @@ describe("Part A: months of OPT left after pre-completion OPT (docs/mockups/Add 
     expect(within(dialog).getByText(HINT)).toBeTruthy();
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
     expect(field(dialog, "End date").value).toBe("2027-04-02"); // Feb 1 + 61 days - 1
-    expect(helpOf(dialog, "End date")).toBe("Suggested from the months left. Change it if your EAD card says otherwise.");
+    expect(helpOf(dialog, "End date")).toBe("Check your EAD card. It can be shorter."); // copy sweep
     expect(within(dialog).queryByText(TOO_LONG)).toBeNull();
   });
 
@@ -680,7 +680,7 @@ describe("audit: the OPT form's limit help once a STEM period exists", () => {
     renderPage();
     const dialog = await pick("OPT");
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-02-01" } });
-    expect(helpOf(dialog, "Unemployment limit")).toBe("Set from the type.");
+    expect(helpOf(dialog, "Unemployment limit")).toBeUndefined();
   });
 });
 

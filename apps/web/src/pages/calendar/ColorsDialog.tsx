@@ -75,7 +75,7 @@ export function ColorsDialog({
   actions: Actions;
 }) {
   return (
-    <Dialog open={open} onClose={onClose} title="Calendar colors" subtitle="Pick a color for each kind of item. It changes everywhere on the calendar.">
+    <Dialog open={open} onClose={onClose} title="Calendar colors" subtitle="Pick a color for each kind of item.">
       <ColorsEditor categories={categories} showAuthorization={showAuthorization} actions={actions} onDone={onClose} />
     </Dialog>
   );

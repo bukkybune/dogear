@@ -69,17 +69,17 @@ function describeError(error: unknown, fallback: string): { fields: FieldErrors;
   return { fields: {}, message: error instanceof Error ? error.message : fallback };
 }
 
-const STEM_TOTAL_HELP = ` It becomes ${AUTHORIZATION_RULES.stemOpt.aggregateLimitDays} in total once you add STEM OPT.`;
+const STEM_TOTAL_HELP = `It becomes ${AUTHORIZATION_RULES.stemOpt.aggregateLimitDays} in total once you add STEM OPT.`;
 
 const LIMIT_TEXT: Record<AuthorizationType, { value: string; help: string }> = {
-  opt: { value: `${AUTHORIZATION_RULES.opt.unemploymentLimitDays} days`, help: "Set from the type." },
+  opt: { value: `${AUTHORIZATION_RULES.opt.unemploymentLimitDays} days`, help: "" },
   stem_opt: {
     value: `${AUTHORIZATION_RULES.stemOpt.aggregateLimitDays} days in total`,
-    help: "Set from the type. Includes the days used on your OPT.",
+    help: "Includes the days used on your OPT.",
   },
-  cpt: { value: "No unemployment counter", help: "Set from the type." },
-  other: { value: "No unemployment counter", help: "Set from the type." },
-  pre_completion_opt: { value: "No unemployment counter", help: "Set from the type." },
+  cpt: { value: "No unemployment counter", help: "" },
+  other: { value: "No unemployment counter", help: "" },
+  pre_completion_opt: { value: "No unemployment counter", help: "" },
 };
 
 // --- Period -----------------------------------------------------------------
@@ -468,11 +468,9 @@ function PeriodForm({
   const endHelp =
     type === "cpt"
       ? "Use the end date on your I-20."
-      : monthsLeft && endSuggested && endDate
-        ? "Suggested from the months left. Change it if your EAD card says otherwise."
-        : (endSuggested || monthsLeft) && endDate
-          ? "Check your EAD card. It can be shorter."
-          : undefined;
+      : (endSuggested || monthsLeft) && endDate
+        ? "Check your EAD card. It can be shorter."
+        : undefined;
   const scheduleHelp = SCHEDULE_HELP[type];
 
   return (
@@ -554,7 +552,7 @@ function PeriodForm({
         </fieldset>
       )}
 
-      <Field label="Unemployment limit" help={limitHelp} wide>
+      <Field label="Unemployment limit" help={limitHelp || undefined} wide>
         <input readOnly className="auth-readonly" value={LIMIT_TEXT[type].value} />
       </Field>
 
@@ -683,7 +681,7 @@ export function JobForm({
   extraHelp,
   periods = [],
 }: {
-  // Every period, for "Counted on your OPT period too." (shared jobs).
+  // Every period (shared jobs count on each OPT and STEM OPT period they touch).
   periods?: AuthorizationPeriodWithJobs[];
   state: JobDialogState;
   onDone: () => void;
@@ -966,7 +964,7 @@ const RULE_TEXT: { key: keyof typeof RULE_BASIS; text: string }[] = [
   { key: "cptOnI20", text: "CPT shows on your I-20 with the employer, the dates, and whether it is full-time or part-time." },
   { key: "cptFullTimeDefinition", text: "Full-time CPT is more than 20 hours a week. Part-time is 20 hours or less." },
   { key: "cptFullTimeYearEndsOpt", text: "One year or more of full-time CPT ends your eligibility for OPT at the same degree level." },
-  { key: "cptPartTimeNotAdded", text: "Dogear does not add part-time CPT to the full-time total. Ask your DSO if part-time CPT affects your OPT." },
+  { key: "cptPartTimeNotAdded", text: "Ask your DSO if part-time CPT affects your OPT." },
   { key: "cptYearDays", text: "Dogear counts a year of full-time CPT as 365 days, and says “Getting close” from 274 days." },
   {
     key: "preCompletionDeducted",

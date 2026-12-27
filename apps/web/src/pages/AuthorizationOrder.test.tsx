@@ -282,14 +282,11 @@ describe("the timeline: around today by default, with 'Show everything'", () => 
 });
 
 describe("the empty state's intro", () => {
-  it("says the counter is for OPT and STEM OPT", async () => {
+  it("has no explanatory paragraph (copy sweep)", async () => {
     server = { enabled: true, setup: SKIPPED, periods: [] };
     renderPage();
-    expect(
-      await screen.findByText(
-        "If you are on OPT or STEM OPT, Dogear keeps a running estimate of your unemployment days. You can track CPT and pre-completion OPT here too.",
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Nothing here yet." })).toBeTruthy();
+    expect(screen.queryByText(/Dogear keeps a running estimate/)).toBeNull();
   });
 });
 

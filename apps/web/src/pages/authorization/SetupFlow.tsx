@@ -40,7 +40,7 @@ import { scheduleNoteText } from "./PeriodCards";
 type FieldErrors = Partial<Record<string, string>>;
 
 // Stage 3: students may have CPT or pre-completion OPT; both are periods.
-export const STUDENT_CPT_LINE = "If you have CPT or pre-completion OPT, add it as a period. Neither has an unemployment counter.";
+export const STUDENT_CPT_LINE = "If you have CPT or pre-completion OPT, add it as a period.";
 
 const OPTIONS: { value: AuthorizationSituation; label: string; comingSoon?: boolean }[] = [
   { value: "student", label: "I'm still a student" },
@@ -612,7 +612,7 @@ export function SetupFlow({
         }}
       >
         <p className="auth-small setup-intro">
-          Both happen while you study. Neither has an unemployment counter. Tick what you have, and add the details next.
+          Tick what you have, and add the details next.
         </p>
         <fieldset className="setup-options">
           <legend className="visually-hidden">CPT or pre-completion OPT?</legend>
@@ -850,7 +850,7 @@ export function SetupFlow({
             Copy both dates from your card. Counting starts on the start date, and weekends count.
           </p>
           <p className="form-wide setup-note">
-            This adds your OPT period. Dogear shows days without a job as an estimate. Confirm with your DSO.
+            Dogear shows days without a job as an estimate. Confirm with your DSO.
           </p>
           {errorBlock}
           <Actions onBack={back} saving={saving} saveLabel="Save and see my timeline" />

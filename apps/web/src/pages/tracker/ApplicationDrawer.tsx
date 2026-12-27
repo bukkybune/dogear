@@ -153,7 +153,6 @@ function DrawerBody({
         <button type="button" className="button-danger" onClick={handleDelete}>
           Delete job
         </button>
-        <p className="muted field-hint">You can undo for a few seconds.</p>
       </section>
     </div>
   );

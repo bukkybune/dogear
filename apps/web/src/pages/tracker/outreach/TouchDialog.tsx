@@ -110,7 +110,7 @@ function TouchForm({ person, onDone }: { person: OutreachPerson; onDone: () => v
       <div className="form-wide touch-followup">
         {changing ? (
           <div className="outreach-date-field">
-            <Field label="Follow up on" hint="Optional" help="Suggested. You can change it." error={fieldErrors.followUpOn}>
+            <Field label="Follow up on" hint="Optional" error={fieldErrors.followUpOn}>
               <input type="date" value={followUp} onChange={(e) => changeFollowUp(e.target.value)} />
             </Field>
             {followUp && (

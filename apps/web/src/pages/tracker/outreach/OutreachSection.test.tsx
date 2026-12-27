@@ -488,7 +488,7 @@ describe("logging a touch", () => {
     await user.click(within(dialog).getByRole("button", { name: "Change the follow-up date" }));
     const followUp = within(dialog).getByLabelText(/^Follow up on/) as HTMLInputElement;
     expect(followUp.value).toBe("2026-12-29");
-    expect(within(dialog).getByText("Suggested. You can change it.")).toBeTruthy();
+    expect(within(dialog).queryByText("Suggested. You can change it.")).toBeNull(); // copy sweep
     expect(within(dialog).getByRole("button", { name: "Clear the follow-up date" })).toBeTruthy();
     fireEvent.change(followUp, { target: { value: "2027-01-05" } });
     await act(async () => {

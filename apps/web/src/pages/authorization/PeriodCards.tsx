@@ -409,7 +409,7 @@ export const SCHEDULE_TEXT: Record<WorkSchedule, string> = { full_time: "Full-ti
 
 // Jobs saved on a CPT or Other period before jobs were limited to OPT and
 // STEM OPT: kept and shown in that period's Edit dialog, never counted.
-export const OLD_JOBS_NOTE = "Saved before jobs were only for OPT and STEM OPT. Not counted.";
+export const OLD_JOBS_NOTE = "Not counted.";
 
 const dayOrOpen = (day: CalendarDay | null) => (day === null ? "no end date" : formatLegalDay(day));
 

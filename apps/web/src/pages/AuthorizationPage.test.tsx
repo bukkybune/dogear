@@ -143,7 +143,8 @@ describe("empty state", () => {
     renderPage();
     expect(await screen.findByText("Nothing here yet.")).toBeTruthy();
     expect(screen.getByText(ESTIMATE_NOTE)).toBeTruthy();
-    expect(screen.getByText("You can bring this page back any time from Settings.")).toBeTruthy();
+    expect(screen.queryByText(/You can bring this page back/)).toBeNull(); // copy sweep
+    expect(screen.getByRole("button", { name: "Answer a few questions instead" })).toBeTruthy();
     expect(screen.getAllByRole("listitem").map((li) => li.querySelector(".auth-type")?.textContent)).toEqual([
       "OPT",
       "STEM OPT",
@@ -344,13 +345,13 @@ describe("Add a period form: end date suggestion and hints", () => {
 
   it("mentions the STEM total in the limit help only near the OPT end", async () => {
     const dialog = await openPeriodForm();
-    const help = () => field(dialog, "Unemployment limit").closest("label")!.querySelector(".field-help")!.textContent;
+    const help = () => field(dialog, "Unemployment limit").closest("label")!.querySelector(".field-help")?.textContent;
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-10-01" } }); // ends Sep 30, 2027
-    expect(help()).toBe("Set from the type.");
+    expect(help()).toBeUndefined();
     fireEvent.change(field(dialog, "End date"), { target: { value: "2027-04-19" } }); // 120 days away: not yet
-    expect(help()).toBe("Set from the type.");
+    expect(help()).toBeUndefined();
     fireEvent.change(field(dialog, "End date"), { target: { value: "2027-03-20" } }); // 90 days away
-    expect(help()).toBe("Set from the type. It becomes 150 in total once you add STEM OPT.");
+    expect(help()).toBe("It becomes 150 in total once you add STEM OPT.");
   });
 });
 
@@ -652,7 +653,7 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
   });
 
   it("still a student: the saved panel says CPT and pre-completion OPT go in as periods (step 3 asks in the survey)", async () => {
-    const LINE = "If you have CPT or pre-completion OPT, add it as a period. Neither has an unemployment counter.";
+    const LINE = "If you have CPT or pre-completion OPT, add it as a period.";
     renderPage();
     await choose("I'm still a student");
     expect(within(screen.getByRole("dialog")).queryByText(LINE)).toBeNull();
@@ -693,7 +694,7 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     fireEvent.change(dateField("Start date"), { target: { value: "2026-10-01" } });
     expect(dateField("End date").value).toBe("2027-09-30");
     expect(screen.getByText("Check your EAD card. It can be shorter.")).toBeTruthy();
-    expect(screen.getByText("This adds your OPT period. Dogear shows days without a job as an estimate. Confirm with your DSO.")).toBeTruthy();
+    expect(screen.getByText("Dogear shows days without a job as an estimate. Confirm with your DSO.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Save and see my timeline" }));
     await waitFor(() => expect(mocked.saveSetup).toHaveBeenCalledWith({ situation: "have_ead" }));
     expect(mocked.createPeriod).toHaveBeenCalledWith({ type: "opt", startDate: "2026-10-01", endDate: "2027-09-30", note: null });

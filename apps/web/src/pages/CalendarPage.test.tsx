@@ -494,6 +494,9 @@ describe("Calendar colors", () => {
     renderPage();
     await grid();
     const dialog = await openColors();
+    // Copy sweep: the subtitle keeps only its first sentence.
+    expect(within(dialog).getByText("Pick a color for each kind of item.")).toBeTruthy();
+    expect(within(dialog).queryByText(/It changes everywhere on the calendar/)).toBeNull();
     const interviews = row(dialog, "Interviews");
     expect(interviews.textContent).toContain("Built in");
     expect(row(dialog, "Authorization dates").textContent).toContain("Built in, estimates");

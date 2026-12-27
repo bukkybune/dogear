@@ -22,8 +22,8 @@ export const showsJobsStep = (period: { type: string; startDate: CalendarDay }, 
 
 
 type Choice = "yes" | "no" | "later";
-const CHOICES: { value: Choice; label: string; sub: string }[] = [
-  { value: "yes", label: "Yes, I'll add my jobs now", sub: "One at a time. You can add more later." },
+const CHOICES: { value: Choice; label: string; sub?: string }[] = [
+  { value: "yes", label: "Yes, I'll add my jobs now" },
   { value: "no", label: "No, I wasn't working", sub: "Every day in this period counts." },
   { value: "later", label: "I'll add them later", sub: "Every day counts until you add your jobs." },
 ];
@@ -142,7 +142,7 @@ export function JobsStepDialog({
               />
               <span className="setup-option-text">
                 <span className="setup-option-label">{option.label}</span>
-                <span className="auth-small">{option.sub}</span>
+                {option.sub && <span className="auth-small">{option.sub}</span>}
               </span>
             </label>
           ))}

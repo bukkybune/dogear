@@ -142,7 +142,7 @@ describe("step 1: Add period form with STEM OPT", () => {
     expect(within(dialog).getByText("STEM OPT", { selector: ".auth-type" })).toBeTruthy();
     const limit = field(dialog, "Unemployment limit");
     expect(limit.value).toBe("150 days in total");
-    expect(limit.closest("label")!.querySelector(".field-help")!.textContent).toBe("Set from the type. Includes the days used on your OPT.");
+    expect(limit.closest("label")!.querySelector(".field-help")!.textContent).toBe("Includes the days used on your OPT.");
   });
 
   it("asks for the days used before STEM (STEM only), with the DSO help; empty is saved as not known", async () => {
@@ -585,7 +585,7 @@ describe("step 3: 'Did you work during this period?' after adding a period (toda
     expect(step.textContent).toContain("Days without a job count toward your 90 days. If you had a job, add it now.");
     const choices = within(step).getAllByRole("radio").map((r) => r.closest("label")!.textContent);
     expect(choices).toEqual([
-      "Yes, I'll add my jobs nowOne at a time. You can add more later.",
+      "Yes, I'll add my jobs now",
       "No, I wasn't workingEvery day in this period counts.",
       "I'll add them laterEvery day counts until you add your jobs.",
     ]);

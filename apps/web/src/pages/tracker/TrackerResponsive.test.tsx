@@ -348,6 +348,7 @@ describe("the empty Tracker", () => {
       emulateWidth(width);
       renderTracker();
       expect(await screen.findByText("No jobs yet")).toBeTruthy();
+      expect(screen.queryByText(/Use Add job at the top/)).toBeNull(); // copy sweep
       expect(document.querySelector(".board, .stage-list")).toBeNull();
       cleanup();
     }

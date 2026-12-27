@@ -287,10 +287,6 @@ export function AuthorizationPage() {
         ) : (
         <section className="panel auth-empty" aria-labelledby="auth-empty-title">
           <h2 id="auth-empty-title">Nothing here yet.</h2>
-          <p>
-            If you are on OPT or STEM OPT, Dogear keeps a running estimate of your unemployment days. You can track CPT and
-            pre-completion OPT here too.
-          </p>
           <div className="auth-empty-actions">
             <button type="button" className="button-primary" onClick={() => addPeriod()}>
               + Add a period
@@ -300,7 +296,6 @@ export function AuthorizationPage() {
             </button>
           </div>
           <p className="auth-small auth-empty-help">
-            You can bring this page back any time from Settings.{" "}
             <button type="button" className="link-button" onClick={openSetup}>
               Answer a few questions instead
             </button>

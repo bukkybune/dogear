@@ -81,7 +81,7 @@ describe("Settings: Your name", () => {
     renderSettings();
     const input = (await screen.findByLabelText(/^Your name/)) as HTMLInputElement;
     expect(input.value).toBe("");
-    expect(screen.getByText("Message templates sign off with it.")).toBeTruthy();
+    expect(screen.queryByText("Message templates sign off with it.")).toBeNull(); // copy sweep
     fireEvent.change(input, { target: { value: "  Sam Rivera " } });
     fireEvent.click(screen.getByRole("button", { name: "Save name" }));
     await waitFor(() => expect(mocked.updateMe).toHaveBeenLastCalledWith({ name: "Sam Rivera" }));
@@ -236,7 +236,7 @@ describe("Settings by width (slice 5)", () => {
     expect(row.className).toContain("settings-row--switch");
     expect(row.querySelector(".settings-label")!.textContent).toBe("Show Authorization");
     expect(row.querySelector(".settings-help")!.textContent).toBe(
-      "Track OPT periods and an estimate of your unemployment days. Hiding it keeps your data.",
+      "Hiding it keeps your data.",
     );
     const phone = inQuery(PHONE);
     expect(cssRule(".settings-row--switch", phone)).toMatch(/grid-template-areas:\s*"label switch"\s*"help help"/);

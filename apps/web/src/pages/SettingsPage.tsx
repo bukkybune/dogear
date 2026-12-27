@@ -49,7 +49,7 @@ export function SettingsPage() {
               Show Authorization
             </p>
             <p id={helpId} className="auth-small settings-help">
-              Track OPT periods and an estimate of your unemployment days. Hiding it keeps your data.
+              Hiding it keeps your data.
             </p>
           </div>
           <button
@@ -142,7 +142,7 @@ function YourNameSection({ savedName, loaded }: { savedName: string | null; load
     <section className="panel settings-section" aria-labelledby="settings-profile">
       <h2 id="settings-profile">Profile</h2>
       <form className="settings-name" onSubmit={handleSubmit} noValidate>
-        <Field label="Your name" hint="Optional" help="Message templates sign off with it." error={error ?? undefined}>
+        <Field label="Your name" hint="Optional" error={error ?? undefined}>
           <input
             maxLength={MY_NAME_MAX + 20}
             autoComplete="name"
