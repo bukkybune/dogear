@@ -15,6 +15,7 @@ import type { Db } from "../db/client";
 import { applications, statusEvents } from "../db/schema";
 import { ApiError, notFound } from "../errors";
 import { insertInterview, listInterviews } from "./interviews";
+import { deleteApplicationWithPeople, listPeople } from "./outreach";
 
 // Data access for applications. Every function takes the user id from the
 // verified token and filters by it; none accepts a user id from input.
@@ -172,11 +173,17 @@ function decodeCursor(cursor: string) {
 
 const createdAtText = sql<string>`${applications.createdAt}::text`;
 
+// How many people (Outreach) are linked to each job, answered from the links
+// primary key (application_id first). Table names written out, as above.
+const peopleCount = sql<number>`(
+  select count(*)::int from "outreach_links" as "linked" where "linked"."application_id" = "applications"."id"
+)`.mapWith(Number);
+
 export async function listApplications(db: Db, userId: string, query: ListQuery) {
   const after = query.cursor ? decodeCursor(query.cursor) : null;
   // Fetch one extra row to know whether there is another page.
   const rows = await db
-    .select({ ...applicationColumns, lastActivityAt, nextInterview, createdAtText })
+    .select({ ...applicationColumns, lastActivityAt, nextInterview, peopleCount, createdAtText })
     .from(applications)
     .where(
       and(
@@ -258,12 +265,10 @@ export async function updateApplication(db: Db, userId: string, id: string, inpu
 
 // Hard delete: the row is really gone, and ON DELETE CASCADE removes its
 // status events. Deleting twice, or deleting someone else's, is a 404.
+// Hard delete: the timeline, interviews and Outreach links go by cascade, and
+// the people it leaves with no job are deleted in the same transaction.
 export async function deleteApplication(db: Db, userId: string, id: string) {
-  const deleted = await db
-    .delete(applications)
-    .where(and(eq(applications.id, id), eq(applications.userId, userId)))
-    .returning({ id: applications.id });
-  if (deleted.length === 0) throw notFound("Application not found.");
+  if (!(await deleteApplicationWithPeople(db, userId, id))) throw notFound("Application not found.");
 }
 
 const eventColumns = {
@@ -287,7 +292,8 @@ export async function getApplicationWithTimeline(db: Db, userId: string, id: str
     .where(eq(statusEvents.applicationId, id))
     .orderBy(asc(statusEvents.occurredAt), asc(statusEvents.createdAt));
   const interviewList = await listInterviews(db, id);
-  return { ...application, timeline, interviews: interviewList };
+  const people = await listPeople(db, id);
+  return { ...application, timeline, interviews: interviewList, people };
 }
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];

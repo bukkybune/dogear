@@ -8,6 +8,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   time,
   timestamp,
@@ -37,6 +38,13 @@ import {
   PERIOD_NOTE_MAX,
   PRIOR_UNEMPLOYMENT_DAYS_MAX,
   WORK_SCHEDULES,
+  OUTREACH_STATUSES,
+  TOUCH_KINDS,
+  PERSON_NAME_MAX,
+  PERSON_ROLE_MAX,
+  PERSON_NOTE_MAX,
+  PROFILE_URL_MAX,
+  TOUCH_NOTE_MAX,
 } from "@dogear/shared";
 
 // Enum values come from packages/shared, so the database, zod validation,
@@ -51,6 +59,8 @@ export const authorizationSituation = pgEnum("authorization_situation", AUTHORIZ
 export const workSchedule = pgEnum("work_schedule", WORK_SCHEDULES);
 export const calendarColor = pgEnum("calendar_color", CALENDAR_COLORS);
 export const calendarBuiltin = pgEnum("calendar_builtin", BUILTIN_CATEGORIES);
+export const outreachStatus = pgEnum("outreach_status", OUTREACH_STATUSES);
+export const touchKind = pgEnum("touch_kind", TOUCH_KINDS);
 
 // Every timestamp is timestamptz: stored in UTC, converted on display.
 const createdAt = () =>
@@ -331,5 +341,81 @@ export const calendarEvents = pgTable(
     index("calendar_events_user_date_idx").on(t.userId, t.date),
     check("calendar_events_title_length", sql`char_length(${t.title}) between 1 and ${n(EVENT_TITLE_MAX)}`),
     check("calendar_events_note_length", sql`${t.note} is null or char_length(${t.note}) <= ${n(EVENT_NOTE_MAX)}`),
+  ],
+).enableRLS();
+
+// --- Outreach ------------------------------------------------------------------
+// People contacted about jobs. A person belongs to one user and can be linked
+// to several of their jobs (outreach_links). Deleting a job removes its links
+// (cascade); the API then deletes, in the same transaction, the user's people
+// left with no link. Kept minimal on purpose: no email or phone columns.
+export const outreachPeople = pgTable(
+  "outreach_people",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    role: text("role"),
+    profileUrl: text("profile_url"),
+    note: text("note"),
+    status: outreachStatus("status").notNull().default("to_contact"),
+    // A calendar day (never shifts). "Suggested" until the user sets it by hand.
+    followUpOn: date("follow_up_on", { mode: "string" }),
+    followUpSuggested: boolean("follow_up_suggested").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("outreach_people_user_follow_up_idx").on(t.userId, t.followUpOn),
+    check("outreach_people_name_length", sql`char_length(${t.name}) between 1 and ${n(PERSON_NAME_MAX)}`),
+    check("outreach_people_role_length", sql`${t.role} is null or char_length(${t.role}) <= ${n(PERSON_ROLE_MAX)}`),
+    check("outreach_people_note_length", sql`${t.note} is null or char_length(${t.note}) <= ${n(PERSON_NOTE_MAX)}`),
+    check(
+      "outreach_people_profile_url_https",
+      sql`${t.profileUrl} is null or (${t.profileUrl} like 'https://%' and char_length(${t.profileUrl}) <= ${n(PROFILE_URL_MAX)})`,
+    ),
+    check("outreach_people_suggested_needs_date", sql`${t.followUpOn} is not null or not ${t.followUpSuggested}`),
+  ],
+).enableRLS();
+
+// Which jobs a person is linked to. No user_id: ownership goes through the
+// application and the person, both checked in the same statement.
+export const outreachLinks = pgTable(
+  "outreach_links",
+  {
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => outreachPeople.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Also serves "the people of a job" (application_id first).
+    primaryKey({ name: "outreach_links_pkey", columns: [t.applicationId, t.personId] }),
+    index("outreach_links_person_idx").on(t.personId),
+  ],
+).enableRLS();
+
+// What the user did to reach a person: the history on a person's card.
+export const outreachTouches = pgTable(
+  "outreach_touches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    personId: uuid("person_id")
+      .notNull()
+      .references(() => outreachPeople.id, { onDelete: "cascade" }),
+    kind: touchKind("kind").notNull(),
+    occurredOn: date("occurred_on", { mode: "string" }).notNull(),
+    replied: boolean("replied").notNull().default(false),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("outreach_touches_person_occurred_idx").on(t.personId, t.occurredOn),
+    check("outreach_touches_note_length", sql`${t.note} is null or char_length(${t.note}) <= ${n(TOUCH_NOTE_MAX)}`),
   ],
 ).enableRLS();

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { OutreachPerson } from "./outreach";
 
 // The single source of truth for application statuses. The database enum,
 // the API validation, and the Tracker columns all derive from this list.
@@ -298,6 +299,8 @@ export type ApplicationListItem = Application & {
   lastActivityAt: string;
   // Derived: the earliest interview that has not happened yet, or null.
   nextInterview: { scheduledAt: string; type: InterviewType } | null;
+  // Derived: how many people (Outreach) are linked to this job.
+  peopleCount: number;
 };
 
 export type Interview = {
@@ -330,11 +333,12 @@ export type StatusEvent = {
   createdAt: string;
 };
 
-// One application with its full history, oldest event first, and its
-// interviews, earliest first.
+// One application with its full history, oldest event first, its
+// interviews, earliest first, and its people (Outreach), first added first.
 export type ApplicationWithTimeline = Application & {
   timeline: StatusEvent[];
   interviews: Interview[];
+  people: OutreachPerson[];
 };
 
 // Error body shared by every API error.

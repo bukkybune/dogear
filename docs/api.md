@@ -35,6 +35,7 @@ Every error has one shape:
 | 409 | `already_in_status` | Status change to the current status with neither a note nor a close reason. A safety net: the web app never sends this |
 | 409 | `last_event` | Deleting the only timeline entry of an application |
 | 409 | `too_many_interviews` | Adding a 51st interview to an application |
+| 409 | `too_many_people` | Adding a 51st person to a job, or a 501st person to your account (Outreach) |
 | 409 | `period_overlap` | An OPT, STEM OPT or pre-completion OPT period (created or edited) would share a day with another period of those types |
 | 409 | `too_many_periods` | Adding a 21st authorization period |
 | 409 | `too_many_jobs` | Adding a 51st job to a period |
@@ -90,7 +91,7 @@ Chrome extension: is the page the user is on a job they already saved? A POST so
 ### `GET /applications?limit=200&cursor=…`
 The user's applications, one page at a time, **newest created first** (`createdAt` desc, then `id` desc). `limit`: 1–500, default 200. `cursor`: the previous page's `nextCursor`; omit it for the first page.
 
-`200 { applications: ApplicationListItem[], hasMore: boolean, nextCursor: string | null }`. `ApplicationListItem` is an `Application` plus two derived fields: `lastActivityAt` (the latest status event's `occurredAt`) and `nextInterview` (`{ scheduledAt, type }` of the earliest interview after now, or null).
+`200 { applications: ApplicationListItem[], hasMore: boolean, nextCursor: string | null }`. `ApplicationListItem` is an `Application` plus three derived fields: `lastActivityAt` (the latest status event's `occurredAt`), `nextInterview` (`{ scheduledAt, type }` of the earliest interview after now, or null) and `peopleCount` (how many Outreach people are linked to the job).
 
 - Pages follow creation order because it never changes: activity on a job between page requests cannot move it across the cursor, so walking `nextCursor` to the end sees every job exactly once. (Paging by last activity could skip a job that gained activity mid-walk.)
 - The cursor is opaque: base64url JSON holding the last row's `created_at` as Postgres text (microsecond precision; a JS `Date` would round to milliseconds and could skip rows) and its `id`. A malformed cursor is `400` (`fields: [{ path: "cursor" }]`).
@@ -99,7 +100,7 @@ The user's applications, one page at a time, **newest created first** (`createdA
 The "no reply" flag is not an API field: compute it with `isNoReply` from `packages/shared`.
 
 ### `GET /applications/:id`
-`200` with an `ApplicationWithTimeline`: an `Application` plus `timeline: StatusEvent[]`, oldest first (by `occurredAt`, then `createdAt`), and `interviews: Interview[]`, earliest first. `404` if not found or not yours.
+`200` with an `ApplicationWithTimeline`: an `Application` plus `timeline: StatusEvent[]`, oldest first (by `occurredAt`, then `createdAt`), `interviews: Interview[]`, earliest first, and `people: OutreachPerson[]`, first added first. `404` if not found or not yours.
 
 ### `PATCH /applications/:id/status`
 Change status: locks the row, inserts a status event, and recomputes `currentStatus`, in one transaction. **The current status is the most recently recorded event's** (`createdAt`, then `occurredAt`, then `id`), so a move always becomes current, whatever `occurredAt` it is given (including moving back to `saved` with a past date). `occurredAt` only places the entry in the timeline.
@@ -132,7 +133,7 @@ Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFo
 `200` with the updated `Application`. `404` if not found or not yours.
 
 ### `DELETE /applications/:id`
-Hard delete; the timeline and interviews are removed by `ON DELETE CASCADE`. `204` with no body. `404` if not found, not yours, or already deleted.
+Hard delete; the timeline, interviews and Outreach links are removed by `ON DELETE CASCADE`, and in the same transaction the people it leaves with no job (and their touches) are deleted. People linked to another job stay. `204` with no body. `404` if not found, not yours, or already deleted.
 
 ### Interviews
 Scheduled interviews belong to an application. They are separate from status events: adding one does not change the status, does not create a timeline entry, and does not count as activity for `lastActivityAt`.
@@ -155,6 +156,26 @@ Same fields, all optional. A missing key leaves the field unchanged; `null` clea
 
 #### `DELETE /applications/:id/interviews/:interviewId`
 `204` with no body; `404` the second time.
+
+### Outreach
+People contacted about a job (recruiters, team members, hiring managers). Fully manual. A person belongs to the caller and can be linked to several of their jobs. Kept minimal: name, role, an https profile link, a short note and a status; no emails or phone numbers (strict bodies refuse them). Owner-only: people are filtered by the caller, links through both the job and the person in the same statement; anything else is the same `404`. Names, roles, links and notes are never logged. People writes lock the caller's profile row, so the caps cannot be raced.
+
+#### `POST /applications/:id/people`
+| Field | Rule |
+|---|---|
+| `name` | required, trimmed, 1–120 characters |
+| `role` | optional or null; up to 120 |
+| `profileUrl` | optional or null; `https:` only, up to 2048 |
+| `note` | optional or null; up to 500 |
+| `status` | optional, default `to_contact`; `to_contact`, `messaged`, `replied`, `no_reply` |
+
+Creates the person and links them to the job. `201` with an `OutreachPerson`. `409 too_many_people` past 50 people on the job or 500 people in the account.
+
+#### `PATCH /people/:id`
+Same fields, all optional; `null` clears `role`, `profileUrl` and `note`; the name cannot be cleared. Moving to `replied` or `no_reply` clears the follow-up date. An empty body is `400`. `200` with the `OutreachPerson`.
+
+#### `DELETE /applications/:id/people/:personId`
+Removes the person from the job. If no other job uses them, the person and their history are deleted in the same transaction. `204`; `404` for a person not on this job.
 
 ### Work authorization
 Immigration data. Owner-only: every route filters by the caller (jobs through their period, in the same statement), anything else is the same `404`, and nothing from these routes is logged beyond method, path and status. Limits (90, 150, the 20-hour rule) are not stored or accepted: they live in `packages/shared` `authorization/rules.ts`. Unemployment days are never returned: the client derives them for its own "today".
@@ -263,11 +284,13 @@ Same fields, optional; `null` clears `time`, `categoryId` and `note`. Empty body
 ```ts
 Application = { id, company, roleTitle, jobUrl, source, currentStatus, closedReason,
                 nextFollowUpOn, notes, createdAt, updatedAt }   // no userId
-ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduledAt, type } | null }
-ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[] }
+ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduledAt, type } | null, peopleCount }
+ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[], people: OutreachPerson[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
 ApplicationMatchResponse = { match: { kind: "link" | "similar", application: Application } | null }
 Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, createdAt, updatedAt }
+OutreachPerson = { id, name, role, profileUrl, note, status, followUpOn, followUpSuggested, jobCount, touches: OutreachTouch[], createdAt, updatedAt }   // no userId; touches oldest first
+OutreachTouch = { id, kind, occurredOn, replied, note, createdAt }   // kind: connection_request | message | email | call
 AuthorizationPeriod = { id, type, startDate, endDate, note, priorUnemploymentDays, employer, workSchedule, createdAt, updatedAt }   // no userId, no limit
 AuthorizationPeriodWithJobs = AuthorizationPeriod & { jobs: EmploymentRecord[] }
 EmploymentRecord = { id, employer, jobTitle, startDate, endDate, hoursPerWeek, paid, relatedToField, createdAt, updatedAt }

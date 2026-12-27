@@ -32,6 +32,7 @@ function job(overrides: Partial<ApplicationListItem> = {}): ApplicationListItem 
     updatedAt: daysAgo(1),
     lastActivityAt: daysAgo(1),
     nextInterview: null,
+    peopleCount: 0,
     ...overrides,
   };
 }

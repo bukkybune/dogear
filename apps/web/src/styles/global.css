@@ -1125,6 +1125,206 @@ td > .tag:first-child {
   color: var(--text-muted);
 }
 
+/* Outreach (job drawer): people contacted about the job. */
+.outreach-heading {
+  gap: 10px;
+}
+
+.outreach-heading h3 {
+  margin-right: auto;
+}
+
+.outreach-count {
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.outreach-people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.outreach-person {
+  padding: 14px 16px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+/* Name and role stacked on the left, the status tag on the right. */
+.outreach-person-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.outreach-person-who {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.outreach-name {
+  font-family: var(--font-heading);
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.outreach-role {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.outreach-note {
+  margin: 10px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* Under a dashed line: the profile link on the left, Edit and Remove on the
+   right. When the row wraps (phone), the actions drop under the link and
+   start on the left (space-between with one item on a line). With no link
+   they stay on the right. */
+.outreach-person-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 18px;
+  margin-top: 12px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--border);
+}
+
+.outreach-person-foot--no-link {
+  justify-content: flex-end;
+}
+
+.outreach-person-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 44px;
+}
+
+.outreach-profile {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+/* The status tag is a button that opens the status menu. Words, never color
+   alone; 44px tall to tap. */
+.status-menu-wrap {
+  position: relative;
+  flex: none;
+}
+
+.outreach-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 14px 18px 12px 20px;
+  background: var(--tag-neutral-bg);
+  color: var(--tag-neutral-fg);
+}
+
+.outreach-status-caret {
+  font-size: 0.75rem;
+}
+
+.outreach-status--messaged {
+  background: var(--straw);
+  color: var(--straw-text);
+}
+
+.outreach-status--replied {
+  background: var(--sage);
+  color: var(--sage-text);
+}
+
+.outreach-status--no_reply {
+  background: transparent;
+  border: 1px dashed var(--tag-noreply-border);
+  color: var(--tag-noreply-fg);
+}
+
+.outreach-status:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+.status-menu {
+  list-style: none;
+  min-width: 200px;
+}
+
+.status-menu--sheet {
+  margin: 0;
+  padding: 0 4px 8px;
+  display: grid;
+  gap: 2px;
+}
+
+.status-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: 10px 14px 9px 13px;
+  cursor: pointer;
+}
+
+.status-menu-item:hover,
+.status-menu-item:focus-visible {
+  background: var(--page);
+}
+
+.status-menu-item:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: -2px;
+}
+
+.status-menu-item[aria-checked="true"] {
+  font-weight: 600;
+  background: var(--page);
+}
+
+.status-menu-check {
+  font-weight: 600;
+}
+
+.outreach-confirm {
+  flex-wrap: wrap;
+}
+
+.outreach-confirm-buttons {
+  display: inline-flex;
+  gap: 10px;
+}
+
 /* Past interviews: muted, but text still meets 4.5:1. */
 .interview-list-past .interview-row {
   background: transparent;

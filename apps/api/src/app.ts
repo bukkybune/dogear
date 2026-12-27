@@ -6,6 +6,7 @@ import { authorizationRoutes } from "./routes/authorization";
 import { calendarRoutes } from "./routes/calendar";
 import { interviewRoutes } from "./routes/interviews";
 import { meRoutes } from "./routes/me";
+import { outreachRoutes } from "./routes/outreach";
 
 // Builds the app without starting it. Tests import this and send requests
 // with app.inject(), so they never need a real port.
@@ -27,6 +28,7 @@ export function buildApp(options: FastifyServerOptions = {}) {
     await protectedApp.register(interviewRoutes);
     await protectedApp.register(authorizationRoutes);
     await protectedApp.register(calendarRoutes);
+    await protectedApp.register(outreachRoutes);
   });
 
   return app;

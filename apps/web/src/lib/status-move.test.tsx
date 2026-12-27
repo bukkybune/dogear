@@ -50,11 +50,12 @@ function listItem(status: ApplicationStatus): ApplicationListItem {
     updatedAt: applied.createdAt,
     lastActivityAt: applied.createdAt,
     nextInterview: null,
+    peopleCount: 0,
   };
 }
 
 function withTimeline(status: ApplicationStatus, timeline: StatusEvent[]): ApplicationWithTimeline {
-  return { ...listItem(status), timeline, interviews: [] };
+  return { ...listItem(status), timeline, interviews: [], people: [] };
 }
 
 // The server's state, as the fakes see it.

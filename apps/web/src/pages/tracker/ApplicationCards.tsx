@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router";
 import { formatDaysAgo } from "../../lib/dates";
 import { formatInterviewTime, upcomingNextInterview } from "../../lib/interviews";
 import { STATUS_LABELS } from "../../lib/labels";
+import { peopleCountLabel } from "../../lib/outreach";
 
 // The Table view on phone and tablet (responsive slice 2): one card per job
 // instead of a seven-column table, which does not fit beside the rail. Each
@@ -31,6 +32,7 @@ export function ApplicationCards({ applications, now }: { applications: Applicat
                 ) : (
                   `Updated ${formatDaysAgo(daysSince(a.lastActivityAt, now))}`
                 )}
+                {a.peopleCount > 0 && ` · ${peopleCountLabel(a.peopleCount)}`}
               </span>
             </Link>
           </li>

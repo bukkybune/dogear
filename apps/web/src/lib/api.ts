@@ -25,6 +25,9 @@ import type {
   UpdateEventInput,
   UpdateInterviewInput,
   UpdateStatusInput,
+  CreatePersonInput,
+  OutreachPerson,
+  UpdatePersonInput,
 } from "@dogear/shared";
 import { createApiClient } from "./api-client";
 
@@ -99,6 +102,16 @@ export const api = {
 
   deleteInterview: (applicationId: string, interviewId: string) =>
     client.request<void>(`/applications/${applicationId}/interviews/${interviewId}`, { method: "DELETE" }),
+
+  // Outreach: people contacted about a job.
+  createPerson: (applicationId: string, input: CreatePersonInput) =>
+    client.request<OutreachPerson>(`/applications/${applicationId}/people`, { method: "POST", body: input }),
+
+  updatePerson: (personId: string, input: UpdatePersonInput) =>
+    client.request<OutreachPerson>(`/people/${personId}`, { method: "PATCH", body: input }),
+
+  removePersonFromJob: (applicationId: string, personId: string) =>
+    client.request<void>(`/applications/${applicationId}/people/${personId}`, { method: "DELETE" }),
 
   // Work authorization (owner-only immigration data).
   getAuthorization: () => client.request<AuthorizationResponse>("/authorization"),

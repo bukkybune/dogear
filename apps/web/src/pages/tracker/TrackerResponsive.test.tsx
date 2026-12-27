@@ -49,6 +49,7 @@ const job = (id: string, company: string, roleTitle: string, currentStatus: Appl
   updatedAt: inDays(-2),
   lastActivityAt: inDays(-2),
   nextInterview: null,
+  peopleCount: 0,
   ...extra,
 });
 

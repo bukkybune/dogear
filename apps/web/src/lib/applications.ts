@@ -7,6 +7,8 @@ import type {
   UpdateEventInput,
   UpdateInterviewInput,
   UpdateStatusInput,
+  CreatePersonInput,
+  UpdatePersonInput,
 } from "@dogear/shared";
 import { api } from "./api";
 import { loadAllApplications, PAGE_SIZE, type AllApplications } from "./load-all";
@@ -124,6 +126,26 @@ export const useUpdateInterview = (applicationId: string) =>
 
 export const useDeleteInterview = (applicationId: string) =>
   useInterviewMutation(applicationId, (interviewId: string) => api.deleteInterview(applicationId, interviewId));
+
+// Outreach people. After any change, refetch every application query (the
+// "applications" prefix): the drawer's people, the list's "N people" tag, and
+// any other job the same person is linked to.
+function usePeopleMutation<TVars>(mutationFn: (vars: TVars) => Promise<unknown>) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.applications }),
+  });
+}
+
+export const useCreatePerson = (applicationId: string) =>
+  usePeopleMutation((input: CreatePersonInput) => api.createPerson(applicationId, input));
+
+export const useUpdatePerson = () =>
+  usePeopleMutation(({ id, input }: { id: string; input: UpdatePersonInput }) => api.updatePerson(id, input));
+
+export const useRemovePerson = (applicationId: string) =>
+  usePeopleMutation((personId: string) => api.removePersonFromJob(applicationId, personId));
 
 // Timeline entries. The response is the application with its recomputed
 // status and timeline: put it in the drawer's cache, and refetch the list

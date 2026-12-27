@@ -1,4 +1,4 @@
-import type { ApplicationSource, ApplicationStatus, CloseReason, InterviewType } from "@dogear/shared";
+import type { ApplicationSource, ApplicationStatus, CloseReason, InterviewType, OutreachStatus } from "@dogear/shared";
 
 // Display labels for stored values (sentence case). Later, profiles can
 // override status labels (profiles.status_labels, postponed until Settings).
@@ -33,4 +33,12 @@ export const INTERVIEW_TYPE_LABELS: Record<InterviewType, string> = {
   onsite: "Onsite",
   final: "Final",
   other: "Interview",
+};
+
+// Outreach: where things stand with a person.
+export const OUTREACH_STATUS_LABELS: Record<OutreachStatus, string> = {
+  to_contact: "To contact",
+  messaged: "Messaged",
+  replied: "Replied",
+  no_reply: "No reply",
 };

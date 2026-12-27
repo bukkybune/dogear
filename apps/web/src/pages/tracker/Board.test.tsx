@@ -26,6 +26,7 @@ const job = (id: string, company: string, currentStatus: ApplicationStatus): App
   updatedAt: "2026-12-10T12:00:00.000Z",
   lastActivityAt: "2026-12-10T12:00:00.000Z",
   nextInterview: null,
+  peopleCount: 0,
 });
 
 // A board whose moves update the list at once, like the optimistic update.
@@ -194,5 +195,30 @@ describe("card meta line", () => {
     expect(card("Acme")).toContain("Updated 9 days ago");
     expect(card("Acme")).not.toContain("Active");
     expect(card("Initech")).not.toContain("Updated");
+  });
+});
+
+describe("the people tag", () => {
+  it("shows \"N people\" on a card with people, and nothing without", () => {
+    const router = createMemoryRouter(
+      [
+        {
+          path: "*",
+          element: (
+            <Board
+              applications={[{ ...job("a", "Acme", "applied"), peopleCount: 2 }, job("g", "Globex", "applied")]}
+              columns={["applied"]}
+              now={now}
+              onMove={() => false}
+              onLeftList={vi.fn()}
+            />
+          ),
+        },
+      ],
+      { initialEntries: ["/tracker"] },
+    );
+    render(<RouterProvider router={router} />);
+    expect(screen.getAllByText("2 people")).toHaveLength(1);
+    expect(screen.queryByText("0 people")).toBeNull();
   });
 });

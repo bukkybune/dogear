@@ -38,6 +38,7 @@ const job: ApplicationListItem = {
   updatedAt: "2026-12-10T12:00:00.000Z",
   lastActivityAt: "2026-12-10T12:00:00.000Z",
   nextInterview: null,
+  peopleCount: 0,
 };
 
 describe("board card drag preview", () => {

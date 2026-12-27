@@ -30,6 +30,7 @@ import { formatDay } from "../../lib/dates";
 import { createClickGuard, dragStartsFrom } from "../../lib/drag-guards";
 import { formatInterviewTime, upcomingNextInterview } from "../../lib/interviews";
 import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
+import { peopleCountLabel } from "../../lib/outreach";
 
 // The board, "Board D" (docs/mockups/Board D · Trays + rails@1x.png): each
 // status is a tray of paper cards; empty columns and Closed fold into slim
@@ -443,6 +444,7 @@ export function BoardCard({
         )}
         {a.closedReason && <span className="card-tag card-tag--neutral">{CLOSE_REASON_LABELS[a.closedReason]}</span>}
         {isNoReply(a, now) && <span className="card-tag card-tag--noreply">No reply</span>}
+        {a.peopleCount > 0 && <span className="card-tag card-tag--neutral">{peopleCountLabel(a.peopleCount)}</span>}
       </p>
 
       {meta.length > 0 && (

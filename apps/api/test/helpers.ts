@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { decodeJwt } from "jose";
 import { inArray } from "drizzle-orm";
 import { db } from "../src/db/client";
-import { applications } from "../src/db/schema";
+import { applications, outreachPeople } from "../src/db/schema";
 
 function env(name: string): string {
   const value = process.env[name];
@@ -74,3 +74,9 @@ export async function signInTwoUsers(app: FastifyInstance) {
 // to the given test users.
 export const deleteApplicationsOf = (userIds: string[]) =>
   db.delete(applications).where(inArray(applications.userId, userIds));
+
+// Remove every Outreach person (and, by cascade, their links and touches)
+// belonging to the given test users. Tests delete applications directly, so
+// the API's "delete people left with no job" step does not run there.
+export const deletePeopleOf = (userIds: string[]) =>
+  db.delete(outreachPeople).where(inArray(outreachPeople.userId, userIds));

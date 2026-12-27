@@ -23,6 +23,7 @@ import { defaultDayFor, planStatusSave } from "../../lib/status-save";
 import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
 import { FormError } from "../FormError";
 import { InterviewsSection } from "./InterviewsSection";
+import { OutreachSection } from "./outreach/OutreachSection";
 import { Timeline } from "./Timeline";
 
 // Opened by the route /tracker/:id, so Back closes it and the URL can be
@@ -99,6 +100,8 @@ function DrawerBody({
         {/* Remount after each change so the form resets to the new status. */}
         <ChangeStatusForm key={`${application.updatedAt}:${application.timeline.length}`} application={application} />
       </section>
+
+      <OutreachSection application={application} />
 
       <InterviewsSection application={application} />
 
