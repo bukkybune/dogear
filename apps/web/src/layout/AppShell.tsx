@@ -4,6 +4,7 @@ import { NavLink, Outlet } from "react-router";
 import { useAuth } from "../auth/AuthProvider";
 import { useLayoutSize } from "../lib/breakpoints";
 import { useMe } from "../lib/me";
+import { usePageTitle } from "../lib/page-title";
 import { PendingDeleteProvider } from "../lib/pending-delete";
 import { readSidebarPref, writeSidebarPref, type SidebarPref } from "../lib/sidebar-pref";
 import { useSignOut } from "../lib/sign-out";
@@ -45,6 +46,7 @@ export function AppShell() {
   const rail = !compact && pref === "closed";
   const [menuOpen, setMenuOpen] = useState(false);
   const items = navItems(me.data?.profile?.authorizationEnabled);
+  usePageTitle();
 
   // Growing to desktop width: the sidebar takes over, the drawer closes.
   useEffect(() => {
@@ -59,6 +61,17 @@ export function AppShell() {
 
   return (
     <div className={`app-shell${rail ? " app-shell--rail" : ""}`}>
+      {/* The first tab stop: past the navigation, straight to the page. */}
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       {!compact && (
         <aside className="sidebar">
           <div className="sidebar-top">
@@ -121,12 +134,15 @@ export function AppShell() {
             </button>
           </div>
         )}
-        {/* One toast at a time for every page; delete-with-undo uses it. */}
-        <ToastProvider>
-          <PendingDeleteProvider>
-            <Outlet />
-          </PendingDeleteProvider>
-        </ToastProvider>
+        {/* The page itself: the skip link's target, outside the navigation. */}
+        <main id="main" className="app-content" tabIndex={-1}>
+          {/* One toast at a time for every page; delete-with-undo uses it. */}
+          <ToastProvider>
+            <PendingDeleteProvider>
+              <Outlet />
+            </PendingDeleteProvider>
+          </ToastProvider>
+        </main>
       </div>
       {compact && (
         // A modal: while it is open nothing else can be used, and while the

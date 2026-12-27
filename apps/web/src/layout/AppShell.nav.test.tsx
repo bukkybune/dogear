@@ -413,3 +413,31 @@ describe("viewport", () => {
     expect(html).toMatch(/<meta name="viewport" content="[^"]*viewport-fit=cover/);
   });
 });
+
+describe("skip link, main and page titles", () => {
+  it("the first tab stop is a 'Skip to content' link to <main id=main>, which takes focus", async () => {
+    renderShell("/tracker");
+    const links = [...document.querySelectorAll<HTMLElement>("a, button")];
+    expect(links[0]!.textContent).toBe("Skip to content");
+    expect(links[0]!.getAttribute("href")).toBe("#main");
+    const main = document.querySelector("main#main") as HTMLElement;
+    expect(main).not.toBeNull();
+    expect(main.getAttribute("tabindex")).toBe("-1");
+    expect(main.contains(screen.getByRole("heading", { level: 1 }))).toBe(true);
+    fireEvent.click(links[0]!);
+    expect(document.activeElement).toBe(main);
+  });
+
+  it("the navigation is outside <main>", () => {
+    renderShell("/tracker");
+    expect(document.querySelector("main#main")!.contains(document.querySelector("nav"))).toBe(false);
+  });
+
+  it("the page title follows the route", async () => {
+    renderShell("/calendar");
+    await waitFor(() => expect(document.title).toBe("Calendar · Dogear"));
+    cleanup();
+    renderShell("/settings");
+    await waitFor(() => expect(document.title).toBe("Settings · Dogear"));
+  });
+});

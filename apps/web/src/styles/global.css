@@ -6607,3 +6607,32 @@ dialog {
 .donut-key--unknown {
   background: var(--stage-closed);
 }
+
+/* --- Accessibility audit fixes ------------------------------------------------- */
+
+/* "Skip to content": the first tab stop, shown only when focused. */
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  transform: translateY(-200%);
+  padding: 0 16px;
+  color: var(--toggle-active-fg);
+  background: var(--toggle-active-bg);
+  border-radius: var(--radius-button);
+}
+
+.skip-link:focus {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  transform: none;
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+/* The page itself takes focus from the skip link; no ring around all of it. */
+.app-content:focus {
+  outline: none;
+}
