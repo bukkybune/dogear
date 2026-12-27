@@ -380,8 +380,8 @@ describe("PATCH /me (hide and show the module)", () => {
     expect((await call({ method: "GET", url: "/me" })).json().profile.authorizationEnabled).toBe(true);
   });
 
-  it("accepts only authorizationEnabled", async () => {
-    for (const body of [{}, { authorizationEnabled: "no" }, { authorizationEnabled: false, name: "x" }, { id: userB, authorizationEnabled: false }]) {
+  it("accepts only authorizationEnabled (and a name, since Outreach templates); nothing else", async () => {
+    for (const body of [{}, { authorizationEnabled: "no" }, { authorizationEnabled: false, targetRoles: [] }, { id: userB, authorizationEnabled: false }]) {
       expect((await call({ method: "PATCH", url: "/me", body })).statusCode, JSON.stringify(body)).toBe(400);
     }
   });

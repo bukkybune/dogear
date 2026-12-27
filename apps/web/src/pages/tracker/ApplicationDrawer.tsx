@@ -1,4 +1,4 @@
-import { useRef, useState, type SubmitEvent } from "react";
+import { useCallback, useRef, useState, type SubmitEvent } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import {
   APPLICATION_SOURCES,
@@ -21,6 +21,7 @@ import { formatDay, localDay } from "../../lib/dates";
 import { usePendingDelete } from "../../lib/pending-delete";
 import { defaultDayFor, planStatusSave } from "../../lib/status-save";
 import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
+import { useReportUnsaved, UnsavedChangesProvider } from "../../lib/unsaved";
 import { FormError } from "../FormError";
 import { InterviewsSection } from "./InterviewsSection";
 import { OutreachSection } from "./outreach/OutreachSection";
@@ -36,9 +37,23 @@ export function ApplicationDrawer() {
   const { data, isPending, isError, error } = useApplication(id);
   const close = () => navigate({ pathname: "/tracker", search });
 
+  // Forms in the drawer report unsaved changes; closing (Escape, ×, a click
+  // on the dimmed area) asks first instead of throwing them away.
+  const unsaved = useRef(new Set<string>());
+  const report = useCallback((key: string, isUnsaved: boolean) => {
+    if (isUnsaved) unsaved.current.add(key);
+    else unsaved.current.delete(key);
+  }, []);
+  const [confirmingClose, setConfirmingClose] = useState(false);
+  const beforeClose = () => {
+    if (unsaved.current.size === 0) return true;
+    setConfirmingClose(true);
+    return false;
+  };
+
   const title = data ? data.roleTitle : isError ? "Job not found" : "Loading…";
   return (
-    <Dialog open onClose={close} title={title} subtitle={data?.company} variant="drawer">
+    <Dialog open onClose={close} title={title} subtitle={data?.company} variant="drawer" dismissOnBackdrop beforeClose={beforeClose}>
       {isPending && (
         <p className="muted" role="status">
           Loading…
@@ -51,7 +66,25 @@ export function ApplicationDrawer() {
             : `Could not load this job. ${error.message}`}
         </p>
       )}
-      {data && <DrawerBody application={data} onDeleted={close} />}
+      <UnsavedChangesProvider value={report}>{data && <DrawerBody application={data} onDeleted={close} />}</UnsavedChangesProvider>
+      <Dialog open={confirmingClose} onClose={() => setConfirmingClose(false)} title="Discard your changes?">
+        <p>Some changes in this job are not saved.</p>
+        <div className="form-actions">
+          <button type="button" className="button-secondary" onClick={() => setConfirmingClose(false)}>
+            Keep editing
+          </button>
+          <button
+            type="button"
+            className="button-danger"
+            onClick={() => {
+              setConfirmingClose(false);
+              close();
+            }}
+          >
+            Discard and close
+          </button>
+        </div>
+      </Dialog>
     </Dialog>
   );
 }
@@ -167,6 +200,14 @@ function EditDetailsForm({
   const [formError, setFormError] = useState<string | null>(null);
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
+  useReportUnsaved(
+    form.company !== application.company ||
+      form.roleTitle !== application.roleTitle ||
+      form.jobUrl !== (application.jobUrl ?? "") ||
+      form.source !== (application.source ?? "") ||
+      form.nextFollowUpOn !== (application.nextFollowUpOn ?? "") ||
+      form.notes !== (application.notes ?? ""),
+  );
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -262,6 +303,8 @@ function ChangeStatusForm({ application }: { application: ApplicationWithTimelin
   const [formError, setFormError] = useState<string | null>(null);
   // Save stays enabled; this only stops a double click sending twice.
   const saving = useRef(false);
+  // Anything Save would send is unsaved.
+  useReportUnsaved(planStatusSave(application, { status, day, note, closeReason }).length > 0);
 
   function chooseStatus(next: ApplicationStatus) {
     setStatus(next);

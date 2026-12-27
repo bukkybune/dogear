@@ -13,3 +13,5 @@ export * from "./calendar";
 export * from "./job-match";
 export * from "./outreach";
 export * from "./outreach/rules";
+export * from "./outreach/people-search";
+export * from "./outreach/templates";

@@ -206,7 +206,14 @@ export const authorizationSituationSchema = z.enum(AUTHORIZATION_SITUATIONS);
 // --- Profile toggle --------------------------------------------------------
 
 // PATCH /me: only the Authorization module toggle for now.
-export const updateMeSchema = z.strictObject({ authorizationEnabled: z.boolean() });
+// "Your name": templates sign off with it. null clears it.
+export const MY_NAME_MAX = 80;
+export const updateMeSchema = z
+  .strictObject({
+    authorizationEnabled: z.boolean().optional(),
+    name: z.string().trim().min(1, "Enter your name.").max(MY_NAME_MAX, `At most ${MY_NAME_MAX} characters.`).nullable().optional(),
+  })
+  .refine((fields) => Object.keys(fields).length > 0, { message: "Send at least one field to change." });
 
 export type UpdateMeInput = z.input<typeof updateMeSchema>;
 

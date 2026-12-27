@@ -57,7 +57,14 @@ Public. `200 { "status": "ok" }`.
 `200 { id, email, profile: { name, targetRoles, authorizationEnabled, createdAt } }`. `id` and `email` come from the token.
 
 ### `PATCH /me`
-`{ authorizationEnabled: boolean }`, required, and the only allowed key for now (strict body). Hides or shows the Authorization module ("This does not apply to me", its Undo, "Show it again"). Hiding never deletes authorization data. `200` with the same shape as `GET /me`.
+Strict body with at least one of these keys; only the keys sent change:
+
+| Field | Rule |
+|---|---|
+| `authorizationEnabled` | boolean. Hides or shows the Authorization module ("This does not apply to me", its Undo, "Show it again"). Hiding never deletes authorization data |
+| `name` | "Your name" in Settings: trimmed, 1–80 characters, or `null` to clear it. Outreach message templates sign off with it ("[Your name]" when empty). Never logged |
+
+An empty body is `400`. `200` with the same shape as `GET /me`.
 
 ### `POST /applications`
 Create an application and its first status event in one transaction.

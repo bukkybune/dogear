@@ -12,6 +12,7 @@ import { useDeleteEvent, useUpdateEvent } from "../../lib/applications";
 import { formatInstant, localDay } from "../../lib/dates";
 import { CLOSE_REASON_LABELS, STATUS_LABELS } from "../../lib/labels";
 import { instantForEditedDay } from "../../lib/status-save";
+import { useReportUnsaved } from "../../lib/unsaved";
 import { FormError } from "../FormError";
 
 const VIA_LABELS = { manual: null, extension: "Saved with the extension", email: "From email" } as const;
@@ -159,6 +160,7 @@ function EditEntryForm({
   const [note, setNote] = useState(event.note ?? "");
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  useReportUnsaved(day !== originalDay || (note.trim() || null) !== event.note);
 
   async function handleSubmit(e: SubmitEvent<HTMLFormElement>) {
     e.preventDefault();

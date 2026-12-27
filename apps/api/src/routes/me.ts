@@ -20,14 +20,17 @@ export async function meRoutes(app: FastifyInstance) {
     return { id: request.user.id, email: request.user.email ?? null, profile: profile ?? null };
   });
 
-  // Profile settings. Only the Authorization module toggle for now ("This
-  // does not apply to me", its Undo, and "Show it again"). Hiding the module
-  // never deletes its data.
+  // Profile settings: the Authorization module toggle ("This does not apply
+  // to me", its Undo, and "Show it again"; hiding never deletes its data) and
+  // "Your name" (Outreach templates sign off with it). Only sent keys change.
   app.patch("/me", async (request) => {
     const input = parseInput(updateMeSchema, request.body);
     const [profile] = await db
       .update(profiles)
-      .set({ authorizationEnabled: input.authorizationEnabled })
+      .set({
+        ...(input.authorizationEnabled !== undefined && { authorizationEnabled: input.authorizationEnabled }),
+        ...(input.name !== undefined && { name: input.name }),
+      })
       .where(eq(profiles.id, request.user.id))
       .returning(profileColumns);
     return { id: request.user.id, email: request.user.email ?? null, profile: profile ?? null };

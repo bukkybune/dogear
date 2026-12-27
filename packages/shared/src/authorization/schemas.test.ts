@@ -112,10 +112,11 @@ describe("updateJobSchema", () => {
 });
 
 describe("updateMeSchema and params", () => {
-  it("takes only authorizationEnabled", () => {
+  it("takes authorizationEnabled and (since Outreach templates) a name; nothing else", () => {
     expect(updateMeSchema.safeParse({ authorizationEnabled: false }).success).toBe(true);
     expect(updateMeSchema.safeParse({}).success).toBe(false);
-    expect(updateMeSchema.safeParse({ authorizationEnabled: false, name: "x" }).success).toBe(false);
+    expect(updateMeSchema.safeParse({ authorizationEnabled: false, name: "x" }).success).toBe(true);
+    expect(updateMeSchema.safeParse({ authorizationEnabled: false, targetRoles: [] }).success).toBe(false);
   });
 
   it("rejects malformed ids", () => {

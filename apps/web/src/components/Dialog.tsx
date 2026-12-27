@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 
 // A modal built on the native <dialog> element: the browser traps focus,
 // closes on Escape, hides the page from screen readers, and returns focus
@@ -8,6 +8,8 @@ import { useEffect, useId, useRef, type MouseEvent, type ReactNode } from "react
 // Every way of closing (Escape, the × button, a backdrop click when
 // `dismissOnBackdrop` is set, or the parent setting open to false) ends in
 // the element's close event, which returns focus and calls onClose once.
+// `beforeClose` can hold the first three (return false), e.g. to ask about
+// unsaved changes first.
 const FIRST_CONTROL = [
   "input:not([disabled]):not([type=hidden])",
   "select:not([disabled])",
@@ -27,6 +29,7 @@ export function Dialog({
   tag,
   variant = "modal",
   dismissOnBackdrop = false,
+  beforeClose,
   children,
 }: {
   open: boolean;
@@ -41,6 +44,8 @@ export function Dialog({
   // Close when the dimmed area outside the dialog is clicked. Off by default:
   // a stray click must not throw away a half-filled form.
   dismissOnBackdrop?: boolean;
+  // Called before Escape, × or a backdrop click closes it; false keeps it open.
+  beforeClose?: () => boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -64,14 +69,22 @@ export function Dialog({
     if (!open && dialog.open) dialog.close(); // the close event does the rest
   }, [open]);
 
+  // A menu open when the press started: that click only closes the menu.
+  const menuOpenAtPress = useRef(false);
+  const requestClose = () => {
+    if (beforeClose && !beforeClose()) return;
+    ref.current?.close();
+  };
+
   function handleBackdropClick(event: MouseEvent<HTMLDialogElement>) {
     if (!dismissOnBackdrop || event.target !== event.currentTarget) return;
+    if (menuOpenAtPress.current) return;
     // A click on the dialog element itself is either its padding or the
     // backdrop; only a point outside its box is the backdrop.
     const box = event.currentTarget.getBoundingClientRect();
     const inside =
       event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
-    if (!inside) event.currentTarget.close();
+    if (!inside) requestClose();
   }
 
   return (
@@ -84,7 +97,17 @@ export function Dialog({
       ref={ref}
       className={variant === "drawer" ? "dialog drawer" : "dialog"}
       aria-labelledby={titleId}
+      onPointerDown={() => {
+        menuOpenAtPress.current = !!document.querySelector('[aria-haspopup="menu"][aria-expanded="true"]');
+      }}
       onClick={handleBackdropClick}
+      // Escape: through beforeClose too. Only our own dialog's cancel (a
+      // dialog opened inside this one handles its own).
+      onCancel={(event: SyntheticEvent<HTMLDialogElement>) => {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        requestClose();
+      }}
       onClose={(event) => {
         if (event.target !== event.currentTarget) return;
         if (openerRef.current?.isConnected) openerRef.current.focus();
@@ -99,7 +122,7 @@ export function Dialog({
           <h2 id={titleId}>{title}</h2>
           {subtitle && <p className="dialog-subtitle">{subtitle}</p>}
         </div>
-        <button type="button" className="dialog-close" onClick={() => ref.current?.close()} aria-label="Close">
+        <button type="button" className="dialog-close" onClick={requestClose} aria-label="Close">
           ×
         </button>
       </div>

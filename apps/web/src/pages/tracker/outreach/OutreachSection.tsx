@@ -26,6 +26,8 @@ import { safeHttpUrl } from "../../../lib/links";
 import { menuAlign, type MenuAlign } from "../../../lib/menu-placement";
 import { peopleCountLabel, removePersonPrompt } from "../../../lib/outreach";
 import { FormError } from "../../FormError";
+import { FindPeopleMenu } from "./FindPeopleMenu";
+import { TemplatesDialog } from "./TemplatesDialog";
 import { TouchDialog } from "./TouchDialog";
 
 // Outreach in a job's drawer: the people contacted about this job. Fully
@@ -36,17 +38,25 @@ type FormState = { mode: "add" } | { mode: "edit"; person: OutreachPerson } | nu
 export function OutreachSection({ application }: { application: ApplicationWithTimeline }) {
   const { people } = application;
   const [form, setForm] = useState<FormState>(null);
+  const [templatesOpen, setTemplatesOpen] = useState(false);
   const addButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
     <section aria-labelledby="drawer-outreach">
-      <div className="section-heading outreach-heading">
+      <div className="outreach-heading">
         <h3 id="drawer-outreach">Outreach</h3>
         <span className="outreach-count">{peopleCountLabel(people.length)}</span>
-        <button ref={addButtonRef} type="button" className="link-button" onClick={() => setForm({ mode: "add" })}>
+      </div>
+      <div className="outreach-actions">
+        <button ref={addButtonRef} type="button" className="button-secondary button-small" onClick={() => setForm({ mode: "add" })}>
           + Add person
         </button>
+        <FindPeopleMenu company={application.company} roleTitle={application.roleTitle} />
+        <button type="button" className="button-secondary button-small" onClick={() => setTemplatesOpen(true)}>
+          Templates
+        </button>
       </div>
+      <TemplatesDialog application={application} open={templatesOpen} onClose={() => setTemplatesOpen(false)} />
 
       {people.length === 0 ? (
         <p className="muted">No one yet.</p>

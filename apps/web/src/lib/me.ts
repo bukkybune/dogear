@@ -38,3 +38,12 @@ export function useSetAuthorizationEnabled() {
       ]),
   });
 }
+
+// "Your name" (Settings): Outreach templates sign off with it; null clears it.
+export function useSetMyName() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (name: string | null) => api.updateMe({ name }),
+    onSuccess: (me) => queryClient.setQueryData(queryKeys.me, me),
+  });
+}

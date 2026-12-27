@@ -1126,12 +1126,96 @@ td > .tag:first-child {
 }
 
 /* Outreach (job drawer): people contacted about the job. */
+/* Heading with the count, then one row of actions that wraps on phone. */
 .outreach-heading {
+  display: flex;
+  align-items: baseline;
   gap: 10px;
 }
 
-.outreach-heading h3 {
+.outreach-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 14px;
+}
+
+/* Find people: the menu (a panel on tablet and desktop, a sheet on phone). */
+.find-people-wrap {
+  position: relative;
+}
+
+/* More specific than .menu-panel (defined later), so the rows fit on one line. */
+.menu-panel.find-people-panel {
+  min-width: 250px;
+}
+
+.find-people-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.find-people-list--sheet {
+  padding: 0 4px;
+}
+
+.find-people-item {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  white-space: nowrap;
+  padding: 8px 14px;
+  color: var(--text);
+  text-decoration: none;
+  border-radius: 10px 14px 9px 13px;
+}
+
+.find-people-item:hover,
+.find-people-item:focus-visible {
+  background: var(--page);
+}
+
+.find-people-item:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: -2px;
+}
+
+.find-people-help {
+  margin: 6px 14px 4px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* Templates: the editable message and the connection note counter. */
+.template-text {
+  font: inherit;
+  line-height: 1.5;
+}
+
+.template-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: -6px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.template-over {
+  font-weight: 600;
+  color: var(--error-text);
+}
+
+.template-copied {
   margin-right: auto;
+  align-self: center;
+  font-size: 0.9375rem;
+  color: var(--sage-text);
 }
 
 .outreach-count {
@@ -2739,6 +2823,31 @@ td > .tag:first-child {
 /* --- Settings ------------------------------------------------------------ */
 .settings-section {
   margin-bottom: 16px;
+}
+
+/* Profile: "Your name" and its Save on one line when it fits. */
+.settings-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 14px;
+}
+
+.settings-name .field {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+.settings-name-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  /* Line the button up with the input, under the label. */
+  padding-top: 24px;
+}
+
+.settings-saved {
+  color: var(--sage-text);
 }
 
 .settings-section h2 {

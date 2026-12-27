@@ -1,7 +1,9 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState, type SubmitEvent } from "react";
+import { MY_NAME_MAX, updateMeSchema } from "@dogear/shared";
+import { Field, toFieldErrors } from "../components/Field";
 import { PageHeader } from "../layout/PageHeader";
 import { useAuthorization } from "../lib/authorization";
-import { useMe, useSetAuthorizationEnabled } from "../lib/me";
+import { useMe, useSetAuthorizationEnabled, useSetMyName } from "../lib/me";
 import { useSignOut } from "../lib/sign-out";
 import { useToast } from "../lib/toast";
 import { FormError } from "./FormError";
@@ -36,6 +38,8 @@ export function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" />
+
+      <YourNameSection savedName={me.data?.profile?.name ?? null} loaded={me.isSuccess} />
 
       <section className="panel settings-section" aria-labelledby="settings-modules">
         <h2 id="settings-modules">Modules</h2>
@@ -105,5 +109,59 @@ export function SettingsPage() {
         </button>
       </section>
     </>
+  );
+}
+
+// "Your name": Outreach message templates sign off with it. Empty clears it.
+function YourNameSection({ savedName, loaded }: { savedName: string | null; loaded: boolean }) {
+  const save = useSetMyName();
+  const [name, setName] = useState(savedName ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  // Show the saved name once it has loaded.
+  useEffect(() => {
+    if (loaded) setName(savedName ?? "");
+  }, [loaded, savedName]);
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setSaved(false);
+    const input = { name: name.trim() || null };
+    const check = updateMeSchema.safeParse(input);
+    if (!check.success) return setError(toFieldErrors(check.error.issues).name ?? "Check your name.");
+    try {
+      await save.mutateAsync(input.name);
+      setSaved(true);
+    } catch (e) {
+      setError(`Could not save that. ${e instanceof Error ? e.message : ""}`.trim());
+    }
+  }
+
+  return (
+    <section className="panel settings-section" aria-labelledby="settings-profile">
+      <h2 id="settings-profile">Profile</h2>
+      <form className="settings-name" onSubmit={handleSubmit} noValidate>
+        <Field label="Your name" hint="Optional" help="Message templates sign off with it." error={error ?? undefined}>
+          <input
+            maxLength={MY_NAME_MAX + 20}
+            autoComplete="name"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setSaved(false);
+            }}
+          />
+        </Field>
+        <div className="settings-name-actions">
+          <button type="submit" className="button-secondary" aria-label="Save name" disabled={save.isPending}>
+            {save.isPending ? "Saving…" : "Save"}
+          </button>
+          <span role="status" className="settings-saved">
+            {saved ? "Saved." : ""}
+          </span>
+        </div>
+      </form>
+    </section>
   );
 }

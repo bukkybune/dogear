@@ -51,9 +51,12 @@ beforeEach(() => {
   for (const fn of Object.values(mocked)) fn.mockReset();
   mocked.getMe.mockImplementation(async () => structuredClone(me));
   mocked.getAuthorization.mockImplementation(async () => structuredClone(authorization));
-  mocked.updateMe.mockImplementation(async ({ authorizationEnabled }: { authorizationEnabled: boolean }) => {
-    me.profile!.authorizationEnabled = authorizationEnabled;
-    authorization.enabled = authorizationEnabled;
+  mocked.updateMe.mockImplementation(async (input: { authorizationEnabled?: boolean; name?: string | null }) => {
+    if (input.authorizationEnabled !== undefined) {
+      me.profile!.authorizationEnabled = input.authorizationEnabled;
+      authorization.enabled = input.authorizationEnabled;
+    }
+    if (input.name !== undefined) me.profile!.name = input.name;
     return structuredClone(me);
   });
   mocked.deleteAllAuthorization.mockImplementation(async () => {
@@ -72,6 +75,33 @@ function renderSettings(queryClient = new QueryClient({ defaultOptions: { querie
     </QueryClientProvider>,
   );
 }
+
+describe("Settings: Your name", () => {
+  it("saves a trimmed name; empty clears it; the field help is plain", async () => {
+    renderSettings();
+    const input = (await screen.findByLabelText(/^Your name/)) as HTMLInputElement;
+    expect(input.value).toBe("");
+    expect(screen.getByText("Message templates sign off with it.")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "  Sam Rivera " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(mocked.updateMe).toHaveBeenLastCalledWith({ name: "Sam Rivera" }));
+    expect(await screen.findByText("Saved.")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "  " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(mocked.updateMe).toHaveBeenLastCalledWith({ name: null }));
+  });
+
+  it("shows a saved name and refuses one over 80 characters", async () => {
+    me.profile!.name = "Sam";
+    renderSettings();
+    const input = (await screen.findByLabelText(/^Your name/)) as HTMLInputElement;
+    await waitFor(() => expect(input.value).toBe("Sam"));
+    fireEvent.change(input, { target: { value: "x".repeat(81) } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    expect(await screen.findByText("At most 80 characters.")).toBeTruthy();
+    expect(mocked.updateMe).not.toHaveBeenCalled();
+  });
+});
 
 describe("Settings: Show Authorization", () => {
   it("is a labelled switch that turns the module off and on", async () => {
