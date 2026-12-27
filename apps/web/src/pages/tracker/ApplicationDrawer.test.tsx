@@ -181,3 +181,51 @@ describe("closing the job drawer", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/tracker"));
   });
 });
+
+// --- Opened from Home: closing returns to Home -------------------------------
+
+describe("opened from Home", () => {
+  function renderFromHome(state: object | null) {
+    const mockedApi = api as unknown as { getApplication: ReturnType<typeof vi.fn>; getMe: ReturnType<typeof vi.fn> };
+    mockedApi.getApplication.mockResolvedValue(structuredClone(job));
+    mockedApi.getMe.mockResolvedValue({ id: "u", email: null, profile: { name: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } });
+    const router = createMemoryRouter(
+      [
+        { path: "/", element: <p>Home page</p> },
+        { path: "/tracker", element: <p>Tracker list</p> },
+        {
+          path: "/tracker/:id",
+          element: (
+            <ToastProvider>
+              <PendingDeleteProvider>
+                <ApplicationDrawer />
+              </PendingDeleteProvider>
+            </ToastProvider>
+          ),
+        },
+      ],
+      { initialEntries: [{ pathname: "/tracker/job1", state }] },
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    return router;
+  }
+
+  it("closing returns to Home", async () => {
+    const router = renderFromHome({ from: "home" });
+    await screen.findByRole("heading", { name: "Outreach" });
+    act(() => clickOutside(drawer()));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(screen.getByText("Home page")).toBeTruthy();
+  });
+
+  it("without the marker, closing still goes to the Tracker", async () => {
+    const router = renderFromHome(null);
+    await screen.findByRole("heading", { name: "Outreach" });
+    act(() => clickOutside(drawer()));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/tracker"));
+  });
+});

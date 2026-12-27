@@ -11,6 +11,7 @@ import { ForgotPasswordPage } from "./pages/ForgotPasswordPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { SignUpPage } from "./pages/SignUpPage";
+import { HomePage } from "./pages/HomePage";
 import { TrackerPage } from "./pages/TrackerPage";
 import { ApplicationDrawer } from "./pages/tracker/ApplicationDrawer";
 
@@ -33,7 +34,7 @@ const router = createBrowserRouter([
         element: <AppShell />,
         children: [
           // No Home page yet: "/" goes to the Tracker.
-          { path: "/", element: <Navigate to="/tracker" replace /> },
+          { path: "/", element: <HomePage /> },
           {
             path: "/tracker",
             element: <TrackerPage />,

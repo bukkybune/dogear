@@ -10,10 +10,11 @@ import { ToastProvider } from "../lib/toast";
 import { NavIcon, type NavIconName } from "./NavIcon";
 
 // Pages appear here as their slice is built (decision: no links to empty
-// pages). The mockups also show Home. Authorization shows only while the
+// pages). Home comes first. Authorization shows only while the
 // module is on; it waits for /me, so a hidden module's link never flashes in.
 function navItems(authorizationEnabled: boolean | undefined): { to: string; label: string; icon: NavIconName }[] {
   return [
+    { to: "/", label: "Home", icon: "home" },
     { to: "/tracker", label: "Tracker", icon: "tracker" },
     { to: "/calendar", label: "Calendar", icon: "calendar" },
     ...(authorizationEnabled === true ? [{ to: "/authorization", label: "Authorization", icon: "authorization" as const }] : []),
@@ -75,7 +76,7 @@ export function AppShell() {
             {navItems(me.data?.profile?.authorizationEnabled).map((item) => (
               <li key={item.to}>
                 {/* NavLink sets aria-current="page" on the active one. */}
-                <NavLink to={item.to} className="sidebar-link">
+                <NavLink to={item.to} end={item.to === "/"} className="sidebar-link">
                   <NavIcon name={item.icon} />
                   <span className="nav-label">{item.label}</span>
                 </NavLink>

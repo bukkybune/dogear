@@ -65,6 +65,7 @@ function renderShell(path = "/calendar") {
       {
         element: <AppShell />,
         children: [
+          { path: "/", element: page("Home") },
           { path: "/tracker", element: page("Tracker") },
           { path: "/calendar", element: page("Calendar") },
           { path: "/authorization", element: page("Authorization") },
@@ -84,13 +85,13 @@ function renderShell(path = "/calendar") {
 const shell = () => document.querySelector<HTMLElement>(".app-shell")!;
 
 describe("one navigation for every width", () => {
-  it("four items with their labels, aria-current on the active one, and exactly one nav exposed", async () => {
+  it("five items with their labels, Home first, aria-current on the active one, and exactly one nav exposed", async () => {
     renderShell("/calendar");
     const navs = screen.getAllByRole("navigation");
     expect(navs).toHaveLength(1);
     expect(navs[0]!.getAttribute("aria-label")).toBe("Main");
     await waitFor(() =>
-      expect(within(navs[0]!).getAllByRole("link").map((l) => l.textContent)).toEqual(["Tracker", "Calendar", "Authorization", "Settings"]),
+      expect(within(navs[0]!).getAllByRole("link").map((l) => l.textContent)).toEqual(["Home", "Tracker", "Calendar", "Authorization", "Settings"]),
     );
     const current = within(navs[0]!).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page");
     expect(current.map((l) => l.textContent)).toEqual(["Calendar"]);
@@ -101,6 +102,19 @@ describe("one navigation for every width", () => {
       expect(svg.getAttribute("viewBox")).toBe("0 0 24 24");
     }
     expect(screen.getByRole("link", { name: "Tracker" }).getAttribute("href")).toBe("/tracker");
+    expect(screen.getByRole("link", { name: "Home" }).getAttribute("href")).toBe("/");
+  });
+
+  it("Home is the current page only on /, not on every page under it", async () => {
+    renderShell("/");
+    const nav = screen.getByRole("navigation");
+    await waitFor(() => expect(within(nav).getAllByRole("link")).toHaveLength(5));
+    const current = () => within(nav).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page").map((l) => l.textContent);
+    expect(current()).toEqual(["Home"]);
+    cleanup();
+    renderShell("/tracker");
+    await waitFor(() => expect(within(screen.getByRole("navigation")).getAllByRole("link")).toHaveLength(5));
+    expect(within(screen.getByRole("navigation")).getAllByRole("link").filter((l) => l.getAttribute("aria-current") === "page").map((l) => l.textContent)).toEqual(["Tracker"]);
   });
 
   it("the same single nav at phone and tablet widths; the brand reads 'Dogear'", async () => {

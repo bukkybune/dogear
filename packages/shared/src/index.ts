@@ -16,3 +16,4 @@ export * from "./outreach/rules";
 export * from "./outreach/people-search";
 export * from "./outreach/templates";
 export * from "./outreach/nudges";
+export * from "./home";

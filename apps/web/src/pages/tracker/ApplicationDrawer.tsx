@@ -32,13 +32,15 @@ import { Timeline } from "./Timeline";
 
 // Opened by the route /tracker/:id, so Back closes it and the URL can be
 // shared or bookmarked. Closing returns to /tracker with the same query
-// string (view and filters, from 6d on).
+// string (view and filters, from 6d on), or to Home when Home opened it
+// (the { from: "home" } marker in the location state).
 export function ApplicationDrawer() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const { search } = useLocation();
+  const { search, state } = useLocation();
+  const fromHome = (state as { from?: unknown } | null)?.from === "home";
   const { data, isPending, isError, error } = useApplication(id);
-  const close = () => navigate({ pathname: "/tracker", search });
+  const close = () => (fromHome ? navigate("/") : navigate({ pathname: "/tracker", search }));
 
   // Forms in the drawer report unsaved changes; closing (Escape, ×, a click
   // on the dimmed area) asks first instead of throwing them away.

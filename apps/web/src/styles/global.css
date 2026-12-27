@@ -22,6 +22,8 @@
   --straw-text: #4d3d10;
   --bar-track: #e4d9c3;
   --bar-closed: #8c7b66;
+  /* Home OPT bar: how much of the period has passed. */
+  --home-passed: #7d9466;
 
   /* Errors. Red text 6.7:1 on the error box, border 4.5:1 on the card. */
   --error-text: #9f1d14;
@@ -5547,4 +5549,415 @@ dialog {
     width: 100%;
     min-height: 46px;
   }
+}
+
+/* --- Home (slice B) ---------------------------------------------------------------
+   DOM order is the phone order: greeting, Today, OPT bar, Closing soon. On a
+   wide screen Today sits on the left and the right column is kept for the
+   Activity card (slice C); nothing is drawn there yet. */
+.home-greeting {
+  margin-bottom: 24px;
+}
+
+.home-greeting h1 {
+  margin: 0;
+  font-size: 2.25rem;
+  overflow-wrap: anywhere;
+}
+
+.home-sub {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+}
+
+.home-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  grid-template-areas:
+    "today activity"
+    "opt opt"
+    "closing closing";
+  gap: 20px;
+  align-items: start;
+}
+
+.home-today {
+  grid-area: today;
+  position: relative;
+}
+
+/* Get started (new users), above the grid, with the same folded corner. */
+.home-start {
+  position: relative;
+  margin-bottom: 20px;
+}
+
+.home-opt {
+  grid-area: opt;
+}
+
+.home-closing {
+  grid-area: closing;
+}
+
+/* The small folded corner of the Today and Get started cards (a dog-ear). */
+.home-today::after,
+.home-start::after {
+  content: "";
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  width: 26px;
+  height: 26px;
+  background: linear-gradient(225deg, var(--page) 50%, color-mix(in srgb, var(--border) 70%, var(--card)) 50%);
+  border-bottom-left-radius: 4px;
+}
+
+.home-card-title {
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+}
+
+.setup-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setup-steps li + li {
+  border-top: 1px dashed var(--border);
+}
+
+/* Mark, words, action on one line; the words wrap, the action never moves. */
+.setup-step {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+
+.setup-mark {
+  flex: none;
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.setup-step-text {
+  flex: 1 1 0;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Done: a green check, the words muted and struck through. */
+.setup-step--done .setup-mark {
+  fill: var(--sage);
+  stroke: var(--sage-text);
+}
+
+.setup-step--done .setup-step-text {
+  font-weight: 400;
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+/* A plain link with a 44px tap area. */
+.setup-step .button-primary {
+  flex: none;
+  white-space: nowrap;
+}
+
+.setup-step-link,
+.opt-bar-link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 4px;
+}
+
+/* Ghost areas for a new user: the shape of what will be there. */
+.home-ghost {
+  margin: 4px 0 0;
+  padding: 18px 16px;
+  color: var(--text-muted);
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius-card);
+}
+
+.home-opt--ghost {
+  border: 1.5px dashed var(--border);
+}
+
+.today-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.today-list li + li {
+  border-top: 1px dashed var(--border);
+}
+
+/* One link per row: tag, title and line, chevron. Text wraps; nothing overlaps. */
+.today-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 6px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-input);
+}
+
+.today-row:hover {
+  background: color-mix(in srgb, var(--sidebar) 55%, transparent);
+}
+
+.today-row:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+.today-tag {
+  justify-self: start;
+  padding: 3px 10px;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  border-radius: 10px 12px 9px 13px;
+}
+
+.today-tag--follow_up {
+  background: var(--clay-light);
+  color: var(--clay-text);
+}
+
+.today-tag--interview {
+  background: var(--sage);
+  color: var(--sage-text);
+}
+
+.today-tag--waiting {
+  background: var(--straw);
+  color: var(--straw-text);
+}
+
+.today-text {
+  display: block;
+  min-width: 0;
+}
+
+.today-title {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.today-line {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.today-chevron {
+  color: var(--text-muted);
+}
+
+.today-more {
+  margin: 10px 0 0;
+}
+
+/* OPT bar */
+.opt-bar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+
+.opt-bar-headline {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.opt-bar-aside {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9375rem;
+}
+
+.opt-bar-svg {
+  display: block;
+  margin: 12px 0 6px;
+  overflow: visible;
+}
+
+.opt-bar-track {
+  fill: var(--bar-track);
+}
+
+/* Days used: clay, as on the Authorization page. Time passed: sage. */
+.opt-bar-fill--used {
+  fill: var(--clay);
+}
+
+.opt-bar-fill--passed {
+  fill: var(--home-passed);
+}
+
+.opt-bar-tick {
+  stroke: var(--text-muted);
+  stroke-width: 2;
+}
+
+.opt-bar-tick-label {
+  fill: var(--text-muted);
+  font-size: 12px;
+  font-family: var(--font-body);
+}
+
+.opt-bar-meta,
+.opt-bar-quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+}
+
+.opt-bar-quiet {
+  color: var(--text);
+}
+
+.opt-bar-dso {
+  margin: 10px 0 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+/* Closing soon: the label never wraps; the chips wrap under it. */
+.home-closing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+
+.home-closing-label {
+  margin: 0;
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.home-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-chips li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.home-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 14px;
+  color: var(--text);
+  text-decoration: none;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-button);
+}
+
+.home-chip:hover {
+  border-color: var(--clay);
+}
+
+.home-chip:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+/* A long company name is cut with an ellipsis; the date always shows. */
+.home-chip-company {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-chip-date {
+  flex: none;
+  white-space: pre;
+}
+
+/* Phone and tablet: one column, in DOM order. */
+@media (max-width: 1100px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "today"
+      "opt"
+      "closing";
+  }
+}
+
+@media (max-width: 699px) {
+  .home-greeting {
+    margin-bottom: 18px;
+  }
+
+  .home-greeting h1 {
+    font-size: 1.75rem;
+  }
+
+  /* Phone: the tag sits above the title, so titles line up and keep the width. */
+  .today-row {
+    grid-template-columns: minmax(0, 1fr) 16px;
+    grid-template-areas:
+      "tag chevron"
+      "text chevron";
+    gap: 6px 10px;
+  }
+
+  .today-tag {
+    grid-area: tag;
+  }
+
+  .today-text {
+    grid-area: text;
+  }
+
+  .today-chevron {
+    grid-area: chevron;
+  }
+}
+
+.nowrap {
+  white-space: nowrap;
 }

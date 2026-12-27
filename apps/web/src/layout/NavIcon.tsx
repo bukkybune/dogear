@@ -1,6 +1,7 @@
 // Stroke icons for the main navigation (24px box, currentColor). Decorative:
 // the text label next to each one is the link's name.
 const PATHS = {
+  home: <path d="M4 11l8-6.5 8 6.5M6.5 9.5V19h11V9.5M10 19v-5h4v5" />,
   tracker: <path d="M5 7h14M5 12h14M5 17h9" />,
   calendar: (
     <>
