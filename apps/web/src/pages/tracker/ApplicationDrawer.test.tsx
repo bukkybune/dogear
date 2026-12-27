@@ -330,3 +330,16 @@ describe("focus after the job drawer closes", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1, name: "Tracker" })));
   });
 });
+
+describe("the interview form's errors", () => {
+  it("a missing date is marked invalid and described by its error", async () => {
+    renderDrawer();
+    fireEvent.click(await screen.findByRole("button", { name: "+ Add interview" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add an interview" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add interview" }));
+    const date = await within(dialog).findByLabelText(/^Date/);
+    await waitFor(() => expect(date.getAttribute("aria-invalid")).toBe("true"));
+    const ids = (date.getAttribute("aria-describedby") ?? "").split(/\s+/).filter(Boolean);
+    expect(ids.map((id) => document.getElementById(id)?.textContent).join(" ")).toContain("Enter a date.");
+  });
+});

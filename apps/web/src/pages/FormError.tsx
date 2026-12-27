@@ -4,11 +4,12 @@ import type { ReactNode } from "react";
 // alone. The live region stays mounted (empty when there is no error) so
 // screen readers announce new messages as they appear. `action` is an
 // optional link shown after the message, like "Forgot your password?".
-export function FormError({ message, action }: { message: string | null; action?: ReactNode }) {
+// `id` lets fields point at the message (aria-describedby) while it shows.
+export function FormError({ message, action, id }: { message: string | null; action?: ReactNode; id?: string }) {
   return (
     <div role="alert" aria-live="polite">
       {message && (
-        <p className="form-error">
+        <p className="form-error" id={id}>
           <span>
             {message} {action}
           </span>

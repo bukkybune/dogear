@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from "react";
+import { useId, useState, type SubmitEvent } from "react";
 import { Link } from "react-router";
 import { supabase } from "../lib/supabase";
 import { authErrorMessage } from "../auth/errors";
@@ -8,6 +8,7 @@ import { FormError } from "./FormError";
 import { GoogleButton, OrDivider } from "./GoogleButton";
 
 export function SignUpPage() {
+  const errorId = useId();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +90,8 @@ export function SignUpPage() {
             type="email"
             autoComplete="email"
             required
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -100,17 +103,20 @@ export function SignUpPage() {
             autoComplete="new-password"
             required
             minLength={PASSWORD_MIN_LENGTH}
-            aria-describedby="password-hint"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `password-hint ${errorId}` : "password-hint"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <span id="password-hint" className="field-hint">
-            At least {PASSWORD_MIN_LENGTH} characters. A short phrase works well.
-          </span>
         </label>
+        {/* Outside the label, so it describes the field instead of naming it. */}
+        <span id="password-hint" className="field-hint">
+          At least {PASSWORD_MIN_LENGTH} characters. A short phrase works well.
+        </span>
 
         <FormError
           message={error}
+          id={errorId}
           action={
             existingAccount ? <Link to="/forgot-password">Forgot your password?</Link> : undefined
           }

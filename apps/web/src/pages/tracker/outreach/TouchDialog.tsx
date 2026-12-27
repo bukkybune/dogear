@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from "react";
+import { useId, useState, type SubmitEvent } from "react";
 import {
   createTouchSchema,
   followUpAfterTouch,
@@ -42,6 +42,7 @@ function TouchForm({ person, onDone }: { person: OutreachPerson; onDone: () => v
   const [followUpEdited, setFollowUpEdited] = useState(false);
   const [changing, setChanging] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
+  const kindErrorId = useId();
   const [formError, setFormError] = useState<string | null>(null);
   // Suggested while it follows the shared rule (not set by hand, not changed here).
   const suggested = !followUpEdited && !(person.followUpOn !== null && !person.followUpSuggested);
@@ -88,7 +89,11 @@ function TouchForm({ person, onDone }: { person: OutreachPerson; onDone: () => v
 
   return (
     <form className="form-grid" onSubmit={handleSubmit} noValidate>
-      <fieldset className={`form-wide touch-kinds${fieldErrors.kind ? " field-invalid" : ""}`}>
+      <fieldset
+        className={`form-wide touch-kinds${fieldErrors.kind ? " field-invalid" : ""}`}
+        aria-invalid={fieldErrors.kind ? true : undefined}
+        aria-describedby={fieldErrors.kind ? kindErrorId : undefined}
+      >
         <legend className="field-label">What did you do?</legend>
         <div className="touch-chips">
           {TOUCH_KINDS.map((k) => (
@@ -98,7 +103,11 @@ function TouchForm({ person, onDone }: { person: OutreachPerson; onDone: () => v
             </label>
           ))}
         </div>
-        {fieldErrors.kind && <span className="field-error">{fieldErrors.kind}</span>}
+        {fieldErrors.kind && (
+          <span id={kindErrorId} className="field-error">
+            {fieldErrors.kind}
+          </span>
+        )}
       </fieldset>
       <Field label="Date" error={fieldErrors.occurredOn}>
         <input type="date" required max={today} value={day} onChange={(e) => changeDay(e.target.value)} />

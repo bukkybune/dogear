@@ -434,6 +434,8 @@ describe("own events", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Save event" }));
     expect(await within(dialog).findByText("Enter a title.")).toBeTruthy();
     expect(mocked.createCalendarEvent).not.toHaveBeenCalled();
+    expect(input(dialog, "Title").getAttribute("aria-invalid")).toBe("true");
+    expect(describedText(input(dialog, "Title"))).toBe("Enter a title.");
     fireEvent.change(input(dialog, "Title"), { target: { value: "Career fair" } });
     fireEvent.click(within(dialog).getByRole("switch", { name: "Has a time" }));
     expect(input(dialog, "Time").disabled).toBe(true);
@@ -1099,3 +1101,10 @@ describe("cleanup: Calendar colors names stay on one line", () => {
     expect(cssRule(".cal-cat-row--own .cal-cat-name")).toMatch(/text-overflow:\s*ellipsis/);
   });
 });
+
+const describedText = (el: Element) =>
+  (el.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)?.textContent?.trim() ?? `(missing #${id})`)
+    .join(" | ");

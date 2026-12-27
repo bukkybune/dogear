@@ -108,8 +108,8 @@ function renderPage() {
 }
 
 const field = (dialog: HTMLElement, label: string) =>
-  within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input, select, textarea")! as HTMLInputElement;
-const helpOf = (dialog: HTMLElement, label: string) => field(dialog, label).closest("label")!.querySelector(".field-help")?.textContent;
+  within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest(".field")!.querySelector("input, select, textarea")! as HTMLInputElement;
+const helpOf = (dialog: HTMLElement, label: string) => field(dialog, label).closest(".field")!.querySelector(".field-help")?.textContent;
 const picker = () => screen.getByRole("dialog", { name: "What are you adding?" });
 const form = () => screen.getByRole("dialog", { name: "Add a period" });
 
@@ -230,6 +230,12 @@ describe("the CPT form (mockup and approved strings)", () => {
     expect(within(dialog).getByText("Enter the end date.")).toBeTruthy();
     expect(within(dialog).getByText("Choose full-time or part-time.")).toBeTruthy();
     expect(mocked.createPeriod).not.toHaveBeenCalled();
+    // Each error marks its field and describes it, outside the label.
+    const employer = field(dialog, "Employer");
+    expect(employer.getAttribute("aria-invalid")).toBe("true");
+    expect(describedText(employer)).toBe("Enter the employer.");
+    expect((employer as HTMLInputElement).labels?.[0]?.textContent).not.toContain("Enter the employer.");
+    expect(field(dialog, "End date").getAttribute("aria-invalid")).toBe("true");
   });
 });
 
@@ -703,3 +709,10 @@ describe("2. the Add OPT dialog counts only pre-completion periods that end befo
     expect(field(dialog, "End date").value).toBe("2027-02-28");
   });
 });
+
+const describedText = (el: Element) =>
+  (el.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)?.textContent?.trim() ?? `(missing #${id})`)
+    .join(" | ");

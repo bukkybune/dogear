@@ -109,7 +109,7 @@ function renderPage() {
 }
 
 const field = (dialog: HTMLElement, label: string) =>
-  within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input, select, textarea")! as HTMLInputElement;
+  within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest(".field")!.querySelector("input, select, textarea")! as HTMLInputElement;
 const stemCard = () => openJobs(screen.getByRole("article", { name: "STEM OPT, Feb 1, 2027 – Jan 31, 2029" }));
 const PRIOR_LABEL = "Unemployment days you had already used before this STEM period";
 
@@ -142,13 +142,13 @@ describe("step 1: Add period form with STEM OPT", () => {
     expect(within(dialog).getByText("STEM OPT", { selector: ".auth-type" })).toBeTruthy();
     const limit = field(dialog, "Unemployment limit");
     expect(limit.value).toBe("150 days in total");
-    expect(limit.closest("label")!.querySelector(".field-help")!.textContent).toBe("Includes the days used on your OPT.");
+    expect(limit.closest(".field")!.querySelector(".field-help")!.textContent).toBe("Includes the days used on your OPT.");
   });
 
   it("asks for the days used before STEM (STEM only), with the DSO help; empty is saved as not known", async () => {
     const dialog = await openForm([]);
     const prior = field(dialog, PRIOR_LABEL);
-    expect(prior.closest("label")!.textContent).toContain("Ask your DSO. They can see it in SEVIS.");
+    expect(prior.closest(".field")!.textContent).toContain("Ask your DSO. They can see it in SEVIS.");
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2027-02-01" } });
     expect(field(dialog, "End date").value).toBe("2029-01-31"); // 24 months - 1 day
     mocked.createPeriod.mockResolvedValue(stemPeriod());

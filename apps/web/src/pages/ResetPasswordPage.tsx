@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from "react";
+import { useId, useState, type SubmitEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { initialUrl, supabase } from "../lib/supabase";
 import { useAuth } from "../auth/AuthProvider";
@@ -96,6 +96,7 @@ function NewPasswordForm({ tokenHash }: { tokenHash?: string }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const errorId = useId();
   const [linkExpired, setLinkExpired] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   // Whether *this page* has already verified its token. Deliberately not
@@ -151,20 +152,24 @@ function NewPasswordForm({ tokenHash }: { tokenHash?: string }) {
             autoComplete="new-password"
             required
             minLength={PASSWORD_MIN_LENGTH}
-            aria-describedby="password-hint"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `password-hint ${errorId}` : "password-hint"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
-          <span id="password-hint" className="field-hint">
-            At least {PASSWORD_MIN_LENGTH} characters.
-          </span>
         </label>
+        {/* Outside the label, so it describes the field instead of naming it. */}
+        <span id="password-hint" className="field-hint">
+          At least {PASSWORD_MIN_LENGTH} characters.
+        </span>
         <label>
           Confirm new password
           <input
             type="password"
             autoComplete="new-password"
             required
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
           />
@@ -172,6 +177,7 @@ function NewPasswordForm({ tokenHash }: { tokenHash?: string }) {
 
         <FormError
           message={error}
+          id={errorId}
           action={linkExpired ? <Link to="/forgot-password">Send a new link</Link> : undefined}
         />
 

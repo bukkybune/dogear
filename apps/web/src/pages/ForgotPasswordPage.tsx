@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from "react";
+import { useId, useState, type SubmitEvent } from "react";
 import { Link } from "react-router";
 import { supabase } from "../lib/supabase";
 import { authErrorMessage } from "../auth/errors";
@@ -8,6 +8,7 @@ import { FormError } from "./FormError";
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const errorId = useId();
   const [submitting, setSubmitting] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
@@ -54,12 +55,14 @@ export function ForgotPasswordPage() {
             type="email"
             autoComplete="email"
             required
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
         </label>
 
-        <FormError message={error} />
+        <FormError message={error} id={errorId} />
 
         <button type="submit" className="button-primary" disabled={submitting}>
           {submitting ? "Sending…" : "Send reset link"}

@@ -120,7 +120,7 @@ function renderPage(queryClient = new QueryClient({ defaultOptions: { queries: {
 }
 
 const field = (dialog: HTMLElement, label: string) =>
-  within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input, select, textarea")!;
+  within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest(".field")!.querySelector("input, select, textarea")!;
 
 // Option B (stage 3): "+ Add period" asks "What are you adding?" first.
 function pickType(type: string) {
@@ -345,7 +345,7 @@ describe("Add a period form: end date suggestion and hints", () => {
 
   it("mentions the STEM total in the limit help only near the OPT end", async () => {
     const dialog = await openPeriodForm();
-    const help = () => field(dialog, "Unemployment limit").closest("label")!.querySelector(".field-help")?.textContent;
+    const help = () => field(dialog, "Unemployment limit").closest(".field")!.querySelector(".field-help")?.textContent;
     fireEvent.change(field(dialog, "Start date"), { target: { value: "2026-10-01" } }); // ends Sep 30, 2027
     expect(help()).toBeUndefined();
     fireEvent.change(field(dialog, "End date"), { target: { value: "2027-04-19" } }); // 120 days away: not yet
@@ -476,7 +476,7 @@ describe("first-visit setup flow (docs/mockups/Authorization · setup flow), tod
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
   }
   const dateField = (label: string) =>
-    screen.getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input")!;
+    screen.getByText(label, { selector: ".field-label, .field-label *" }).closest(".field")!.querySelector("input")!;
 
   const setupDialog = () => screen.getByRole("dialog") as HTMLDialogElement;
   // How a browser delivers Escape to a modal <dialog>: a cancel event, then
@@ -779,7 +779,7 @@ describe("bug 1: setup date checks (today Dec 20, 2026)", () => {
     });
   });
   const dateField = (label: string) =>
-    within(screen.getByRole("dialog")).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input")!;
+    within(screen.getByRole("dialog")).getByText(label, { selector: ".field-label, .field-label *" }).closest(".field")!.querySelector("input")!;
   async function step2(answer: string) {
     renderPage();
     fireEvent.click(await screen.findByLabelText(answer));
@@ -866,7 +866,7 @@ describe("the survey's 'On STEM OPT' branch (docs/mockups/Setup · on STEM OPT),
   });
 
   const inDialog = (label: string) =>
-    within(screen.getByRole("dialog")).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input")! as HTMLInputElement;
+    within(screen.getByRole("dialog")).getByText(label, { selector: ".field-label, .field-label *" }).closest(".field")!.querySelector("input")! as HTMLInputElement;
   async function stemStep() {
     renderPage();
     fireEvent.click(await screen.findByLabelText("I'm on STEM OPT"));
@@ -878,7 +878,7 @@ describe("the survey's 'On STEM OPT' branch (docs/mockups/Setup · on STEM OPT),
     const dialog = await stemStep();
     expect(within(dialog).getByText("Step 2 of 2 · I'm on STEM OPT")).toBeTruthy();
     expect(dialog.textContent).toContain("Copy both dates from your card. Check it, because it can differ from 24 months.");
-    expect(inDialog(PRIOR).closest("label")!.textContent).toContain("Ask your DSO. They can see it in SEVIS.");
+    expect(inDialog(PRIOR).closest(".field")!.textContent).toContain("Ask your DSO. They can see it in SEVIS.");
     expect(within(dialog).getByLabelText("I don't know, ask my DSO")).toBeTruthy();
     expect(within(dialog).getByText(STEM_HINT).classList.contains("setup-note")).toBe(true);
     expect(within(dialog).getByRole("button", { name: "Save and see my timeline" })).toBeTruthy();

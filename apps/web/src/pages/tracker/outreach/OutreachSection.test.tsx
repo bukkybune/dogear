@@ -215,6 +215,8 @@ describe("adding and editing a person", () => {
     const dialog = await screen.findByRole("dialog", { name: "Add a person" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Add person" }));
     expect(await within(dialog).findByText("Enter a name.")).toBeTruthy();
+    expect(within(dialog).getByLabelText(/^Name/).getAttribute("aria-invalid")).toBe("true");
+    expect(describedText(within(dialog).getByLabelText(/^Name/))).toBe("Enter a name.");
 
     fireEvent.change(within(dialog).getByLabelText(/^Name/), { target: { value: "  Dana Whitfield " } });
     fireEvent.change(within(dialog).getByLabelText(/^Profile link/), { target: { value: "http://www.linkedin.com/in/dana" } });
@@ -523,6 +525,9 @@ describe("logging a touch", () => {
     const dialog = await openDialog(user);
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(within(dialog).getByText("Choose what you did.")).toBeTruthy();
+    const kinds = within(dialog).getByRole("group", { name: "What did you do?" });
+    expect(kinds.getAttribute("aria-invalid")).toBe("true");
+    expect(describedText(kinds)).toBe("Choose what you did.");
     await user.click(within(dialog).getByLabelText("Message"));
     fireEvent.change(within(dialog).getByLabelText(/^Date/), { target: { value: "2026-12-26" } });
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -530,3 +535,10 @@ describe("logging a touch", () => {
     expect(mocked.createTouch).not.toHaveBeenCalled();
   });
 });
+
+const describedText = (el: Element) =>
+  (el.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)?.textContent?.trim() ?? `(missing #${id})`)
+    .join(" | ");

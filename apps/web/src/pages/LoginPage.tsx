@@ -1,4 +1,4 @@
-import { useEffect, useState, type SubmitEvent } from "react";
+import { useEffect, useId, useState, type SubmitEvent } from "react";
 import { Link } from "react-router";
 import { supabase } from "../lib/supabase";
 import { authErrorMessage } from "../auth/errors";
@@ -8,6 +8,8 @@ import { FormError } from "./FormError";
 import { GoogleButton, OrDivider } from "./GoogleButton";
 
 export function LoginPage() {
+  // The error message describes both fields while it shows.
+  const errorId = useId();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   // Starts with a message if Google sent the user back with an error.
@@ -37,6 +39,8 @@ export function LoginPage() {
             type="email"
             autoComplete="email"
             required
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
           />
@@ -47,6 +51,8 @@ export function LoginPage() {
             type="password"
             autoComplete="current-password"
             required
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
@@ -55,7 +61,7 @@ export function LoginPage() {
           Forgot your password?
         </Link>
 
-        <FormError message={error} />
+        <FormError message={error} id={errorId} />
 
         <button type="submit" className="button-primary" disabled={submitting}>
           {submitting ? "Signing in…" : "Sign in"}

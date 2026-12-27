@@ -108,7 +108,7 @@ function renderPage() {
 }
 
 const field = (dialog: HTMLElement, label: string) =>
-  within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input, select, textarea")! as HTMLInputElement;
+  within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest(".field")!.querySelector("input, select, textarea")! as HTMLInputElement;
 const job = (id: string, employer: string, startDate: string, endDate: string | null, extra: Partial<EmploymentRecord> = {}): EmploymentRecord => ({
   id,
   employer,

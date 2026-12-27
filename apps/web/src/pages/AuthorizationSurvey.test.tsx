@@ -107,7 +107,7 @@ function renderPage() {
 }
 
 const field = (dialog: HTMLElement, label: string) =>
-  within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest("label")!.querySelector("input, select, textarea")! as HTMLInputElement;
+  within(dialog).getByText(label, { selector: ".field-label, .field-label *" }).closest(".field")!.querySelector("input, select, textarea")! as HTMLInputElement;
 const dialog = () => screen.getByRole("dialog");
 const eyebrow = () => dialog().querySelector(".dialog-eyebrow")?.textContent;
 const heading = () => within(dialog()).getByRole("heading", { level: 2 }).textContent;
@@ -154,7 +154,7 @@ describe("the student path (the mockup's four dialogs)", () => {
   it("1. the program end date, with the I-20 help, the tick box and Next", async () => {
     await toStepTwo("I'm still a student");
     expect(heading()).toBe("Your program end date");
-    expect(field(dialog(), "Program end date").closest("label")!.querySelector(".field-help")!.textContent).toBe("Use the end date on your I-20.");
+    expect(field(dialog(), "Program end date").closest(".field")!.querySelector(".field-help")!.textContent).toBe("Use the end date on your I-20.");
     expect(tick("I don't know yet").closest("label")!.className).toContain("setup-tick");
     expect(within(dialog()).getByRole("button", { name: "Next" })).toBeTruthy();
     expect(within(dialog()).queryByText(/If you have CPT or pre-completion OPT/)).toBeNull(); // the new step replaces the line

@@ -38,6 +38,27 @@ async function renderForm(authorizationEnabled = true) {
 const submit = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole("button", { name: "Add job" }));
 const sent = () => mocked.createApplication.mock.calls[0]![0] as Record<string, unknown>;
 
+describe("Add a job: errors tied to their fields", () => {
+  it("an empty Company is marked invalid and described by its error", async () => {
+    mocked.getMe.mockResolvedValue({ id: "u", email: null, profile: { name: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } });
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AddJobDialog open onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Add a job" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add job" }));
+    const company = within(dialog).getByLabelText(/^Company/);
+    await waitFor(() => expect(company.getAttribute("aria-invalid")).toBe("true"));
+    expect(describedText(company)).toBe("Required.");
+    expect((company as HTMLInputElement).labels?.[0]?.textContent).toBe("Company");
+    // Help ("Today or earlier") describes the status date and is not in its name.
+    const day = within(dialog).getByLabelText(/^Saved on/);
+    expect(describedText(day)).toBe("Today or earlier");
+    expect((day as HTMLInputElement).labels?.[0]?.textContent).toBe("Saved on");
+  });
+});
+
 describe("Add a job: work authorization fit", () => {
   it("asks both questions as Yes / No / Unknown chips, Unknown chosen, with no helper line and no notes field", async () => {
     const dialog = await renderForm();
@@ -105,3 +126,10 @@ describe("Add a job: work authorization fit", () => {
     expect(dialog.querySelectorAll("[style]").length).toBe(0);
   });
 });
+
+const describedText = (el: Element) =>
+  (el.getAttribute("aria-describedby") ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)?.textContent?.trim() ?? `(missing #${id})`)
+    .join(" | ");
