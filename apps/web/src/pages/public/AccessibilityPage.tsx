@@ -1,44 +1,102 @@
 import { usePageMeta } from "../../lib/page-title";
-import { ContactLink, PublicFooter, PublicHeader } from "./PublicChrome";
+import { ContactLink } from "./PublicChrome";
+import { PublicDocument, type DocSection } from "./PublicDocument";
 
-// Only what has been checked (automated scans, keyboard passes, contrast
-// measurements); known gaps are listed as they are. Update it with each audit.
+// Only what has been checked (automated scans, keyboard checks, contrast
+// measurements). Update it, and its date, with each review.
+
+export const ACCESSIBILITY_UPDATED = "December 29, 2026";
+
+const sections: DocSection[] = [
+  {
+    id: "our-commitment",
+    title: "Our commitment",
+    body: (
+      <p>
+        We want Dogear to be usable by everyone, including people who use a keyboard, a screen reader, magnification or reduced
+        motion. We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.2 at Level AA.
+      </p>
+    ),
+  },
+  {
+    id: "what-we-do",
+    title: "What we do",
+    body: (
+      <>
+        <ul>
+          <li>
+            <strong>Keyboard.</strong> Everything can be used with a keyboard, with a visible focus outline and a "Skip to content"
+            link first on every page.
+          </li>
+          <li>
+            <strong>Screen readers.</strong> Buttons and fields have labels, form errors are tied to their fields, and changes such as
+            saving or moving a job are announced.
+          </li>
+          <li>
+            <strong>An alternative to dragging.</strong> Every card on the Tracker board has a status menu, so you can move a job
+            without dragging it.
+          </li>
+          <li>
+            <strong>Color and contrast.</strong> Text meets the WCAG AA contrast ratio of 4.5:1, and statuses and warnings are always
+            written out, never shown by color alone.
+          </li>
+          <li>
+            <strong>Motion.</strong> When your device asks for less motion, animations and transitions turn off.
+          </li>
+          <li>
+            <strong>Any screen size.</strong> Layouts work from phone to desktop, and buttons and controls on touch screens are at least
+            44 pixels tall.
+          </li>
+          <li>
+            <strong>Charts and calendars.</strong> Charts come with a text summary, and every calendar day lists its items as text.
+          </li>
+        </ul>
+        <p>We check pages with automated accessibility tools and test them with the keyboard as we build them.</p>
+      </>
+    ),
+  },
+  {
+    id: "what-were-working-on",
+    title: "What we're working on",
+    body: (
+      <p>
+        Next, we are reviewing Dogear with screen readers such as VoiceOver and NVDA, and checking the Chrome extension's window inside
+        Chrome itself. We'll update this page as we learn more.
+      </p>
+    ),
+  },
+  {
+    id: "known-issues",
+    title: "Known issues",
+    body: (
+      <p>
+        We aren't aware of anything that stops someone from using Dogear. If you run into a barrier, please tell us (see section 6).
+      </p>
+    ),
+  },
+  {
+    id: "technical-details",
+    title: "Technical details",
+    body: (
+      <p>
+        Dogear is built with standard web technologies (HTML, CSS and JavaScript) and relies on them to work with assistive
+        technology. It is meant to work in current versions of Chrome, Safari, Firefox and Edge.
+      </p>
+    ),
+  },
+  {
+    id: "feedback",
+    title: "Feedback and contact",
+    body: (
+      <p>
+        If something doesn't work for you, email <ContactLink /> with the page you were on and what went wrong. We aim to reply within
+        5 business days.
+      </p>
+    ),
+  },
+];
+
 export function AccessibilityPage() {
-  usePageMeta("Accessibility · Dogear", "How Dogear works with a keyboard, screen readers and other settings, what is not done yet, and how to report a problem.");
-  return (
-    <div className="landing">
-      <PublicHeader />
-      <main id="main" className="public-page">
-        <h1>Accessibility</h1>
-        <p className="public-updated">Last updated: December 29, 2026</p>
-        <p>Dogear aims to meet the Web Content Accessibility Guidelines (WCAG) 2.1 at Level AA, across the app and these pages.</p>
-
-        <h2>What works today</h2>
-        <ul>
-          <li>Everything can be used with a keyboard, with a "Skip to content" link first on every page.</li>
-          <li>A visible focus outline shows where you are.</li>
-          <li>Buttons, links and form fields have labels for screen readers, and form errors are tied to their fields.</li>
-          <li>Text and controls meet the WCAG AA contrast levels.</li>
-          <li>With "Reduce motion" turned on in your system, nothing moves.</li>
-          <li>The layout adapts from phone to desktop without sideways scrolling, and tap targets are at least 44 pixels.</li>
-          <li>Automated checks (axe) find no problems on the pages we test.</li>
-        </ul>
-
-        <h2>Known limitations</h2>
-        <ul>
-          <li>Moving a job on the board by dragging has a keyboard alternative: the status button on each card.</li>
-          <li>Dogear has not yet been tested from start to finish with a screen reader such as VoiceOver or NVDA.</li>
-          <li>Charts are pictures with a text summary, not a table of every value.</li>
-          <li>On the calendar's month view the small colored labels are pictures; the list for the selected day has every item.</li>
-          <li>The Chrome extension's window has been checked as a web page, not yet inside Chrome itself.</li>
-        </ul>
-
-        <h2>Report a problem</h2>
-        <p>
-          Email <ContactLink /> with the page you were on and what went wrong.
-        </p>
-      </main>
-      <PublicFooter />
-    </div>
-  );
+  usePageMeta("Accessibility statement · Dogear", "How Dogear works with keyboards, screen readers and other assistive technology.");
+  return <PublicDocument title="Accessibility statement" updated={ACCESSIBILITY_UPDATED} sections={sections} />;
 }

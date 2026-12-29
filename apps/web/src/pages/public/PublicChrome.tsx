@@ -24,6 +24,17 @@ export function Logo() {
 export function PublicHeader() {
   return (
     <header className="landing-header">
+      {/* The first tab stop: past the header, straight to the page. */}
+      <a
+        className="skip-link"
+        href="#main"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("main")?.focus();
+        }}
+      >
+        Skip to content
+      </a>
       <Logo />
       <nav className="landing-header-actions" aria-label="Account">
         <Link to="/login" className="landing-login">

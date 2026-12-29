@@ -30,7 +30,7 @@ export function LandingPage() {
   return (
     <div className="landing">
       <PublicHeader />
-      <main id="main" className="landing-main">
+      <main id="main" className="landing-main" tabIndex={-1}>
         <section className="landing-hero" aria-labelledby="landing-title">
           <p className="landing-kicker">Less chaos,</p>
           <h1 id="landing-title" className="landing-title">

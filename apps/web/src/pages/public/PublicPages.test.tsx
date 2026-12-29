@@ -201,15 +201,17 @@ describe("the landing page", () => {
 
 describe("/privacy and /accessibility", () => {
   it.each([
-    ["/privacy", "Privacy", "Privacy · Dogear"],
-    ["/accessibility", "Accessibility", "Accessibility · Dogear"],
+    ["/privacy", "Privacy policy", "Privacy policy · Dogear"],
+    ["/accessibility", "Accessibility statement", "Accessibility statement · Dogear"],
   ])("%s renders signed out (and signed in), with the date, the contact link and no API call", async (path, heading, title) => {
     for (const state of [{ status: "signed_out" }, { status: "signed_in", session: { user: {} } }]) {
       auth.state = state;
       renderAt(path);
-      expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeTruthy();
-      expect(document.body.textContent).toContain("Last updated: December 29, 2026");
-      expect(screen.getAllByRole("link", { name: "hello@dogearapp.app" })[0]!.getAttribute("href")).toBe("mailto:hello@dogearapp.app");
+      const h1 = await screen.findByRole("heading", { level: 1, name: heading });
+      expect(h1.nextElementSibling?.textContent).toBe("Last updated: December 29, 2026");
+      for (const link of screen.getAllByRole("link", { name: "hello@dogearapp.app" })) {
+        expect(link.getAttribute("href")).toBe("mailto:hello@dogearapp.app");
+      }
       expect(document.title).toBe(title);
       expect(document.querySelector('meta[name="description"]')?.getAttribute("content")?.length).toBeGreaterThan(20);
       expect(screen.queryByTestId("app-shell")).toBeNull();
@@ -219,21 +221,106 @@ describe("/privacy and /accessibility", () => {
     noApi();
   });
 
-  it("privacy makes no claims it cannot back up", async () => {
+  const sectionTitles = (main: HTMLElement) =>
+    [...main.querySelectorAll(".public-doc-body > section:not(.public-glance) > h2")].map((h) => h.textContent);
+
+  it("privacy has the glance box and the 14 numbered sections in order", async () => {
     renderAt("/privacy");
-    const text = (await screen.findByRole("main")).textContent ?? "";
-    expect(text).not.toMatch(/GDPR|certif|compliant|100%|free|deadline|salary/i);
-    expect(text).toContain("Exa");
-    expect(text).toContain("Delete my account");
-    expect(text).toContain("not sold and not shared for advertising");
+    const main = await screen.findByRole("main");
+    const glance = within(main).getByRole("region", { name: "At a glance" });
+    expect(within(glance).getAllByRole("listitem")).toHaveLength(5);
+    expect(sectionTitles(main)).toEqual([
+      "1. Who we are",
+      "2. Information we collect",
+      "3. How we use it",
+      "4. Who we share it with",
+      "5. Find people",
+      "6. The Chrome extension",
+      "7. Cookies and browser storage",
+      "8. How long we keep data, and deleting your account",
+      "9. Security and who can access data",
+      "10. Server logs",
+      "11. Your choices",
+      "12. Children",
+      "13. Changes to this policy",
+      "14. Contact",
+    ]);
   });
 
-  it("accessibility states the target, its limits and how to report, with no promised response time", async () => {
-    renderAt("/accessibility");
+  it("privacy says what is shared and logged, and makes no claims it cannot back up", async () => {
+    renderAt("/privacy");
     const text = (await screen.findByRole("main")).textContent ?? "";
-    expect(text).toContain("WCAG) 2.1 at Level AA");
+    expect(text).not.toMatch(/GDPR|CCPA|certif|compliant|100%|free|deadline|salary|by using|you agree|encrypt|backup|export/i);
+    for (const phrase of [
+      "Supabase",
+      "Exa",
+      "Delete my account",
+      "We don't sell your data or use it for advertising.",
+      "It logs no IP addresses",
+      "Dogear sets no cookies.",
+      "The person who runs Dogear can technically access the database. They don't browse people's data, and use it only to run and fix the app.",
+    ])
+      expect(text).toContain(phrase);
+    expect(within(screen.getByRole("main")).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
+  });
+
+  it("accessibility has its 6 sections, aims for WCAG 2.2 AA, and claims no full conformance", async () => {
+    renderAt("/accessibility");
+    const main = await screen.findByRole("main");
+    expect(sectionTitles(main)).toEqual([
+      "1. Our commitment",
+      "2. What we do",
+      "3. What we're working on",
+      "4. Known issues",
+      "5. Technical details",
+      "6. Feedback and contact",
+    ]);
+    const text = main.textContent ?? "";
+    expect(text).toContain("WCAG) 2.2 at Level AA");
     expect(text).toContain("VoiceOver");
-    expect(text).not.toMatch(/within \d|business days|respond|deadline/i);
+    expect(text).toContain("We aim to reply within 5 business days.");
+    expect(text).not.toMatch(/fully|conforms|not tested|untested|sorry|unfortunately|deadline/i);
+  });
+
+  it.each(["/privacy", "/accessibility"])("%s: the contents links point at real section ids", async (path) => {
+    renderAt(path);
+    const toc = await screen.findByRole("navigation", { name: "On this page" });
+    const links = within(toc).getAllByRole("link");
+    const headings = [...document.querySelectorAll(".public-doc-body > section:not(.public-glance) > h2")];
+    expect(links.map((a) => a.textContent)).toEqual(headings.map((h) => h.textContent));
+    for (const link of links) {
+      const id = link.getAttribute("href")!.replace(/^#/, "");
+      const target = document.getElementById(id);
+      expect(target?.tagName, id).toBe("H2");
+      expect(target!.closest("section")!.getAttribute("aria-labelledby")).toBe(id);
+    }
+    expect(new Set(links.map((a) => a.getAttribute("href"))).size).toBe(links.length);
+  });
+
+  it.each(["/", "/privacy", "/accessibility"])("%s: one h1 and heading levels never skip", async (path) => {
+    renderAt(path);
+    await screen.findByRole("heading", { level: 1 });
+    const levels = [...document.querySelectorAll("h1, h2, h3, h4, h5, h6")]
+      .filter((h) => h.getAttribute("aria-hidden") !== "true")
+      .map((h) => Number(h.tagName[1]));
+    expect(levels.filter((l) => l === 1)).toHaveLength(1);
+    expect(levels[0]).toBe(1);
+    levels.forEach((level, i) => {
+      if (i > 0) expect(level - levels[i - 1]!, `heading ${i}`).toBeLessThanOrEqual(1);
+    });
+  });
+
+  it.each(["/", "/privacy", "/accessibility"])("%s: the skip link is the first tab stop and moves focus to the page", async (path) => {
+    const user = userEvent.setup();
+    renderAt(path);
+    await screen.findByRole("heading", { level: 1 });
+    await user.tab();
+    const skip = screen.getByRole("link", { name: "Skip to content" });
+    expect(document.activeElement).toBe(skip);
+    expect(skip.getAttribute("href")).toBe("#main");
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+    expect(screen.getByRole("main").id).toBe("main");
   });
 });
 

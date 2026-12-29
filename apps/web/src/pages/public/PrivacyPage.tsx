@@ -1,93 +1,273 @@
 import { Link } from "react-router";
 import { usePageMeta } from "../../lib/page-title";
-import { ContactLink, PublicFooter, PublicHeader } from "./PublicChrome";
+import { ContactLink } from "./PublicChrome";
+import { PublicDocument, type DocSection } from "./PublicDocument";
 
-// Every statement here was checked against the code and configuration
-// (see the slice report). Update it whenever what Dogear stores or sends changes.
-export function PrivacyPage() {
-  usePageMeta("Privacy · Dogear", "What Dogear stores, what it sends to other services, and how to delete your account.");
-  return (
-    <div className="landing">
-      <PublicHeader />
-      <main id="main" className="public-page">
-        <h1>Privacy</h1>
-        <p className="public-updated">Last updated: December 29, 2026</p>
+// Every statement here was checked against the code (December 29, 2026).
+// When the code changes what is stored, sent or logged, change this page and
+// its date in the same commit.
+
+export const PRIVACY_UPDATED = "December 29, 2026";
+
+const sections: DocSection[] = [
+  {
+    id: "who-we-are",
+    title: "Who we are",
+    body: (
+      <>
         <p>
-          This page says what Dogear keeps, what it sends to other services, and how to delete it all. Questions: <ContactLink />.
+          Dogear is a job application tracker: a web app and a Chrome extension for keeping track of applications, interviews,
+          follow-ups and the people you reach out to. In this policy, "we" means the people who run Dogear.
         </p>
-
-        <h2>What Dogear stores</h2>
+        <p>
+          You can reach us at <ContactLink />.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "information-we-collect",
+    title: "Information we collect",
+    body: (
+      <>
+        <h3>Your account</h3>
+        <p>
+          Your email address, and a password if you sign in with one. Your password is kept by our sign-in provider and never reaches
+          Dogear's own server. If you add your name in Settings, we keep that too.
+        </p>
+        <h3>What you enter</h3>
         <ul>
-          <li>Your account: your email address and how you sign in (a password, or Google).</li>
           <li>
-            Your job search: the companies, roles, links, notes, dates, statuses and history you enter, your interviews, your
-            follow-up and closing dates, and your answers about work authorization fit.
+            Applications: the company, role, link, source, status and its history, notes, follow-up and closing dates, and your answers
+            about OPT fit and visa sponsorship.
           </li>
-          <li>The people you add to Outreach (name, role, a profile link and a note) and the history of how you contacted them.</li>
-          <li>Your calendar events and categories.</li>
+          <li>Interviews: when, what kind, where, and your notes.</li>
           <li>
-            Your settings: your name, your school, and the work authorization periods, jobs and dates you enter.
+            Outreach: the people you add (name, role, a profile link, a note, a status and a follow-up date) and the history of how you
+            contacted them.
           </li>
-          <li>When you used Suggest people, so the lookup limit can be counted. Not who was suggested.</li>
+          <li>Calendar events and categories.</li>
+          <li>Settings, such as your school, and the work authorization periods, jobs and dates you enter.</li>
         </ul>
+        <p>We don't ask for your phone number, home address or any government ID number.</p>
+        <h3>From Google, if you sign in with Google</h3>
         <p>
-          It is stored in a hosted database (Supabase). The person who runs Dogear can technically access that database. They do not browse
-          people's data and use it only to run and fix the app.
+          Google shares your email address, your name and a link to your profile picture. Our sign-in provider keeps them with your
+          account. Dogear itself uses only your email address.
         </p>
-
-        <h2>Signing in</h2>
+        <h3>When you use Find people</h3>
+        <p>The time of each lookup, so the usage limit can be counted. See section 5.</p>
+        <h3>Technical data</h3>
+        <p>A short log line for each request to our server. See section 10.</p>
+      </>
+    ),
+  },
+  {
+    id: "how-we-use-it",
+    title: "How we use it",
+    body: (
+      <>
         <p>
-          You can sign in with an email address and password, or with Google. Sign-in is handled by Supabase: Dogear's own server never
-          sees your password. If you use Google, Google shares your email address, your name and a link to your profile picture, and
-          Supabase keeps them with your account. Dogear only uses the email address.
+          We use your information to run Dogear and nothing else: to show you your own data, to work out things like which
+          applications haven't had a reply and your unemployment day estimates, to send account emails, and to keep the app working
+          and fix problems.
         </p>
-
-        <h2>Find people</h2>
+        <p>We don't use it for advertising, we don't build profiles of you, and we don't sell it.</p>
+      </>
+    ),
+  },
+  {
+    id: "who-we-share-it-with",
+    title: "Who we share it with",
+    body: (
+      <>
+        <p>Only with the services that make Dogear work, and only what each one needs:</p>
+        <ul>
+          <li>
+            <strong>Supabase</strong> hosts our database, handles sign-in, and sends account emails.
+          </li>
+          <li>
+            <strong>Exa</strong> is the search provider behind Find people. It receives only the search described in section 5.
+          </li>
+          <li>
+            <strong>Google</strong>, only if you choose to sign in with Google.
+          </li>
+        </ul>
+        <p>We don't share your information with anyone else, unless the law requires us to.</p>
+      </>
+    ),
+  },
+  {
+    id: "find-people",
+    title: "Find people",
+    body: (
+      <>
         <p>
-          When you ask for suggestions on a job, Dogear's server sends the company name, words from the job title and, if you saved one in
-          Settings, your school's name to a search provider (Exa) to find public profiles. Nothing else about you is sent. Nothing about
-          the people suggested is stored unless you add them to Outreach. Suggestions have a limit on how many lookups you can use in a
-          day.
+          When you ask for people suggestions on a job, our server sends a search provider (Exa) the company name, words from the job
+          title and, if you saved one in Settings, your school's name. Nothing else about you is sent. The search comes from our
+          server, so the provider doesn't see your IP address or your account.
         </p>
-
-        <h2>The Chrome extension</h2>
         <p>
-          When you open the extension on a page, it reads that page's address, the job title, the company name and, on
-          LinkedIn, the company's LinkedIn page, and sends them to Dogear to save or recognize the job. It reads the page only when you
-          click its icon, and the job description never leaves the page.
+          Nothing about the people suggested is stored unless you add them to Outreach. We keep only the time of each lookup, to count
+          the usage limit. The app shows how many lookups you have left.
         </p>
-
-        <h2>Browser storage and cookies</h2>
+      </>
+    ),
+  },
+  {
+    id: "chrome-extension",
+    title: "The Chrome extension",
+    body: (
+      <>
         <p>
-          The web app keeps your sign-in session in your browser's local storage, so you stay signed in, and a few display preferences
-          there (such as whether the sidebar is folded). The extension keeps its sign-in session and a few preferences in Chrome's
-          extension storage. Dogear sets no cookies, and has no advertising or tracking cookies and no analytics.
+          The extension reads a page only when you click its icon. It reads the page's address, the job title, the company name and,
+          on LinkedIn, the company's LinkedIn page. The job description and the rest of the page never leave the page.
         </p>
-
-        <h2>Server logs</h2>
         <p>
-          Dogear's server writes one short technical line for each request: the time, the kind of request and which part of the app
-          it was for, the result and how long it took. It logs no IP addresses, no search terms and nothing you type.
+          When you open it, it asks Dogear whether you have already saved that job, sending the address, title and company. That
+          check stores nothing. When you save a job, it sends the address (with tracking parameters removed), the title, the company,
+          the company's LinkedIn page if it found one, and the status you chose. If you tell it a page belongs to a job you saved, it
+          remembers that address with the job.
         </p>
-
-        <h2>Emails</h2>
-        <p>Dogear only sends account emails: confirming your email address and resetting your password.</p>
-
-        <h2>Deleting your account</h2>
+        <p>The extension can talk only to Dogear's server and our sign-in provider.</p>
+      </>
+    ),
+  },
+  {
+    id: "cookies-and-storage",
+    title: "Cookies and browser storage",
+    body: (
+      <>
+        <p>Dogear sets no cookies. It keeps a few things in your browser's local storage:</p>
+        <ul>
+          <li>Your sign-in session, so you stay signed in.</li>
+          <li>
+            Display preferences: Board or Table in the Tracker, which board columns you opened, which groups you folded on a phone,
+            whether the sidebar is folded, and which Outreach tips you dismissed.
+          </li>
+        </ul>
+        <p>The Chrome extension keeps these in its own extension storage:</p>
+        <ul>
+          <li>Its sign-in session.</li>
+          <li>The status you last chose for a new job.</li>
+          <li>
+            The company name you saved for each website (never for job boards, at most 200 sites), to fill in the company next time.
+          </li>
+        </ul>
+        <p>There are no advertising cookies, no analytics and no third-party scripts. Even the fonts are served by Dogear itself.</p>
+      </>
+    ),
+  },
+  {
+    id: "keeping-and-deleting",
+    title: "How long we keep data, and deleting your account",
+    body: (
+      <>
         <p>
-          In <Link to="/settings">Settings</Link>, under Account, "Delete my account" deletes your account and all its data. It can't be
-          undone.
+          We keep your data until you delete it. Deleting a job deletes its history, interviews and links to people, and any person
+          left with no job is deleted too.
         </p>
-
-        <h2>Sharing</h2>
-        <p>Your data is not sold and not shared for advertising.</p>
-
-        <h2>Contact</h2>
         <p>
-          Write to <ContactLink />.
+          To delete everything, go to <Link to="/settings">Settings</Link>, then Account, then "Delete my account". It deletes your
+          account and all its data, and can't be undone. You are then signed out, and Dogear clears its browser storage on that
+          device.
         </p>
-      </main>
-      <PublicFooter />
-    </div>
+      </>
+    ),
+  },
+  {
+    id: "security-and-access",
+    title: "Security and who can access data",
+    body: (
+      <>
+        <p>
+          Your data is stored in a hosted database (Supabase) with access controls. Every request to Dogear's server must carry your
+          sign-in, and every read and write is limited to your own data. The database can't be read through Supabase's public data
+          interface, so the only way in for the app is through Dogear's server.
+        </p>
+        <p>Passwords are handled by our sign-in provider and never by Dogear's own server.</p>
+        <p>
+          The person who runs Dogear can technically access the database. They don't browse people's data, and use it only to run and
+          fix the app.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "server-logs",
+    title: "Server logs",
+    body: (
+      <>
+        <p>
+          Our server writes one short line for each request: the time, the kind of request, which part of the app it was for (for
+          example "/applications/:id", never the real address), the result and how long it took.
+        </p>
+        <p>
+          It logs no IP addresses, no search terms or other query strings, no ids, and no personal data. When something goes wrong, it
+          logs a technical description of the error, never what you typed.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: "your-choices",
+    title: "Your choices",
+    body: (
+      <ul>
+        <li>Edit or delete anything you entered, at any time, in the app.</li>
+        <li>Hide the work authorization module, or delete all your work authorization data, in Settings.</li>
+        <li>Delete your account and all its data in Settings.</li>
+        <li>
+          Ask us about your data at <ContactLink />.
+        </li>
+      </ul>
+    ),
+  },
+  {
+    id: "children",
+    title: "Children",
+    body: <p>Dogear is for job seekers and isn't directed at children under 13.</p>,
+  },
+  {
+    id: "changes",
+    title: "Changes to this policy",
+    body: <p>When we change this policy, we update the date at the top of this page.</p>,
+  },
+  {
+    id: "contact",
+    title: "Contact",
+    body: (
+      <p>
+        Questions about this policy or your data: <ContactLink />.
+      </p>
+    ),
+  },
+];
+
+export function PrivacyPage() {
+  usePageMeta("Privacy policy · Dogear", "What Dogear stores, who it shares it with, and how to delete your account.");
+  return (
+    <PublicDocument
+      title="Privacy policy"
+      updated={PRIVACY_UPDATED}
+      sections={sections}
+      intro={
+        <section className="public-glance" aria-labelledby="at-a-glance">
+          <h2 id="at-a-glance">At a glance</h2>
+          <ul>
+            <li>Dogear stores your account and what you enter: jobs, notes, dates, people and calendar events.</li>
+            <li>We don't sell your data or use it for advertising.</li>
+            <li>
+              Only when you ask for people suggestions, we send the company name, job title words and your school (if saved) to a
+              search provider.
+            </li>
+            <li>You can delete your account and all its data in Settings.</li>
+            <li>
+              Questions: <ContactLink />
+            </li>
+          </ul>
+        </section>
+      }
+    />
   );
 }
