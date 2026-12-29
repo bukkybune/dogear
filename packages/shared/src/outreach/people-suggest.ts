@@ -6,7 +6,11 @@ import { z } from "zod";
 // provider's raw results into the safe response shape. Nothing raw (work
 // history, education, any other provider field) ever leaves this module.
 
-export const PEOPLE_LOOKUPS_PER_DAY = 10;
+// Lookups per user per rolling period: the API's defaults, overridden there by
+// PEOPLE_LOOKUP_LIMIT and PEOPLE_LOOKUP_PERIOD_DAYS (30 reads as "monthly").
+export const DEFAULT_PEOPLE_LOOKUP_LIMIT = 10;
+export const DEFAULT_PEOPLE_LOOKUP_PERIOD_DAYS = 1;
+export type LookupSettings = { limit: number; periodDays: number };
 export const SUGGEST_MAX = { recruiters: 5, hiringTeam: 3, school: 3 } as const;
 // Below this many recruiting/HR people, the result says the team is small.
 export const SMALL_TEAM_BELOW = 5;
@@ -37,9 +41,33 @@ export const peopleSuggestionsSchema = z.strictObject({
   schoolName: z.string().min(1).max(100).optional(),
   hiddenCount: z.number().int().min(0),
   smallTeam: z.boolean(),
-  remainingToday: z.number().int().min(0).max(PEOPLE_LOOKUPS_PER_DAY),
+  // The lookup limit in force, its period in days, and what is left of it.
+  limit: z.number().int().min(1),
+  periodDays: z.number().int().min(1),
+  remaining: z.number().int().min(0),
 });
 export type PeopleSuggestions = z.infer<typeof peopleSuggestionsSchema>;
+
+// --- Wording that follows the lookup settings ------------------------------------
+// 1 day reads as daily / today, 30 as monthly / this month, anything else
+// with its number of days.
+
+export function lookupHelpText({ limit, periodDays }: LookupSettings): string {
+  if (periodDays === 1) return `Searches public profiles. Uses 1 of your ${limit} daily lookups.`;
+  if (periodDays === 30) return `Searches public profiles. Uses 1 of your ${limit} monthly lookups.`;
+  return `Searches public profiles. Uses 1 of your ${limit} lookups every ${periodDays} days.`;
+}
+
+export function lookupsLeftText(remaining: number, periodDays: number): string {
+  if (periodDays === 1) return `${remaining} left today`;
+  if (periodDays === 30) return `${remaining} left this month`;
+  return `${remaining} left for these ${periodDays} days`;
+}
+
+export function lookupLimitMessage({ limit, periodDays }: LookupSettings): string {
+  const when = periodDays === 1 ? "today" : periodDays === 30 ? "this month" : `these ${periodDays} days`;
+  return `You've used your ${limit} suggestions for ${when}. Try again later.`;
+}
 
 // The request body: nothing. The server builds every query from stored data.
 export const peopleSuggestionsBodySchema = z.strictObject({});
@@ -273,7 +301,7 @@ function headlineCompany(headline: string): string | null {
 }
 
 export type RankContext = { company: string; roleTitle: string; jobType: SuggestJobType; school?: string | null };
-export type RankedSuggestions = Omit<PeopleSuggestions, "remainingToday">;
+export type RankedSuggestions = Omit<PeopleSuggestions, "limit" | "periodDays" | "remaining">;
 
 export function rankPeopleSuggestions(raw: readonly RawSearchResult[], ctx: RankContext): RankedSuggestions {
   // Dedupe by profile address; remember every search that found someone.

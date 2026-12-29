@@ -231,6 +231,9 @@ export type MeResponse = {
   id: string;
   email: string | null;
   profile: { name: string | null; school: string | null; targetRoles: string[]; authorizationEnabled: boolean; createdAt: string } | null;
+  // Suggest people's lookup limit in force (the API's settings), so the web
+  // app can word its help before the first search.
+  peopleLookups?: { limit: number; periodDays: number };
 };
 
 // --- Params ----------------------------------------------------------------

@@ -66,8 +66,8 @@ describe("POST /applications/:id/people-suggestions", () => {
     const res = await suggest(id);
     expect(res.statusCode).toBe(200);
     const body = res.json();
-    expect(Object.keys(body).sort()).toEqual(["hiddenCount", "hiringTeam", "recruiters", "remainingToday", "school", "smallTeam"]);
-    expect(body.remainingToday).toBe(9);
+    expect(Object.keys(body).sort()).toEqual(["hiddenCount", "hiringTeam", "limit", "periodDays", "recruiters", "remaining", "school", "smallTeam"]);
+    expect(body).toMatchObject({ limit: 10, periodDays: 1, remaining: 9 });
     expect(body.recruiters.length).toBeGreaterThan(0);
     expect(body.hiringTeam.length).toBeGreaterThan(0);
     expect(body.school).toEqual([]);
@@ -78,7 +78,7 @@ describe("POST /applications/:id/people-suggestions", () => {
     for (const p of [...body.recruiters, ...body.hiringTeam]) expect(Object.keys(p).every((k) => allowed.includes(k))).toBe(true);
     expect(res.body).not.toMatch(/workHistory|educationHistory|highlights|entities|publishedDate|costDollars/);
     // The second lookup counts once more.
-    expect((await suggest(id)).json().remainingToday).toBe(8);
+    expect((await suggest(id)).json().remaining).toBe(8);
   });
 
   it("an empty JSON body is fine; any key in the body is 400", async () => {
@@ -110,17 +110,55 @@ describe("POST /applications/:id/people-suggestions", () => {
     await off.close();
   });
 
-  it("the 11th lookup in 24 hours is 429 daily_limit; older lookups do not count", async () => {
+  it("the 11th lookup in 24 hours is 429 lookup_limit; older lookups do not count", async () => {
     const id = await job("Contoso Suggest");
     await db.insert(peopleLookups).values(Array.from({ length: 9 }, () => ({ userId: users.userA })));
     await db.insert(peopleLookups).values({ userId: users.userA, createdAt: dsql`now() - interval '25 hours'` as unknown as Date });
-    expect((await suggest(id)).json().remainingToday).toBe(0);
+    expect((await suggest(id)).json().remaining).toBe(0);
     const res = await suggest(id);
     expect(res.statusCode).toBe(429);
-    expect(res.json().error).toMatchObject({ code: "daily_limit", message: "You've used today's 10 suggestions. Try again tomorrow." });
+    expect(res.json().error).toMatchObject({ code: "lookup_limit", message: "You've used your 10 suggestions for today. Try again later." });
     // Another user is not affected.
     const other = await job("Contoso Suggest", "Analyst", users.tokenB);
     expect((await suggest(other, users.tokenB)).statusCode).toBe(200);
+  });
+
+  it("the limit follows PEOPLE_LOOKUP_LIMIT and PEOPLE_LOOKUP_PERIOD_DAYS (30: monthly), also in GET /me", async () => {
+    process.env.PEOPLE_LOOKUP_LIMIT = "3";
+    process.env.PEOPLE_LOOKUP_PERIOD_DAYS = "30";
+    try {
+      const id = await job("Contoso Suggest");
+      // A lookup 20 days ago still counts in a 30-day period.
+      await db.insert(peopleLookups).values({ userId: users.userA, createdAt: dsql`now() - interval '20 days'` as unknown as Date });
+      expect((await suggest(id)).json()).toMatchObject({ limit: 3, periodDays: 30, remaining: 1 });
+      expect((await suggest(id)).json().remaining).toBe(0);
+      const res = await suggest(id);
+      expect(res.statusCode).toBe(429);
+      expect(res.json().error).toMatchObject({ code: "lookup_limit", message: "You've used your 3 suggestions for this month. Try again later." });
+      const me = (await app.inject({ method: "GET", url: "/me", headers: bearer(users.tokenA) })).json();
+      expect(me.peopleLookups).toEqual({ limit: 3, periodDays: 30 });
+    } finally {
+      delete process.env.PEOPLE_LOOKUP_LIMIT;
+      delete process.env.PEOPLE_LOOKUP_PERIOD_DAYS;
+    }
+    expect((await app.inject({ method: "GET", url: "/me", headers: bearer(users.tokenA) })).json().peopleLookups).toEqual({ limit: 10, periodDays: 1 });
+  });
+
+  it("at most 5 a minute per user (on top of the lookup limit): the 6th is 429 rate_limited", async () => {
+    const saved = process.env.RATE_LIMIT_MULTIPLIER;
+    process.env.RATE_LIMIT_MULTIPLIER = "1";
+    process.env.PEOPLE_PROVIDER = "fake";
+    const limited = buildApp();
+    await limited.ready();
+    process.env.RATE_LIMIT_MULTIPLIER = saved;
+    delete process.env.PEOPLE_PROVIDER;
+    const id = await job("Nobody Here");
+    for (let i = 0; i < 5; i++) expect((await suggest(id, users.tokenA, undefined, limited)).statusCode).toBe(200);
+    const res = await suggest(id, users.tokenA, undefined, limited);
+    expect(res.statusCode).toBe(429);
+    expect(res.json().error.code).toBe("rate_limited");
+    expect(Number(res.headers["retry-after"])).toBeGreaterThan(0);
+    await limited.close();
   });
 
   it("the monthly safety cap (EXA_MONTHLY_LOOKUP_CAP, all users) gives 503", async () => {

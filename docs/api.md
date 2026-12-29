@@ -8,6 +8,9 @@ Fastify app in `apps/api`. Request schemas and response types live in `packages/
 - Timestamps are ISO 8601 strings in UTC (`2026-12-10T15:00:00.000Z`). Input timestamps must include an offset (`Z` or `-05:00`).
 - Calendar days (`nextFollowUpOn`) are `YYYY-MM-DD` strings, never timestamps.
 - Only send `Content-Type: application/json` when there is a body. A bodyless request (for example `DELETE`) with that header is rejected with 400.
+- **Rate limits** (`@fastify/rate-limit`, in memory: they reset when the API restarts, and each instance counts on its own): 120 requests a minute per user on protected routes, per client address on public ones; `POST /applications/:id/people-suggestions` 5 a minute per user (on top of the lookup limit); `DELETE /account` 3 an hour per user. Over a limit: `429 rate_limited` with a `Retry-After` header. The web app and the extension show "Too many requests. Wait a moment and try again."
+- **Client address:** `X-Forwarded-For` is trusted only with `TRUST_PROXY=true` (behind the host's proxy), so it cannot be faked when the API is reached directly.
+- **CORS:** browsers may call the API only from the origins in `WEB_ORIGINS` (comma-separated, e.g. `https://dogear.app`; no credentials, headers `authorization` and `content-type`). Unset: no cross-origin access at all. In dev the web app goes through the Vite proxy (same origin), and the extension's pages need no CORS for the hosts in its permissions.
 
 ## Auth
 Every route except `/health` needs `Authorization: Bearer <Supabase access token>`.
@@ -36,7 +39,7 @@ Every error has one shape:
 | 409 | `last_event` | Deleting the only timeline entry of an application |
 | 409 | `too_many_interviews` | Adding a 51st interview to an application |
 | 409 | `too_many_urls` | Adding an 11th extra address to a job (Chrome extension) |
-| 429 | `daily_limit` | An 11th Suggest people lookup within 24 hours ("You've used today's 10 suggestions. Try again tomorrow.") |
+| 429 | `lookup_limit` | Suggest people past the lookup limit (`PEOPLE_LOOKUP_LIMIT` per `PEOPLE_LOOKUP_PERIOD_DAYS`, default 10 a day): "You've used your 10 suggestions for today. Try again later." ("this month" for 30 days, "these N days" otherwise) |
 | 502 | `suggestions_unavailable` | The people-search provider failed or took longer than 8 seconds. Its own error text is never passed on |
 | 503 | `suggestions_unavailable` | Suggest people is off (no `EXA_API_KEY`) or the monthly safety cap is reached |
 | 409 | `too_many_people` | Adding a 51st person to a job, or a 501st person to your account (Outreach) |
@@ -51,7 +54,7 @@ Every error has one shape:
 | 409 | `builtin_category` | Deleting a built-in calendar category |
 | 422 | `period_too_long` | An OPT or pre-completion OPT period longer than 24 months, or a STEM OPT period longer than 36 (calendar months; exactly 24 or 36 is fine), on create or edit. An app choice, not a government rule: "That's longer than any OPT period we know of. Check the dates on your EAD card." (with the real type, "pre-completion OPT" in lower case). CPT and Other have no length limit |
 | 422 | `job_outside_period` | A job (created or edited) shares no day with its period. The message names the period: "These dates are outside your OPT period (Dec 22, 2025 – Dec 21, 2026). Pick dates inside it." |
-| 429 | `rate_limited` | Too many requests ("Too many requests. Wait a moment and try again."), with a `Retry-After` header. `DELETE /account`: 3 per hour per user |
+| 429 | `rate_limited` | Too many requests ("Too many requests. Wait a moment and try again."), with a `Retry-After` header: see Rate limits under Basics |
 | 502 | `unavailable` | `DELETE /account`: Supabase's admin API failed or timed out. Its own error text is never passed on |
 | 503 | `unavailable` | `DELETE /account`: no `SUPABASE_SERVICE_ROLE_KEY` on the API ("Account deletion isn't available right now.") |
 | 500 | `internal` | Server bug. Details are logged, never returned |
@@ -59,7 +62,10 @@ Every error has one shape:
 ## Routes
 
 ### `GET /health`
-Public. `200 { "status": "ok" }`.
+Public. `200 { "status": "ok" }`: the process is up.
+
+### `GET /health/ready`
+Public. Also runs one trivial database query (3-second timeout): `200 { "status": "ok" }`, or `503 { "status": "unavailable" }`. Neither health route returns versions, environment values or anything about users.
 
 ### `DELETE /account`
 Delete my account (Settings → Account). Deletes the caller's Supabase auth user with the admin API (the service role key, `SUPABASE_SERVICE_ROLE_KEY`, read only by the API and sent only to Supabase); every row of theirs goes with it by cascade: `profiles` references `auth.users` ON DELETE CASCADE, and every user-owned table cascades from `profiles`, directly or through `applications`, `outreach_people` or `authorization_periods` (audited table by table; an automated test fills every table for a throwaway user, deletes it and finds nothing left). Strict empty body (none, or `{}`); any key is `400`. The user comes only from the token.
@@ -69,7 +75,7 @@ Delete my account (Settings → Account). Deletes the caller's Supabase auth use
 - The web app re-confirms who you are before calling it (the password, checked with Supabase, for a password sign-in; the typed email address for a Google-only account), then signs out on that device, clears browser storage and shows the public `/account-deleted` page. The API trusts only the token.
 
 ### `GET /me`
-`200 { id, email, profile: { name, school, targetRoles, authorizationEnabled, createdAt } }`. `id` and `email` come from the token.
+`200 { id, email, profile: { name, school, targetRoles, authorizationEnabled, createdAt }, peopleLookups: { limit, periodDays } }`. `id` and `email` come from the token; `peopleLookups` is Suggest people's lookup limit in force (from the API's settings), so the web app can word its help before the first search.
 
 ### `PATCH /me`
 Strict body with at least one of these keys; only the keys sent change:
@@ -175,11 +181,11 @@ Suggest people (Find people, in the job drawer). Searches public profiles with t
 
 - **Searches:** built on the server from stored data only (`buildSuggestQueries` in `packages/shared` `outreach/people-suggest.ts`): the company without its legal ending (Inc, LLC, Co, Corp, Ltd), the title's role family (no level words or numerals, plural) and team words (only after a comma or dash), the job type from the title (internship, new grad or experienced), and the caller's School. Two searches per lookup (recruiters, hiring team), plus a school search only when a School is saved. Each: category `people`, type `auto`, 5 results with highlights, an 8-second timeout. Only the company name, role words and school name leave Dogear.
 - **Filtering and ranking** (`rankPeopleSuggestions`, same file): a person needs a current work entry (no end date) at the company, compared tolerantly ("Unverferth Mfg" matches "Unverferth Manufacturing Co., Inc."); others are hidden and counted in `hiddenCount` (returned, not shown in the web app). Recruiters (title with recruiter, talent, sourcer, staffing, HR, human resources, people operations, early careers, campus or university; up to 5; early-talent recruiters first for internships and new grad jobs, technical recruiters for the role family first otherwise); hiring team (manager, director, head or lead and not recruiting; up to 3; the team words and role family first); the school group (up to 3; needs an education entry naming the school, "Studied at <School>", or else a work entry there, "Worked at <School>"). A headline naming another company moves a person to the bottom of their group. Everyone else is dropped. Deduped by profile address; no http(s) address, no row.
-- **Limits:** 10 lookups per user per rolling 24 hours (`429 daily_limit`); a lookup counts once however many searches it runs, and counts once it passes the limits, even if the provider then fails. A global safety cap per calendar month across all users, `EXA_MONTHLY_LOOKUP_CAP` (default 1000), gives `503 suggestions_unavailable`. Counted with the caller's profile row locked (table `people_lookups`).
+- **Limits:** `PEOPLE_LOOKUP_LIMIT` lookups (default 10) per user per rolling `PEOPLE_LOOKUP_PERIOD_DAYS` days (default 1; 30 reads as "monthly"), `429 lookup_limit`; a lookup counts once however many searches it runs, and counts once it passes the limits, even if the provider then fails. A global safety cap per calendar month across all users, `EXA_MONTHLY_LOOKUP_CAP` (default 1000), gives `503 suggestions_unavailable`. Counted with the caller's profile row locked (table `people_lookups`).
 - **Unavailable:** no `EXA_API_KEY` gives `503 suggestions_unavailable`; a provider failure or timeout gives `502 suggestions_unavailable`.
 - **Privacy:** nothing about the people returned is stored or logged. The log line has counts, status, duration and the provider's reported cost only.
 
-`200 { recruiters: Person[], hiringTeam: Person[], school: Person[], schoolName?, hiddenCount, smallTeam, remainingToday }` with `Person = { name, title, company?, location?, url, linkLabel, recruitsFor?, connection? }`. `company` is the company as the person's own matching work entry names it (not the name saved on the job); omitted when missing. `linkLabel` is "LinkedIn" for linkedin.com/in/ addresses, else the host. `recruitsFor` only when the person's own title or headline says it (at most 40 characters). `smallTeam` is true below 5 recruiting/HR people. `schoolName` only with a School. Validated by `peopleSuggestionsSchema`; no raw provider field is ever returned.
+`200 { recruiters: Person[], hiringTeam: Person[], school: Person[], schoolName?, hiddenCount, smallTeam, limit, periodDays, remaining }` with `Person = { name, title, company?, location?, url, linkLabel, recruitsFor?, connection? }`. `company` is the company as the person's own matching work entry names it (not the name saved on the job); omitted when missing. `linkLabel` is "LinkedIn" for linkedin.com/in/ addresses, else the host. `recruitsFor` only when the person's own title or headline says it (at most 40 characters). `smallTeam` is true below 5 recruiting/HR people. `limit` and `periodDays` are the lookup limit in force, `remaining` what is left of it. `schoolName` only with a School. Validated by `peopleSuggestionsSchema`; no raw provider field is ever returned.
 
 Tests and Chrome checks use a fake provider, chosen only by `PEOPLE_PROVIDER=fake` and ignored when `NODE_ENV` is production; the API tests blank `EXA_API_KEY`.
 
@@ -387,7 +393,7 @@ ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduled
 ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[], people: OutreachPerson[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
 ApplicationMatchResponse = { match: { kind: "link" | "similar", application: Application } | null }
-PeopleSuggestions = { recruiters: SuggestedPerson[], hiringTeam: SuggestedPerson[], school: SuggestedPerson[], schoolName?, hiddenCount, smallTeam, remainingToday }
+PeopleSuggestions = { recruiters: SuggestedPerson[], hiringTeam: SuggestedPerson[], school: SuggestedPerson[], schoolName?, hiddenCount, smallTeam, limit, periodDays, remaining }
 SuggestedPerson = { name, title, company?, location?, url, linkLabel, recruitsFor?, connection? }   // nothing else from the provider
 ActivityResponse = { jobs: { createdAt, firstEventAt, appliedAt: string[] }[], interviews: string[] }   // timestamps only
 AnalyticsSummary = { byStatus: Record<status, number>, everApplied, reachedScreenOrLater, reachedInterviewOrLater, people, touches, appliedWithPerson, optFit: { yes, no, unknown }, sponsorship: { yes, no, unknown } }   // counts only

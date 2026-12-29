@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@dogear/shared": "workspace:*",
+    "@fastify/cors": "^11.4.3",
     "@fastify/rate-limit": "^10.3.0",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.10",

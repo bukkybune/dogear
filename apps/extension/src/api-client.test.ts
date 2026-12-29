@@ -54,4 +54,13 @@ describe("api client", () => {
     const offline = createApiClient({ ...setup([]).deps, fetch: (async () => { throw new TypeError("Failed to fetch"); }) as typeof globalThis.fetch });
     await expect(offline.request("/x")).rejects.toMatchObject({ status: 0, code: "network" });
   });
+
+  it("a 429 shows the friendly message, whatever the body says", async () => {
+    const { client } = setup([json(429, { error: { code: "rate_limited", message: "x" } }), new Response("busy", { status: 429 })]);
+    for (let i = 0; i < 2; i++) {
+      const error = await client.request("/applications").catch((e) => e);
+      expect(error).toBeInstanceOf(ApiRequestError);
+      expect(error).toMatchObject({ status: 429, message: "Too many requests. Wait a moment and try again." });
+    }
+  });
 });

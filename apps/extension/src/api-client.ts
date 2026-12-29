@@ -18,6 +18,9 @@ export type ApiClientDeps = {
 
 type FieldError = NonNullable<ApiErrorBody["error"]["fields"]>[number];
 
+// The one message for a 429 (too many requests).
+export const RATE_LIMITED_MESSAGE = "Too many requests. Wait a moment and try again.";
+
 // Every failed request throws this, with the API's error code and any
 // per-field messages, so forms can show errors next to the right inputs.
 export class ApiRequestError extends Error {
@@ -84,6 +87,11 @@ export function createApiClient(deps: ApiClientDeps) {
     const data: unknown = await res.json().catch(() => null);
     if (!res.ok) {
       const error = (data as ApiErrorBody | null)?.error;
+      // Too many requests (the API's rate limit, or a proxy's): one friendly
+      // message, whatever the body says. A used-up lookup limit keeps its own.
+      if (res.status === 429 && error?.code !== "lookup_limit") {
+        throw new ApiRequestError(429, error?.code ?? "rate_limited", RATE_LIMITED_MESSAGE);
+      }
       throw new ApiRequestError(
         res.status,
         error?.code ?? "unknown",

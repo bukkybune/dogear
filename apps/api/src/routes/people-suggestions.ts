@@ -3,6 +3,7 @@ import { applicationIdParamsSchema, peopleSuggestionsBodySchema } from "@dogear/
 import { db } from "../db/client";
 import { notFound, parseInput } from "../errors";
 import { monthlyLookupCap, type PeopleProvider } from "../people/provider";
+import { rateLimitSettings } from "../settings";
 import { ProviderFailure, suggestPeople } from "../services/people-suggestions";
 
 // POST /applications/:id/people-suggestions ("Suggest people"). Registered
@@ -11,7 +12,8 @@ import { ProviderFailure, suggestPeople } from "../services/people-suggestions";
 // never a name, title, link, query or the provider's own error text.
 export function peopleSuggestionRoutes(provider: PeopleProvider | null) {
   return async (app: FastifyInstance) => {
-    app.post("/applications/:id/people-suggestions", async (request) => {
+    // 5 a minute per user, on top of the lookup limit (the default is 120).
+    app.post("/applications/:id/people-suggestions", { config: { rateLimit: { max: rateLimitSettings().suggestionsPerMinute, timeWindow: "1 minute" } } }, async (request) => {
       const parsed = applicationIdParamsSchema.safeParse(request.params);
       if (!parsed.success) throw notFound("Application not found.");
       parseInput(peopleSuggestionsBodySchema, request.body ?? {});

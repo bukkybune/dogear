@@ -4,6 +4,7 @@ import { updateMeSchema } from "@dogear/shared";
 import { db } from "../db/client";
 import { profiles } from "../db/schema";
 import { parseInput } from "../errors";
+import { peopleLookupSettings } from "../settings";
 
 const profileColumns = {
   name: profiles.name,
@@ -18,7 +19,7 @@ export async function meRoutes(app: FastifyInstance) {
   // was created by `authenticate` if this was the first request.
   app.get("/me", async (request) => {
     const [profile] = await db.select(profileColumns).from(profiles).where(eq(profiles.id, request.user.id));
-    return { id: request.user.id, email: request.user.email ?? null, profile: profile ?? null };
+    return { id: request.user.id, email: request.user.email ?? null, profile: profile ?? null, peopleLookups: peopleLookupSettings() };
   });
 
   // Profile settings: the Authorization module toggle ("This does not apply
@@ -36,6 +37,6 @@ export async function meRoutes(app: FastifyInstance) {
       })
       .where(eq(profiles.id, request.user.id))
       .returning(profileColumns);
-    return { id: request.user.id, email: request.user.email ?? null, profile: profile ?? null };
+    return { id: request.user.id, email: request.user.email ?? null, profile: profile ?? null, peopleLookups: peopleLookupSettings() };
   });
 }

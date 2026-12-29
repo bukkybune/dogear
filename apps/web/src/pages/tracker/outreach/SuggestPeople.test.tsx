@@ -62,7 +62,9 @@ const result = (over: Partial<PeopleSuggestions> = {}): PeopleSuggestions => ({
   schoolName: "Fisk University",
   hiddenCount: 2,
   smallTeam: false,
-  remainingToday: 9,
+  limit: 10,
+  periodDays: 1,
+  remaining: 9,
   ...over,
 });
 const empty = (over: Partial<PeopleSuggestions> = {}) => result({ recruiters: [], hiringTeam: [], school: [], hiddenCount: 0, smallTeam: true, ...over });
@@ -203,14 +205,14 @@ describe("searching and results", () => {
     expect(within(area()).getByRole("heading", { name: "Suggestions at Acme & Sons" })).toBeTruthy();
     expect(within(area()).queryByRole("button", { name: /^Suggest people/ })).toBeNull();
     expect(mocked.suggestPeople).toHaveBeenCalledTimes(1);
-    mocked.suggestPeople.mockResolvedValue(result({ remainingToday: 8 }));
+    mocked.suggestPeople.mockResolvedValue(result({ remaining: 8 }));
     await user.click(within(area()).getByRole("button", { name: "Search again" }));
     await waitFor(() => expect(area().textContent).toContain("8 left today"));
     expect(mocked.suggestPeople).toHaveBeenCalledTimes(2);
   });
 
   it("with none left today there is no Search again", async () => {
-    mocked.suggestPeople.mockResolvedValue(result({ remainingToday: 0 }));
+    mocked.suggestPeople.mockResolvedValue(result({ remaining: 0 }));
     const user = userEvent.setup();
     renderSection();
     await user.click(suggestButton());
@@ -223,7 +225,8 @@ describe("the fallback link, with a one-line reason", () => {
   const cases: [string, () => unknown, string][] = [
     ["unavailable (503, no key)", () => mocked.suggestPeople.mockRejectedValue(new ApiRequestError(503, "suggestions_unavailable", "x")), "Suggestions aren't available right now."],
     ["provider failure (502)", () => mocked.suggestPeople.mockRejectedValue(new ApiRequestError(502, "suggestions_unavailable", "x")), "Suggestions aren't available right now."],
-    ["daily limit (429)", () => mocked.suggestPeople.mockRejectedValue(new ApiRequestError(429, "daily_limit", "x")), "You've used today's 10 suggestions. Try again tomorrow."],
+    ["lookup limit (429)", () => mocked.suggestPeople.mockRejectedValue(new ApiRequestError(429, "lookup_limit", "You've used your 10 suggestions for today. Try again later.")), "You've used your 10 suggestions for today. Try again later."],
+    ["too many requests (429)", () => mocked.suggestPeople.mockRejectedValue(new ApiRequestError(429, "rate_limited", "Too many requests. Wait a moment and try again.")), "Too many requests. Wait a moment and try again."],
     ["nobody found", () => mocked.suggestPeople.mockResolvedValue(empty()), "No suggestions found at Acme & Sons."],
   ];
 
@@ -252,5 +255,25 @@ describe("the fallback link, with a one-line reason", () => {
     await within(area()).findByText(reason);
     const link = within(area()).getByRole("link", { name: "See Acme & Sons's people on LinkedIn (opens in a new tab)" });
     expect(link.getAttribute("href")).toBe("https://www.linkedin.com/company/acme-sons/people/?keywords=recruiter");
+  });
+});
+
+describe("wording that follows the lookup settings", () => {
+  it("before searching, from /me: monthly, and every N days", async () => {
+    mocked.getMe.mockResolvedValue({ ...me, peopleLookups: { limit: 40, periodDays: 30 } });
+    renderSection();
+    await waitFor(() => expect(area().textContent).toContain("Searches public profiles. Uses 1 of your 40 monthly lookups."));
+    cleanup();
+    mocked.getMe.mockResolvedValue({ ...me, peopleLookups: { limit: 15, periodDays: 7 } });
+    renderSection();
+    await waitFor(() => expect(area().textContent).toContain("Searches public profiles. Uses 1 of your 15 lookups every 7 days."));
+  });
+
+  it("after a search, from the result: 'left this month'", async () => {
+    mocked.suggestPeople.mockResolvedValue(result({ limit: 40, periodDays: 30, remaining: 12 }));
+    const user = userEvent.setup();
+    renderSection();
+    await user.click(suggestButton());
+    await waitFor(() => expect(area().textContent).toContain("12 left this month"));
   });
 });

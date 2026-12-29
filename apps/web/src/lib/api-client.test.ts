@@ -76,6 +76,17 @@ describe("responses", () => {
     expect(deps.refreshSession).not.toHaveBeenCalled();
   });
 
+  it("a 429 shows the friendly message, whatever the body says (or with no body); a used-up lookup limit keeps its own", async () => {
+    for (const body of [{ error: { code: "rate_limited", message: "x" } }, undefined]) {
+      const error = await setup(fakeFetch({ status: 429, body }).fn).client.request("/x").catch((e) => e);
+      expect(error).toMatchObject({ status: 429, code: "rate_limited", message: "Too many requests. Wait a moment and try again." });
+    }
+    const lookup = await setup(fakeFetch({ status: 429, body: { error: { code: "lookup_limit", message: "You've used your 10 suggestions for today. Try again later." } } }).fn)
+      .client.request("/x")
+      .catch((e) => e);
+    expect(lookup).toMatchObject({ code: "lookup_limit", message: "You've used your 10 suggestions for today. Try again later." });
+  });
+
   it("reports a network failure as code 'network'", async () => {
     const failing = vi.fn(async () => {
       throw new TypeError("Failed to fetch");

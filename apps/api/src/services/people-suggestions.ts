@@ -1,7 +1,7 @@
 import { and, count, eq, gte, sql } from "drizzle-orm";
 import {
   buildSuggestQueries,
-  PEOPLE_LOOKUPS_PER_DAY,
+  lookupLimitMessage,
   peopleSuggestionsSchema,
   rankPeopleSuggestions,
   type PeopleSuggestions,
@@ -12,8 +12,10 @@ import type { Db } from "../db/client";
 import { applications, peopleLookups, profiles } from "../db/schema";
 import { ApiError, notFound } from "../errors";
 import { ProviderError, type PeopleProvider } from "../people/provider";
+import { peopleLookupSettings } from "../settings";
 
-// "Suggest people": one lookup runs 2 searches (recruiters, hiring team), or
+// "Suggest people": the lookup limit (PEOPLE_LOOKUP_LIMIT every
+// PEOPLE_LOOKUP_PERIOD_DAYS, rolling) counts lookups, not searches. One lookup runs 2 searches (recruiters, hiring team), or
 // 3 when the user has a School saved. Queries are built from stored data
 // only. Nothing about the people found is stored or logged.
 
@@ -40,20 +42,19 @@ export async function suggestPeople(
   // sent at once cannot both pass the limit. The monthly cap counts every
   // user's lookups: the API connects as the table owner (RLS has no policies
   // and is not forced), so no row-level security is worked around here.
-  const { school, remainingToday } = await db.transaction(async (tx) => {
+  const { limit, periodDays } = peopleLookupSettings();
+  const { school, remaining } = await db.transaction(async (tx) => {
     const [profile] = await tx.select({ school: profiles.school }).from(profiles).where(eq(profiles.id, userId)).for("update");
-    const [today] = await tx
+    const [inPeriod] = await tx
       .select({ n: count() })
       .from(peopleLookups)
-      .where(and(eq(peopleLookups.userId, userId), gte(peopleLookups.createdAt, sql`now() - interval '24 hours'`)));
-    const used = today?.n ?? 0;
-    if (used >= PEOPLE_LOOKUPS_PER_DAY) {
-      throw new ApiError(429, "daily_limit", `You've used today's ${PEOPLE_LOOKUPS_PER_DAY} suggestions. Try again tomorrow.`);
-    }
+      .where(and(eq(peopleLookups.userId, userId), gte(peopleLookups.createdAt, sql`now() - make_interval(days => ${periodDays})`)));
+    const used = inPeriod?.n ?? 0;
+    if (used >= limit) throw new ApiError(429, "lookup_limit", lookupLimitMessage({ limit, periodDays }));
     const [month] = await tx.select({ n: count() }).from(peopleLookups).where(gte(peopleLookups.createdAt, sql`date_trunc('month', now())`));
     if ((month?.n ?? 0) >= monthlyCap) throw unavailable(503);
     await tx.insert(peopleLookups).values({ userId });
-    return { school: profile?.school ?? null, remainingToday: PEOPLE_LOOKUPS_PER_DAY - used - 1 };
+    return { school: profile?.school ?? null, remaining: limit - used - 1 };
   });
 
   const queries = buildSuggestQueries(job, school);
@@ -73,7 +74,7 @@ export async function suggestPeople(
   const raw: RawSearchResult[] = found.flatMap(({ source, results }) => results.map((result) => ({ source, result })));
   const ranked = rankPeopleSuggestions(raw, { company: job.company, roleTitle: job.roleTitle, jobType: queries.jobType, school });
   // The schema keeps only the allowed fields; anything else would be a bug.
-  const body = peopleSuggestionsSchema.parse({ ...ranked, remainingToday });
+  const body = peopleSuggestionsSchema.parse({ ...ranked, limit, periodDays, remaining });
   const costs = found.map((f) => f.costDollars).filter((c): c is number => c !== null);
   return {
     body,

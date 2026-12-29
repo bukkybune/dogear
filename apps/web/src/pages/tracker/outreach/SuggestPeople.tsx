@@ -1,13 +1,18 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
+  DEFAULT_PEOPLE_LOOKUP_LIMIT,
+  DEFAULT_PEOPLE_LOOKUP_PERIOD_DAYS,
   findPeopleFallback,
-  PEOPLE_LOOKUPS_PER_DAY,
+  lookupHelpText,
+  lookupLimitMessage,
+  lookupsLeftText,
   type ApplicationWithTimeline,
   type PeopleSuggestions,
   type SuggestedPerson,
 } from "@dogear/shared";
 import { ApiRequestError } from "../../../lib/api";
 import { useCreatePerson } from "../../../lib/applications";
+import { useMe } from "../../../lib/me";
 import { usePeopleSuggestions } from "../../../lib/people-suggestions";
 
 // "Find people" in the job drawer: suggestions from public profiles (Exa, on
@@ -17,7 +22,6 @@ import { usePeopleSuggestions } from "../../../lib/people-suggestions";
 // one fallback link to LinkedIn, with a one-line reason above it.
 
 const UNAVAILABLE = "Suggestions aren't available right now.";
-const LIMIT = `You've used today's ${PEOPLE_LOOKUPS_PER_DAY} suggestions. Try again tomorrow.`;
 const PERSON_NAME_MAX = 120;
 const PERSON_ROLE_MAX = 120;
 
@@ -40,8 +44,11 @@ const urlKey = (url: string | null | undefined) => {
   }
 };
 
-function errorReason(error: unknown): string {
-  if (error instanceof ApiRequestError && error.code === "daily_limit") return LIMIT;
+// A used-up lookup limit says which (the API words it from its settings); a
+// rate limit says to wait; anything else is "not available right now".
+function errorReason(error: unknown, settings: { limit: number; periodDays: number }): string {
+  if (error instanceof ApiRequestError && error.code === "lookup_limit") return error.message || lookupLimitMessage(settings);
+  if (error instanceof ApiRequestError && error.status === 429) return error.message;
   return UNAVAILABLE;
 }
 
@@ -50,6 +57,11 @@ export function SuggestPeople({ application }: { application: ApplicationWithTim
   const resultsHeadingId = useId();
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const { data, search } = usePeopleSuggestions(application.id);
+  // The lookup limit in force: from the last result, else from /me, else the defaults.
+  const fromMe = useMe().data?.peopleLookups;
+  const settings = data
+    ? { limit: data.limit, periodDays: data.periodDays }
+    : (fromMe ?? { limit: DEFAULT_PEOPLE_LOOKUP_LIMIT, periodDays: DEFAULT_PEOPLE_LOOKUP_PERIOD_DAYS });
   // Focus moves to the results only after a search the user started here.
   const searched = useRef(false);
   useEffect(() => {
@@ -65,7 +77,7 @@ export function SuggestPeople({ application }: { application: ApplicationWithTim
   };
   const fallback = findPeopleFallback(application);
   const empty = data && data.recruiters.length + data.hiringTeam.length + data.school.length === 0;
-  const failure = search.isError ? errorReason(search.error) : null;
+  const failure = search.isError ? errorReason(search.error, settings) : null;
 
   return (
     <section className="suggest" aria-labelledby={headingId}>
@@ -77,7 +89,7 @@ export function SuggestPeople({ application }: { application: ApplicationWithTim
           <button type="button" className="button-secondary suggest-button" disabled={search.isPending} onClick={run}>
             Suggest people at {application.company}
           </button>
-          <p className="suggest-help">Searches public profiles. Uses 1 of your {PEOPLE_LOOKUPS_PER_DAY} daily lookups.</p>
+          <p className="suggest-help">{lookupHelpText(settings)}</p>
         </div>
       )}
       {/* Loading and errors are announced politely. */}
@@ -98,8 +110,8 @@ export function SuggestPeople({ application }: { application: ApplicationWithTim
             <Results data={data} application={application} />
           )}
           <p className="suggest-left">
-            {data.remainingToday} left today
-            {data.remainingToday > 0 && (
+            {lookupsLeftText(data.remaining, data.periodDays)}
+            {data.remaining > 0 && (
               <>
                 {" · "}
                 <button type="button" className="link-button" disabled={search.isPending} onClick={run}>

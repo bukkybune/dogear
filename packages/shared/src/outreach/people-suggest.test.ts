@@ -4,6 +4,9 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSuggestQueries,
+  lookupHelpText,
+  lookupLimitMessage,
+  lookupsLeftText,
   companyForQuery,
   jobTypeOf,
   peopleSuggestionsSchema,
@@ -322,7 +325,7 @@ describe("rankPeopleSuggestions", () => {
 
   it("returns only the response fields, which the schema accepts", () => {
     const result = rankPeopleSuggestions(at("recruiters", recruiterAt("Jordan Ellis", "Technical Recruiter, Azure")), ctx());
-    expect(peopleSuggestionsSchema.safeParse({ ...result, remainingToday: 9 }).success).toBe(true);
+    expect(peopleSuggestionsSchema.safeParse({ ...result, limit: 10, periodDays: 1, remaining: 9 }).success).toBe(true);
     expect(Object.keys(result.recruiters[0]!).sort()).toEqual(["company", "linkLabel", "location", "name", "recruitsFor", "title", "url"]);
     expect(JSON.stringify(result)).not.toMatch(/workHistory|educationHistory|highlights|entities|publishedDate|image/);
   });
@@ -348,6 +351,28 @@ describe("rankPeopleSuggestions", () => {
       ctx(),
     );
     expect(missing.recruiters[0]!.company).toBe("Microsoft");
-    expect(peopleSuggestionsSchema.safeParse({ ...missing, remainingToday: 1 }).success).toBe(true);
+    expect(peopleSuggestionsSchema.safeParse({ ...missing, limit: 10, periodDays: 1, remaining: 1 }).success).toBe(true);
+  });
+});
+
+describe("wording that follows the lookup settings", () => {
+  it("daily, monthly, and every N days", () => {
+    expect(lookupHelpText({ limit: 10, periodDays: 1 })).toBe("Searches public profiles. Uses 1 of your 10 daily lookups.");
+    expect(lookupHelpText({ limit: 40, periodDays: 30 })).toBe("Searches public profiles. Uses 1 of your 40 monthly lookups.");
+    expect(lookupHelpText({ limit: 15, periodDays: 7 })).toBe("Searches public profiles. Uses 1 of your 15 lookups every 7 days.");
+  });
+  it("what is left, and the limit message", () => {
+    expect(lookupsLeftText(9, 1)).toBe("9 left today");
+    expect(lookupsLeftText(3, 30)).toBe("3 left this month");
+    expect(lookupsLeftText(2, 7)).toBe("2 left for these 7 days");
+    expect(lookupLimitMessage({ limit: 10, periodDays: 1 })).toBe("You've used your 10 suggestions for today. Try again later.");
+    expect(lookupLimitMessage({ limit: 40, periodDays: 30 })).toBe("You've used your 40 suggestions for this month. Try again later.");
+    expect(lookupLimitMessage({ limit: 15, periodDays: 7 })).toBe("You've used your 15 suggestions for these 7 days. Try again later.");
+    for (const t of [lookupHelpText({ limit: 1, periodDays: 2 }), lookupLimitMessage({ limit: 1, periodDays: 2 })]) expect(t).not.toMatch(/deadline/i);
+  });
+  it("the response carries the limit, its period and what is left", () => {
+    const base = { recruiters: [], hiringTeam: [], school: [], hiddenCount: 0, smallTeam: true };
+    expect(peopleSuggestionsSchema.safeParse({ ...base, limit: 40, periodDays: 30, remaining: 39 }).success).toBe(true);
+    expect(peopleSuggestionsSchema.safeParse({ ...base, remainingToday: 9 }).success).toBe(false);
   });
 });
