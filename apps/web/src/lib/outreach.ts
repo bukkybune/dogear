@@ -11,9 +11,10 @@ export function removePersonPrompt(name: string, jobCount: number): string {
   return `${ask} ${name} stays on your ${others === 1 ? "other job" : `${others} other jobs`}.`;
 }
 
-// "Not now" on the drawer's nudges, remembered per job and per nudge in this
-// browser. Storage can be blocked or hold junk: never throw.
-export type NudgeKind = "applied" | "thank_you";
+// "Not now" on the drawer's thank-you nudge, remembered per job in this
+// browser. Storage can be blocked or hold junk: never throw. (Entries for the
+// removed "applied" nudge may remain in storage; they are ignored.)
+export type NudgeKind = "thank_you";
 const NUDGES_KEY = "dogear.outreach.nudges";
 
 function readDismissed(): Record<string, NudgeKind[]> {

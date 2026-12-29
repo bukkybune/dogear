@@ -9,10 +9,13 @@ import { calendarRoutes } from "./routes/calendar";
 import { interviewRoutes } from "./routes/interviews";
 import { meRoutes } from "./routes/me";
 import { outreachRoutes } from "./routes/outreach";
+import { peopleSuggestionRoutes } from "./routes/people-suggestions";
+import { selectPeopleProvider, type PeopleProvider } from "./people/provider";
 
 // Builds the app without starting it. Tests import this and send requests
-// with app.inject(), so they never need a real port.
-export function buildApp(options: FastifyServerOptions = {}) {
+// with app.inject(), so they never need a real port. The people-search
+// provider comes from the environment (see people/provider.ts).
+export function buildApp(options: FastifyServerOptions = {}, peopleProvider: PeopleProvider | null = selectPeopleProvider()) {
   const app = Fastify(options);
   registerErrorHandlers(app);
 
@@ -33,6 +36,7 @@ export function buildApp(options: FastifyServerOptions = {}) {
     await protectedApp.register(outreachRoutes);
     await protectedApp.register(activityRoutes);
     await protectedApp.register(analyticsRoutes);
+    await protectedApp.register(peopleSuggestionRoutes(peopleProvider));
   });
 
   return app;

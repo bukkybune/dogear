@@ -40,7 +40,7 @@ export function useSetAuthorizationEnabled() {
 }
 
 // "Your name" (Settings): Outreach templates sign off with it; null clears it.
-// "School" in Settings (Find people's Alumni search). null clears it.
+// "School" in Settings (Suggest people's school search). null clears it.
 export function useSetMySchool() {
   const queryClient = useQueryClient();
   return useMutation({

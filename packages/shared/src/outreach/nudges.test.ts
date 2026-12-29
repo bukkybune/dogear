@@ -1,7 +1,7 @@
-// The two Outreach nudges in the job drawer. Dates written out; a fixed
+// The Outreach thank-you nudge in the job drawer. Dates written out; a fixed
 // "now" and a UTC day function keep them repeatable.
 import { describe, expect, it } from "vitest";
-import { appliedNudge, thankYouNudge, type NudgeJob } from "../index";
+import { thankYouNudge, type NudgeJob } from "../index";
 
 const toDay = (iso: string) => iso.slice(0, 10);
 const now = new Date("2026-12-26T15:00:00Z");
@@ -16,16 +16,6 @@ const job = (over: Partial<NudgeJob>): NudgeJob => ({
     { status: "interview", occurredAt: "2026-12-15T10:00:00Z" },
   ],
   ...over,
-});
-
-describe("appliedNudge", () => {
-  it("shows at Applied with no people", () => {
-    expect(appliedNudge({ currentStatus: "applied", people: [] })).toBe(true);
-  });
-  it("not with someone added, and not at any other status", () => {
-    expect(appliedNudge({ currentStatus: "applied", people: [person()] })).toBe(false);
-    for (const s of ["saved", "screen", "interview", "offer", "closed"] as const) expect(appliedNudge({ currentStatus: s, people: [] })).toBe(false);
-  });
 });
 
 describe("thankYouNudge", () => {

@@ -157,8 +157,8 @@ function YourNameSection({ savedName, savedSchool, loaded }: { savedName: string
   );
 }
 
-// "School": Find people's Alumni search (a Google search with the school and
-// the company). Optional; empty clears it.
+// "School": Suggest people adds a "From <School>" group (a search for people
+// at the company with a connection to the school). Optional; empty clears it.
 function SchoolForm({ savedSchool, loaded }: { savedSchool: string | null; loaded: boolean }) {
   const save = useSetMySchool();
   const [school, setSchool] = useState(savedSchool ?? "");

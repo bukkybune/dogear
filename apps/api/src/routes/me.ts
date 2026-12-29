@@ -24,7 +24,7 @@ export async function meRoutes(app: FastifyInstance) {
   // Profile settings: the Authorization module toggle ("This does not apply
   // to me", its Undo, and "Show it again"; hiding never deletes its data) and
   // "Your name" (Outreach templates sign off with it) and "School" (Find
-  // people's Alumni search). Only sent keys change.
+  // people's school search). Only sent keys change.
   app.patch("/me", async (request) => {
     const input = parseInput(updateMeSchema, request.body);
     const [profile] = await db

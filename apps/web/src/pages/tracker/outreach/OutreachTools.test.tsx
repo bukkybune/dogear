@@ -101,86 +101,12 @@ afterEach(() => {
 const noStyle = (c: HTMLElement) => expect(c.querySelectorAll("[style]")).toHaveLength(0);
 
 describe("the Outreach header", () => {
-  it("has the heading with N people, then one row of actions: + Add person, Find people, Templates", () => {
+  it("has the heading with N people, then one row of actions: + Add person, Templates (Find people has its own area)", () => {
     const { container } = renderSection([person("p1", "Dana Whitfield")]);
     const actions = container.querySelector(".outreach-actions") as HTMLElement;
-    expect([...actions.querySelectorAll("button")].map((b) => b.textContent?.replace("▾", "").trim())).toEqual(["+ Add person", "Find people", "Templates"]);
+    expect([...actions.querySelectorAll("button")].map((b) => b.textContent?.replace("▾", "").trim())).toEqual(["+ Add person", "Templates"]);
     expect(container.querySelector(".outreach-heading")?.textContent).toBe("Outreach1 person");
     noStyle(container);
-  });
-});
-
-describe("Find people", () => {
-  const PAGE = "https://www.linkedin.com/company/acme-sons/";
-  const groups = (menu: HTMLElement) =>
-    within(menu).getAllByRole("group").map((g) => [g.getAttribute("aria-label"), within(g).getAllByRole("menuitem").map((l) => l.textContent)]);
-  const href = (menu: HTMLElement, label: string, group: string) =>
-    within(within(menu).getByRole("group", { name: group })).getByRole("menuitem", { name: label }).getAttribute("href")!;
-
-  it("with the company's LinkedIn page: its People tab with a keyword, then Google searches; all in a new tab", async () => {
-    const user = userEvent.setup();
-    renderSection([], "Sam Rivera", { linkedinCompanyUrl: PAGE });
-    const button = screen.getByRole("button", { name: "Find people" });
-    expect(button.getAttribute("aria-haspopup")).toBe("menu");
-    await user.click(button);
-    const menu = screen.getByRole("menu", { name: "Find people" });
-    expect(groups(menu)).toEqual([
-      ["LinkedIn", ["Recruiters", "University recruiters", "People on the team", "Hiring managers"]],
-      ["Google", ["Recruiters", "University recruiters", "People in this role"]],
-    ]);
-    expect(href(menu, "Recruiters", "LinkedIn")).toBe(`${PAGE}people/?keywords=recruiter`);
-    expect(href(menu, "People on the team", "LinkedIn")).toBe(`${PAGE}people/?keywords=Backend%20Engineer`);
-    expect(new URL(href(menu, "Recruiters", "Google")).searchParams.get("q")).toBe('site:linkedin.com/in "Acme & Sons" recruiter');
-    for (const link of within(menu).getAllByRole("menuitem")) {
-      expect(link.getAttribute("target")).toBe("_blank");
-      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
-      expect(link.getAttribute("href")).not.toContain("/search/results/people/");
-    }
-    expect(menu.closest(".find-people-wrap")?.textContent).toContain("Opens in a new tab.");
-    expect(document.activeElement).toBe(within(menu).getAllByRole("menuitem")[0]);
-  });
-
-  it("without it: 'Find the company on LinkedIn' (a company search) instead of a people search", async () => {
-    const user = userEvent.setup();
-    renderSection([]);
-    await user.click(screen.getByRole("button", { name: "Find people" }));
-    const menu = screen.getByRole("menu", { name: "Find people" });
-    expect(groups(menu)[0]).toEqual(["LinkedIn", ["Find the company on LinkedIn"]]);
-    expect(href(menu, "Find the company on LinkedIn", "LinkedIn")).toBe("https://www.linkedin.com/search/results/companies/?keywords=Acme%20%26%20Sons");
-  });
-
-  it("Alumni from your school (Settings) only when a school is set", async () => {
-    const user = userEvent.setup();
-    renderSection([], "Sam Rivera", {}, "State University");
-    await user.click(screen.getByRole("button", { name: "Find people" }));
-    const menu = screen.getByRole("menu", { name: "Find people" });
-    const alumni = await within(menu).findByRole("menuitem", { name: "Alumni from State University" });
-    expect(new URL(alumni.getAttribute("href")!).searchParams.get("q")).toBe('site:linkedin.com/in "State University" "Acme & Sons"');
-  });
-
-  it("arrow keys move across both groups; Escape closes and returns focus", async () => {
-    const user = userEvent.setup();
-    renderSection([], "Sam Rivera", { linkedinCompanyUrl: PAGE });
-    const button = screen.getByRole("button", { name: "Find people" });
-    await user.click(button);
-    await user.keyboard("{ArrowDown}");
-    expect(document.activeElement?.textContent).toBe("University recruiters");
-    await user.keyboard("{ArrowUp}{ArrowUp}");
-    expect(document.activeElement?.textContent).toBe("People in this role");
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("menu")).toBeNull();
-    expect(document.activeElement).toBe(button);
-  });
-
-  it("on a phone it opens in the bottom sheet", async () => {
-    emulateWidth(390);
-    const user = userEvent.setup();
-    renderSection([]);
-    await user.click(screen.getByRole("button", { name: "Find people" }));
-    const sheet = await screen.findByRole("dialog", { name: "Find people" });
-    expect(sheet.classList.contains("bottom-sheet")).toBe(true);
-    expect(within(sheet).getAllByRole("menuitem")).toHaveLength(4);
-    expect(sheet.textContent).toContain("Opens in a new tab.");
   });
 });
 
@@ -321,27 +247,27 @@ describe("Templates: one real detail", () => {
   });
 });
 
-describe("the nudges", () => {
+describe("the thank-you nudge", () => {
   const thankYouJob = {
     currentStatus: "interview" as const,
     timeline: [{ id: "e1", status: "interview" as const, occurredAt: "2026-12-15T10:00:00.000Z", note: null, via: "manual" as const, closedReason: null, createdAt: "2026-12-15T10:00:00.000Z" }],
   };
 
-  it("Applied with no one: the bar opens Add person; Not now hides it and is remembered for this job", async () => {
-    const user = userEvent.setup();
+  it("Applied with no one: no bar (the reach-out nudge was removed)", () => {
     const { container } = renderSection([], "B");
-    const bar = screen.getByRole("region", { name: "Suggestion" });
-    expect(bar.textContent).toContain("You applied to this job. Reach out to someone on the team?");
-    await user.click(within(bar).getByRole("button", { name: "Add person" }));
-    expect(await screen.findByRole("dialog", { name: "Add a person" })).toBeTruthy();
-    cleanup();
-    renderSection([], "B");
+    expect(screen.queryByRole("region", { name: "Suggestion" })).toBeNull();
+    expect(container.textContent).not.toContain("Reach out to someone on the team");
+    noStyle(container);
+  });
+
+  it("Not now hides the thank-you bar and is remembered for this job", async () => {
+    const user = userEvent.setup();
+    renderSection([person("p1", "Dana Whitfield")], "B", thankYouJob);
     await user.click(within(screen.getByRole("region", { name: "Suggestion" })).getByRole("button", { name: "Not now" }));
     expect(screen.queryByRole("region", { name: "Suggestion" })).toBeNull();
     cleanup();
-    renderSection([], "B");
+    renderSection([person("p1", "Dana Whitfield")], "B", thankYouJob);
     expect(screen.queryByRole("region", { name: "Suggestion" })).toBeNull();
-    noStyle(container);
   });
 
   it("Interview with someone and no message since: a thank-you bar that opens Templates on Thank you", async () => {

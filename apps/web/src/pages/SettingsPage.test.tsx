@@ -296,7 +296,7 @@ describe("small controls are at least 44px (slice 5)", () => {
 });
 
 // Fix round 1: "School" (optional, up to 100 characters) for Find people's
-// Alumni search. Empty clears it.
+// school search. Empty clears it.
 describe("Settings: School", () => {
   it("saves a trimmed school; empty clears it", async () => {
     renderSettings();

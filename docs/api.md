@@ -36,6 +36,9 @@ Every error has one shape:
 | 409 | `last_event` | Deleting the only timeline entry of an application |
 | 409 | `too_many_interviews` | Adding a 51st interview to an application |
 | 409 | `too_many_urls` | Adding an 11th extra address to a job (Chrome extension) |
+| 429 | `daily_limit` | An 11th Suggest people lookup within 24 hours ("You've used today's 10 suggestions. Try again tomorrow.") |
+| 502 | `suggestions_unavailable` | The people-search provider failed or took longer than 8 seconds. Its own error text is never passed on |
+| 503 | `suggestions_unavailable` | Suggest people is off (no `EXA_API_KEY`) or the monthly safety cap is reached |
 | 409 | `too_many_people` | Adding a 51st person to a job, or a 501st person to your account (Outreach) |
 | 409 | `too_many_touches` | Adding a 51st entry to a person's history (Outreach) |
 | 409 | `already_on_job` | Linking someone who is already on this job ("Dana Whitfield is already on this job.") |
@@ -65,7 +68,7 @@ Strict body with at least one of these keys; only the keys sent change:
 |---|---|
 | `authorizationEnabled` | boolean. Hides or shows the Authorization module ("This does not apply to me", its Undo, "Show it again"). Hiding never deletes authorization data |
 | `name` | "Your name" in Settings: trimmed, 1–80 characters, or `null` to clear it. Outreach message templates sign off with it ("[Your name]" when empty). Never logged |
-| `school` | "School" in Settings: trimmed, up to 100 characters; `null` or blank clears it. Find people's Alumni search uses it. Never logged |
+| `school` | "School" in Settings: trimmed, up to 100 characters; `null` or blank clears it. Suggest people's school search (the "From <School>" group) uses it. Never logged |
 
 An empty body is `400`. `200` with the same shape as `GET /me`.
 
@@ -156,6 +159,19 @@ Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFo
 
 ### `DELETE /applications/:id`
 Hard delete; the timeline, interviews and Outreach links are removed by `ON DELETE CASCADE`, and in the same transaction the people it leaves with no job (and their touches) are deleted. People linked to another job stay. `204` with no body. `404` if not found, not yours, or already deleted.
+
+### `POST /applications/:id/people-suggestions`
+Suggest people (Find people, in the job drawer). Searches public profiles with the people-search provider (Exa, server-side only) and returns three groups. Strict empty body: no body, or `{}`; any key is `400`. The application must be the caller's (`404` otherwise, including a malformed id; nothing is counted).
+
+- **Searches:** built on the server from stored data only (`buildSuggestQueries` in `packages/shared` `outreach/people-suggest.ts`): the company without its legal ending (Inc, LLC, Co, Corp, Ltd), the title's role family (no level words or numerals, plural) and team words (only after a comma or dash), the job type from the title (internship, new grad or experienced), and the caller's School. Two searches per lookup (recruiters, hiring team), plus a school search only when a School is saved. Each: category `people`, type `auto`, 5 results with highlights, an 8-second timeout. Only the company name, role words and school name leave Dogear.
+- **Filtering and ranking** (`rankPeopleSuggestions`, same file): a person needs a current work entry (no end date) at the company, compared tolerantly ("Unverferth Mfg" matches "Unverferth Manufacturing Co., Inc."); others are hidden and counted in `hiddenCount` (returned, not shown in the web app). Recruiters (title with recruiter, talent, sourcer, staffing, HR, human resources, people operations, early careers, campus or university; up to 5; early-talent recruiters first for internships and new grad jobs, technical recruiters for the role family first otherwise); hiring team (manager, director, head or lead and not recruiting; up to 3; the team words and role family first); the school group (up to 3; needs an education entry naming the school, "Studied at <School>", or else a work entry there, "Worked at <School>"). A headline naming another company moves a person to the bottom of their group. Everyone else is dropped. Deduped by profile address; no http(s) address, no row.
+- **Limits:** 10 lookups per user per rolling 24 hours (`429 daily_limit`); a lookup counts once however many searches it runs, and counts once it passes the limits, even if the provider then fails. A global safety cap per calendar month across all users, `EXA_MONTHLY_LOOKUP_CAP` (default 1000), gives `503 suggestions_unavailable`. Counted with the caller's profile row locked (table `people_lookups`).
+- **Unavailable:** no `EXA_API_KEY` gives `503 suggestions_unavailable`; a provider failure or timeout gives `502 suggestions_unavailable`.
+- **Privacy:** nothing about the people returned is stored or logged. The log line has counts, status, duration and the provider's reported cost only.
+
+`200 { recruiters: Person[], hiringTeam: Person[], school: Person[], schoolName?, hiddenCount, smallTeam, remainingToday }` with `Person = { name, title, company?, location?, url, linkLabel, recruitsFor?, connection? }`. `company` is the company as the person's own matching work entry names it (not the name saved on the job); omitted when missing. `linkLabel` is "LinkedIn" for linkedin.com/in/ addresses, else the host. `recruitsFor` only when the person's own title or headline says it (at most 40 characters). `smallTeam` is true below 5 recruiting/HR people. `schoolName` only with a School. Validated by `peopleSuggestionsSchema`; no raw provider field is ever returned.
+
+Tests and Chrome checks use a fake provider, chosen only by `PEOPLE_PROVIDER=fake` and ignored when `NODE_ENV` is production; the API tests blank `EXA_API_KEY`.
 
 ### `GET /activity`
 Home's Activity chart. Timestamps only, the caller's only (every query filters by the token's user id; events and interviews through their application). No query: any key (`userId`, say) is `400`.
@@ -361,6 +377,8 @@ ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduled
 ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[], people: OutreachPerson[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email
 ApplicationMatchResponse = { match: { kind: "link" | "similar", application: Application } | null }
+PeopleSuggestions = { recruiters: SuggestedPerson[], hiringTeam: SuggestedPerson[], school: SuggestedPerson[], schoolName?, hiddenCount, smallTeam, remainingToday }
+SuggestedPerson = { name, title, company?, location?, url, linkLabel, recruitsFor?, connection? }   // nothing else from the provider
 ActivityResponse = { jobs: { createdAt, firstEventAt, appliedAt: string[] }[], interviews: string[] }   // timestamps only
 AnalyticsSummary = { byStatus: Record<status, number>, everApplied, reachedScreenOrLater, reachedInterviewOrLater, people, touches, appliedWithPerson, optFit: { yes, no, unknown }, sponsorship: { yes, no, unknown } }   // counts only
 Interview = { id, scheduledAt, type, durationMinutes, linkOrLocation, notes, createdAt, updatedAt }

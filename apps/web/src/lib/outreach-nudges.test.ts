@@ -7,13 +7,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("Not now, remembered per job and per nudge", () => {
-  it("is remembered for that job and that nudge only", () => {
-    expect(isNudgeDismissed("job1", "applied")).toBe(false);
-    dismissNudge("job1", "applied");
-    expect(isNudgeDismissed("job1", "applied")).toBe(true);
+describe("Not now on the thank-you nudge, remembered per job", () => {
+  it("is remembered for that job only", () => {
     expect(isNudgeDismissed("job1", "thank_you")).toBe(false);
-    expect(isNudgeDismissed("job2", "applied")).toBe(false);
+    dismissNudge("job1", "thank_you");
+    expect(isNudgeDismissed("job1", "thank_you")).toBe(true);
+    expect(isNudgeDismissed("job2", "thank_you")).toBe(false);
   });
 
   it("never throws when storage is unavailable or broken", () => {
@@ -24,8 +23,8 @@ describe("Not now, remembered per job and per nudge", () => {
       throw new Error("blocked");
     });
     try {
-      expect(() => dismissNudge("job1", "applied")).not.toThrow();
-      expect(isNudgeDismissed("job1", "applied")).toBe(false);
+      expect(() => dismissNudge("job1", "thank_you")).not.toThrow();
+      expect(isNudgeDismissed("job1", "thank_you")).toBe(false);
     } finally {
       get.mockRestore();
       set.mockRestore();
@@ -34,8 +33,8 @@ describe("Not now, remembered per job and per nudge", () => {
 
   it("ignores a stored value that is not valid JSON", () => {
     localStorage.setItem("dogear.outreach.nudges", "{not json");
-    expect(isNudgeDismissed("job1", "applied")).toBe(false);
-    dismissNudge("job1", "applied");
-    expect(isNudgeDismissed("job1", "applied")).toBe(true);
+    expect(isNudgeDismissed("job1", "thank_you")).toBe(false);
+    dismissNudge("job1", "thank_you");
+    expect(isNudgeDismissed("job1", "thank_you")).toBe(true);
   });
 });

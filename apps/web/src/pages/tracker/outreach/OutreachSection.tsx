@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type SubmitEvent } from "react";
 import {
-  appliedNudge,
   createPersonSchema,
   isLinkedInJobPost,
   OUTREACH_STATUSES,
@@ -29,9 +28,9 @@ import { OUTREACH_STATUS_LABELS, TOUCH_KIND_LABELS } from "../../../lib/labels";
 import { useLayoutSize } from "../../../lib/breakpoints";
 import { safeHttpUrl } from "../../../lib/links";
 import { menuAlign, type MenuAlign } from "../../../lib/menu-placement";
-import { dismissNudge, isNudgeDismissed, peopleCountLabel, removePersonPrompt, type NudgeKind } from "../../../lib/outreach";
+import { dismissNudge, isNudgeDismissed, peopleCountLabel, removePersonPrompt } from "../../../lib/outreach";
 import { FormError } from "../../FormError";
-import { FindPeopleMenu } from "./FindPeopleMenu";
+import { SuggestPeople } from "./SuggestPeople";
 import { TemplatesDialog } from "./TemplatesDialog";
 import { TouchDialog } from "./TouchDialog";
 
@@ -45,38 +44,24 @@ export function OutreachSection({ application }: { application: ApplicationWithT
   const [form, setForm] = useState<FormState>(null);
   const [templates, setTemplates] = useState<{ situation: MessageSituation } | null>(null);
   const addButtonRef = useRef<HTMLButtonElement>(null);
-  // The nudges: computed from the job; "Not now" is remembered per job.
-  const [dismissed, setDismissed] = useState(() => ({
-    applied: isNudgeDismissed(application.id, "applied"),
-    thank_you: isNudgeDismissed(application.id, "thank_you"),
-  }));
-  const nudge: NudgeKind | null =
-    appliedNudge(application) && !dismissed.applied
-      ? "applied"
-      : thankYouNudge(application, new Date(), (iso) => localDay(new Date(iso))) && !dismissed.thank_you
-        ? "thank_you"
-        : null;
-  const notNow = (kind: NudgeKind) => {
-    dismissNudge(application.id, kind);
-    setDismissed((d) => ({ ...d, [kind]: true }));
+  // The thank-you nudge: computed from the job; "Not now" is remembered per job.
+  const [dismissed, setDismissed] = useState(() => isNudgeDismissed(application.id, "thank_you"));
+  const nudge = !dismissed && thankYouNudge(application, new Date(), (iso) => localDay(new Date(iso)));
+  const notNow = () => {
+    dismissNudge(application.id, "thank_you");
+    setDismissed(true);
   };
 
   return (
     <section aria-labelledby="drawer-outreach">
       {nudge && (
         <div className="outreach-nudge" role="region" aria-label="Suggestion">
-          <p>{nudge === "applied" ? "You applied to this job. Reach out to someone on the team?" : "Send a thank-you note after your interview?"}</p>
+          <p>Send a thank-you note after your interview?</p>
           <span className="outreach-nudge-actions">
-            {nudge === "applied" ? (
-              <button type="button" className="button-secondary button-small" onClick={() => setForm({ mode: "add" })}>
-                Add person
-              </button>
-            ) : (
-              <button type="button" className="button-secondary button-small" onClick={() => setTemplates({ situation: "thank_you" })}>
-                Write a thank-you
-              </button>
-            )}
-            <button type="button" className="link-button" onClick={() => notNow(nudge)}>
+            <button type="button" className="button-secondary button-small" onClick={() => setTemplates({ situation: "thank_you" })}>
+              Write a thank-you
+            </button>
+            <button type="button" className="link-button" onClick={notNow}>
               Not now
             </button>
           </span>
@@ -90,7 +75,6 @@ export function OutreachSection({ application }: { application: ApplicationWithT
         <button ref={addButtonRef} type="button" className="button-secondary button-small" onClick={() => setForm({ mode: "add" })}>
           + Add person
         </button>
-        <FindPeopleMenu company={application.company} roleTitle={application.roleTitle} linkedinCompanyUrl={application.linkedinCompanyUrl} />
         <button type="button" className="button-secondary button-small" onClick={() => setTemplates({ situation: "after_accept" })}>
           Templates
         </button>
@@ -120,6 +104,8 @@ export function OutreachSection({ application }: { application: ApplicationWithT
           ))}
         </ul>
       )}
+
+      <SuggestPeople application={application} />
 
       <Dialog open={form !== null} onClose={() => setForm(null)} title={form?.mode === "edit" ? "Edit person" : "Add a person"}>
         {form?.mode === "edit" && <PersonForm applicationId={application.id} person={form.person} onDone={() => setForm(null)} />}

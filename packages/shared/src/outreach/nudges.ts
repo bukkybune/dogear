@@ -1,5 +1,5 @@
-// The two Outreach nudges in the job drawer (slice 3b). Pure: the caller
-// passes "now" and how to turn an instant into the user's calendar day.
+// The Outreach thank-you nudge in the job drawer. Pure: the caller passes
+// "now" and how to turn an instant into the user's calendar day.
 import type { ApplicationStatus } from "../applications";
 import type { TouchKind } from "../outreach";
 
@@ -9,11 +9,6 @@ export type NudgeJob = {
   interviews: { scheduledAt: string }[];
   timeline: { status: ApplicationStatus; occurredAt: string }[];
 };
-
-// "You applied to this job. Reach out to someone on the team?"
-export function appliedNudge(job: Pick<NudgeJob, "currentStatus" | "people">): boolean {
-  return job.currentStatus === "applied" && job.people.length === 0;
-}
 
 // A thank-you after an interview: at Interview, with at least one person,
 // and no message or email on or after the reference day. The reference day

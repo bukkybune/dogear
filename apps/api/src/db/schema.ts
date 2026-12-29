@@ -91,7 +91,7 @@ export const profiles = pgTable("profiles", {
     .primaryKey()
     .references(() => authUsers.id, { onDelete: "cascade" }),
   name: text("name"),
-  // Migration 0012. "School" in Settings: Find people's Alumni search.
+  // Migration 0012. "School" in Settings: Suggest people's school search.
   school: text("school"),
   targetRoles: text("target_roles").array().notNull().default([]),
   // The Authorization page shows for everyone until they choose "Not for me".
@@ -451,5 +451,23 @@ export const outreachTouches = pgTable(
   (t) => [
     index("outreach_touches_person_occurred_idx").on(t.personId, t.occurredOn),
     check("outreach_touches_note_length", sql`${t.note} is null or char_length(${t.note}) <= ${n(TOUCH_NOTE_MAX)}`),
+  ],
+).enableRLS();
+
+// Migration 0013. One row per "Suggest people" lookup, for the daily limit
+// (per user, rolling 24 hours) and the monthly safety cap (all users). Only
+// who and when: nothing about the people searched is ever stored.
+export const peopleLookups = pgTable(
+  "people_lookups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => profiles.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("people_lookups_user_created_idx").on(t.userId, t.createdAt),
+    index("people_lookups_created_idx").on(t.createdAt),
   ],
 ).enableRLS();

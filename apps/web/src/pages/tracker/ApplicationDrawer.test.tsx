@@ -146,11 +146,12 @@ describe("closing the job drawer", () => {
   });
 
   it("with a menu open, an outside click closes the menu and the drawer stays", async () => {
-    const router = renderDrawer();
-    fireEvent.click(await screen.findByRole("button", { name: "Find people" }));
-    expect(screen.getByRole("menu", { name: "Find people" })).toBeTruthy();
+    const dana = { id: "p1", name: "Dana Whitfield", role: null, profileUrl: null, note: null, status: "to_contact" as const, followUpOn: null, followUpSuggested: false, jobCount: 1, touches: [], createdAt: "2026-12-20T10:00:00.000Z", updatedAt: "2026-12-20T10:00:00.000Z" };
+    const router = renderDrawer({ people: [dana] });
+    fireEvent.click(await screen.findByRole("button", { name: /^Status for Dana Whitfield/ }));
+    expect(screen.getByRole("menu", { name: "Status for Dana Whitfield" })).toBeTruthy();
     act(() => clickOutside(drawer()));
-    await waitFor(() => expect(screen.queryByRole("menu", { name: "Find people" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Status for Dana Whitfield" })).toBeNull());
     expect(router.state.location.pathname).toBe("/tracker/job1");
   });
 

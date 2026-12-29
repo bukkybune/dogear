@@ -1355,77 +1355,184 @@ td > .tag:first-child {
   gap: 10px;
 }
 
-/* Find people: the menu (a panel on tablet and desktop, a sheet on phone). */
-.find-people-wrap {
-  position: relative;
-}
-
-/* More specific than .menu-panel (defined later), so the rows fit on one line. */
-.menu-panel.find-people-panel {
-  min-width: 250px;
-}
-
-.find-people-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 2px;
-}
-
-.find-people-list--sheet {
-  padding: 0 4px;
-}
-
-/* Two groups (LinkedIn, Google), each with a small muted name above it and
-   a dashed line between them. */
-.find-people-group + .find-people-group {
-  margin-top: 4px;
-  padding-top: 6px;
+/* Find people: "Suggest people at <Company>", the results in three groups,
+   and the one fallback link. */
+.suggest {
+  margin-top: 20px;
+  padding-top: 16px;
   border-top: 1px dashed var(--border);
 }
 
-.find-people-group > ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 2px;
+.suggest-heading {
+  margin: 0 0 10px;
+  font-family: var(--font-heading);
+  font-size: 1rem;
 }
 
-.find-people-group-name {
-  display: block;
-  padding: 4px 14px 2px;
+.suggest-start {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.suggest-button {
+  min-height: 44px;
+}
+
+.suggest-help,
+.suggest-left,
+.suggest-notes p,
+.suggest-location {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.suggest-status:empty {
+  display: none;
+}
+
+.suggest-status {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+}
+
+.suggest-results-heading {
+  margin: 4px 0 10px;
+  font-family: var(--font-heading);
+  font-size: 0.9375rem;
+}
+
+.suggest-results-heading:focus {
+  outline: none;
+}
+
+.suggest-results-heading:focus-visible {
+  outline: 2px solid var(--clay);
+  outline-offset: 2px;
+}
+
+.suggest-group + .suggest-group {
+  margin-top: 14px;
+}
+
+.suggest-group-heading {
+  margin: 0 0 6px;
   font-size: 0.8125rem;
   font-weight: 700;
   color: var(--text-muted);
 }
 
-.find-people-item {
+.suggest-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.suggest-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+
+.suggest-initials {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--sage-text);
+  background: var(--sage);
+  border-radius: 50%;
+}
+
+.suggest-person {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.suggest-name,
+.suggest-title {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.suggest-name {
+  font-weight: 700;
+}
+
+.suggest-title {
+  font-size: 0.9375rem;
+}
+
+.suggest-tag {
+  margin: 2px 0;
+  padding: 2px 8px;
+  font-size: 0.8125rem;
+  color: var(--sage-text);
+  background: var(--sage);
+  border-radius: 12px 16px 10px 18px;
+}
+
+.suggest-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.suggest-open {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
+.suggest-added {
+  display: inline-flex;
   align-items: center;
   min-height: 44px;
-  white-space: nowrap;
-  padding: 8px 14px;
-  color: var(--text);
-  text-decoration: none;
-  border-radius: 10px 14px 9px 13px;
+  font-weight: 700;
+  color: var(--sage-text);
 }
 
-.find-people-item:hover,
-.find-people-item:focus-visible {
-  background: var(--page);
+.suggest-notes {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
 }
 
-.find-people-item:focus-visible {
-  outline: 2px solid var(--clay);
-  outline-offset: -2px;
+.suggest-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
 }
 
-.find-people-help {
-  margin: 6px 14px 4px;
-  font-size: 0.875rem;
-  color: var(--text-muted);
+.suggest-fallback {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+.suggest-reason {
+  margin: 0;
+}
+
+.suggest-fallback-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
 }
 
 /* Templates: the editable message and the connection note counter. */

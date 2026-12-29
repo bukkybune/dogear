@@ -9,6 +9,12 @@ if (!existsSync(".env.test")) {
 }
 process.loadEnvFile(".env.test");
 
+// Automated tests never call the real people-search provider (Exa): the key
+// is blanked here, whatever apps/api/.env holds. Tests that need suggestions
+// set PEOPLE_PROVIDER=fake themselves.
+process.env.EXA_API_KEY = "";
+delete process.env.PEOPLE_PROVIDER;
+
 // Guard: tests create and delete real rows, so they may only ever touch the
 // dev project. TEST_DEV_PROJECT_REF names it, and BOTH the Supabase URL and the
 // database URL must point at it. If .env is ever switched to another project

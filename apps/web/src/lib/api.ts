@@ -32,6 +32,7 @@ import type {
   KnownPerson,
   OutreachPerson,
   UpdatePersonInput,
+  PeopleSuggestions,
 } from "@dogear/shared";
 import { createApiClient } from "./api-client";
 
@@ -128,6 +129,11 @@ export const api = {
 
   deleteTouch: (personId: string, touchId: string) =>
     client.request<void>(`/people/${personId}/touches/${touchId}`, { method: "DELETE" }),
+
+  // Suggest people (Exa, through the API). No body: the server builds the
+  // searches from the saved job and the user's School.
+  suggestPeople: (applicationId: string) =>
+    client.request<PeopleSuggestions>(`/applications/${applicationId}/people-suggestions`, { method: "POST" }),
 
   // Work authorization (owner-only immigration data).
   getAuthorization: () => client.request<AuthorizationResponse>("/authorization"),

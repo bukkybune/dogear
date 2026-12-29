@@ -14,6 +14,7 @@ export * from "./job-match";
 export * from "./outreach";
 export * from "./outreach/rules";
 export * from "./outreach/people-search";
+export * from "./outreach/people-suggest";
 export * from "./outreach/templates";
 export * from "./outreach/nudges";
 export * from "./home";

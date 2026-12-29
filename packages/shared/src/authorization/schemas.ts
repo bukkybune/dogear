@@ -208,7 +208,7 @@ export const authorizationSituationSchema = z.enum(AUTHORIZATION_SITUATIONS);
 // PATCH /me: only the Authorization module toggle for now.
 // "Your name": templates sign off with it. null clears it.
 export const MY_NAME_MAX = 80;
-// "School" in Settings: Find people's Alumni search. Blank or null clears it.
+// "School" in Settings: Suggest people's school search. Blank or null clears it.
 export const SCHOOL_MAX = 100;
 export const updateMeSchema = z
   .strictObject({

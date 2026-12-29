@@ -32,4 +32,6 @@ export const queryKeys = {
   calendar: ["calendar"] as const,
   calendarRange: (from: string, to: string) => ["calendar", "range", from, to] as const,
   calendarCategories: ["calendar", "categories"] as const,
+  // Not under "applications": job changes must never trigger a new search.
+  peopleSuggestions: (applicationId: string) => ["people-suggestions", applicationId] as const,
 };
