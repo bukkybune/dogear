@@ -7,6 +7,7 @@ import { useMe, useSetAuthorizationEnabled, useSetMyName, useSetMySchool } from 
 import { useToast } from "../lib/toast";
 import { FormError } from "./FormError";
 import { DeleteAllDialog } from "./authorization/Dialogs";
+import { DeleteAccountDialog } from "./settings/DeleteAccountDialog";
 
 // Minimal Settings (more comes with its own slice): the Authorization module
 // switch, and deleting all authorization data.
@@ -16,6 +17,7 @@ export function SettingsPage() {
   const setEnabled = useSetAuthorizationEnabled();
   const { showToast } = useToast();
   const [deletingAll, setDeletingAll] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const labelId = useId();
   const helpId = useId();
@@ -87,6 +89,19 @@ export function SettingsPage() {
           </button>
         </div>
       </section>
+
+      <section className="panel settings-section" aria-labelledby="settings-account">
+        <h2 id="settings-account">Account</h2>
+        <div className="settings-row settings-row--action">
+          <p className="auth-small">Delete your account and everything in it. This can't be undone.</p>
+          <button type="button" className="button-danger" onClick={() => setDeletingAccount(true)}>
+            Delete my account
+          </button>
+        </div>
+      </section>
+
+      {/* Mounted only while open: it reads the signed-in user's sign-in method. */}
+      {deletingAccount && <DeleteAccountDialog open onClose={() => setDeletingAccount(false)} />}
 
       <DeleteAllDialog
         open={deletingAll}

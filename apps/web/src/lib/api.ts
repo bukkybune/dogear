@@ -130,6 +130,9 @@ export const api = {
   deleteTouch: (personId: string, touchId: string) =>
     client.request<void>(`/people/${personId}/touches/${touchId}`, { method: "DELETE" }),
 
+  // Delete my account: the user comes from the token; no body.
+  deleteAccount: () => client.request<void>("/account", { method: "DELETE" }),
+
   // Suggest people (Exa, through the API). No body: the server builds the
   // searches from the saved job and the user's School.
   suggestPeople: (applicationId: string) =>

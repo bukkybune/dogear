@@ -26,6 +26,15 @@ export async function ensureProfile(userId: string): Promise<void> {
   known.add(userId);
 }
 
+// After an account is deleted: forget the shortcut, so a request that still
+// carries the old (unexpired) token tries the insert, which fails on the
+// missing auth user and is answered 401. Another API instance may keep the id
+// until it restarts or clears its set; its reads find nothing and its writes
+// fail the same foreign key.
+export function forgetProfile(userId: string): void {
+  known.delete(userId);
+}
+
 // Drizzle may wrap the driver's error; look for a Postgres code on it or its cause.
 function pgErrorCode(error: unknown): string | undefined {
   for (let e: unknown = error; e && typeof e === "object"; e = (e as { cause?: unknown }).cause) {

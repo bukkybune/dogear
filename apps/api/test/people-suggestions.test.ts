@@ -101,7 +101,7 @@ describe("POST /applications/:id/people-suggestions", () => {
   });
 
   it("with no provider (no key): 503 suggestions_unavailable, nothing counted", async () => {
-    const off = buildApp({}, null);
+    const off = buildApp({}, { peopleProvider: null });
     const id = await job("Contoso Suggest");
     const res = await suggest(id, users.tokenA, undefined, off);
     expect(res.statusCode).toBe(503);

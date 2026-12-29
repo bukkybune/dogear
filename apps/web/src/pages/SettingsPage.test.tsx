@@ -262,10 +262,11 @@ describe("Settings by width (slice 5)", () => {
     expect(rule).toMatch(/flex:\s*none/);
   });
 
-  it("has no Account section and no Sign out (the navigation drawer and the sidebar have it)", async () => {
+  it("has no Sign out (the navigation drawer and the sidebar have it); Account holds only Delete my account", async () => {
     renderSettings();
     await screen.findByRole("switch", { name: "Show Authorization" });
-    expect(screen.queryByRole("region", { name: "Account" })).toBeNull();
+    const account = screen.getByRole("region", { name: "Account" });
+    expect(within(account).getAllByRole("button").map((b) => b.textContent)).toEqual(["Delete my account"]);
     expect(screen.queryByRole("button", { name: /Sign out/ })).toBeNull();
   });
 });

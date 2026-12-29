@@ -1355,6 +1355,16 @@ td > .tag:first-child {
   gap: 10px;
 }
 
+/* Delete my account: the dialog's text, field and buttons. */
+.delete-account-form {
+  display: grid;
+  gap: 14px;
+}
+
+.delete-account-form p {
+  margin: 0;
+}
+
 /* Find people: "Suggest people at <Company>", the results in three groups,
    and the one fallback link. */
 .suggest {

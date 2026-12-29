@@ -12,6 +12,7 @@ const TITLES: [prefix: string, title: string][] = [
   ["/signup", "Create an account"],
   ["/forgot-password", "Forgot password"],
   ["/reset-password", "Reset password"],
+  ["/account-deleted", "Account deleted"],
 ];
 
 export function pageTitle(pathname: string): string {

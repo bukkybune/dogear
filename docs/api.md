@@ -51,12 +51,22 @@ Every error has one shape:
 | 409 | `builtin_category` | Deleting a built-in calendar category |
 | 422 | `period_too_long` | An OPT or pre-completion OPT period longer than 24 months, or a STEM OPT period longer than 36 (calendar months; exactly 24 or 36 is fine), on create or edit. An app choice, not a government rule: "That's longer than any OPT period we know of. Check the dates on your EAD card." (with the real type, "pre-completion OPT" in lower case). CPT and Other have no length limit |
 | 422 | `job_outside_period` | A job (created or edited) shares no day with its period. The message names the period: "These dates are outside your OPT period (Dec 22, 2025 – Dec 21, 2026). Pick dates inside it." |
+| 429 | `rate_limited` | Too many requests ("Too many requests. Wait a moment and try again."), with a `Retry-After` header. `DELETE /account`: 3 per hour per user |
+| 502 | `unavailable` | `DELETE /account`: Supabase's admin API failed or timed out. Its own error text is never passed on |
+| 503 | `unavailable` | `DELETE /account`: no `SUPABASE_SERVICE_ROLE_KEY` on the API ("Account deletion isn't available right now.") |
 | 500 | `internal` | Server bug. Details are logged, never returned |
 
 ## Routes
 
 ### `GET /health`
 Public. `200 { "status": "ok" }`.
+
+### `DELETE /account`
+Delete my account (Settings → Account). Deletes the caller's Supabase auth user with the admin API (the service role key, `SUPABASE_SERVICE_ROLE_KEY`, read only by the API and sent only to Supabase); every row of theirs goes with it by cascade: `profiles` references `auth.users` ON DELETE CASCADE, and every user-owned table cascades from `profiles`, directly or through `applications`, `outreach_people` or `authorization_periods` (audited table by table; an automated test fills every table for a throwaway user, deletes it and finds nothing left). Strict empty body (none, or `{}`); any key is `400`. The user comes only from the token.
+- `204` with no body. No key: `503 unavailable`; an admin API failure or timeout: `502 unavailable`. At most 3 per hour per user (`429 rate_limited`).
+- The access token stays unexpired, but its user is gone: any later request with it is `401`.
+- Logged as the event "account deleted" only: no id, no email.
+- The web app re-confirms who you are before calling it (the password, checked with Supabase, for a password sign-in; the typed email address for a Google-only account), then signs out on that device, clears browser storage and shows the public `/account-deleted` page. The API trusts only the token.
 
 ### `GET /me`
 `200 { id, email, profile: { name, school, targetRoles, authorizationEnabled, createdAt } }`. `id` and `email` come from the token.

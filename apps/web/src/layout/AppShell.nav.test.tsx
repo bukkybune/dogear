@@ -312,11 +312,11 @@ describe("desktop sidebar collapse (over 1100)", () => {
 });
 
 describe("Sign out", () => {
-  it("Settings has no Account section and no Sign out at phone width: the drawer has it", async () => {
+  it("Settings has no Sign out at phone width (the drawer has it); its Account section is only Delete my account", async () => {
     emulateWidth(390);
     renderShell("/settings");
     await screen.findByRole("switch", { name: "Show Authorization" });
-    expect(screen.queryByRole("region", { name: "Account" })).toBeNull();
+    expect(within(screen.getByRole("region", { name: "Account" })).getAllByRole("button").map((b) => b.textContent)).toEqual(["Delete my account"]);
     expect(within(document.querySelector(".app-main")!).queryByRole("button", { name: /Sign out/ })).toBeNull();
   });
 
