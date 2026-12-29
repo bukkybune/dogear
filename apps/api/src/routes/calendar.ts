@@ -21,7 +21,7 @@ import {
 } from "../services/calendar";
 
 // Registered inside the protected plugin, so request.user is always set.
-// Bodies and query strings are never logged (see logger.ts).
+// Bodies, query strings and path values are never logged (see logger.ts).
 export async function calendarRoutes(app: FastifyInstance) {
   app.get("/calendar", async (request) => {
     const { from, to } = parseInput(calendarQuerySchema, request.query);

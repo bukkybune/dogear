@@ -19,7 +19,7 @@ Every route except `/health` needs `Authorization: Bearer <Supabase access token
 - Any failure is the same `401 unauthorized`, with no reason given.
 - The first authenticated request creates the user's `profiles` row (`ON CONFLICT DO NOTHING`).
 - Authorization and cookie headers are redacted from logs.
-- Logs never contain user data. Request lines have the method, path (ids only) and status, never a body. Errors are logged by shape only: type, Postgres error code, constraint/table/column names, and stack frames. Messages, query parameters and Postgres details are dropped, because they can repeat what the user typed.
+- Logs never contain user data. Each response writes one line: the method, the route pattern (`/applications/:id`, never the real URL), the status and the time in ms. No IP address, query string, path value, header, body, user id or email (Fastify's own request logging, which writes the IP and the full URL, is off; the rate limit reads the client address in memory only). Errors are logged by shape only: type, Postgres error code, constraint/table/column names, and stack frames. Messages, query parameters and Postgres details are dropped, because they can repeat what the user typed.
 
 ## Errors
 Every error has one shape:
@@ -281,7 +281,7 @@ If any step fails, nothing is kept. `201` with the `OutreachPerson` (touches old
 Removes the person from the job. If no other job uses them, the person and their history are deleted in the same transaction. `204`; `404` for a person not on this job.
 
 ### Work authorization
-Immigration data. Owner-only: every route filters by the caller (jobs through their period, in the same statement), anything else is the same `404`, and nothing from these routes is logged beyond method, path and status. Limits (90, 150, the 20-hour rule) are not stored or accepted: they live in `packages/shared` `authorization/rules.ts`. Unemployment days are never returned: the client derives them for its own "today".
+Immigration data. Owner-only: every route filters by the caller (jobs through their period, in the same statement), anything else is the same `404`, and nothing from these routes is logged beyond the method, route pattern, status and timing. Limits (90, 150, the 20-hour rule) are not stored or accepted: they live in `packages/shared` `authorization/rules.ts`. Unemployment days are never returned: the client derives them for its own "today".
 
 Dates are calendar days (`YYYY-MM-DD`), real dates between `2000-01-01` and `2100-12-31`; an end date (when set) is on or after the start. On a PATCH that sends only one date, the merged values are checked (`400` on `endDate`).
 

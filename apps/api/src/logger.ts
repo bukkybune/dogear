@@ -1,4 +1,12 @@
-import type { FastifyServerOptions } from "fastify";
+import type { FastifyInstance, FastifyRequest, FastifyServerOptions } from "fastify";
+
+// What the API logs about a request: ONE line per response with the method,
+// the route pattern (/applications/:id, never the real URL), the status and
+// the time in ms. Fastify's own request logging is turned off (buildApp sets
+// disableRequestLogging), because it writes the client's IP address and the
+// full URL with its query string, and GET /people?company=... would put a
+// company name in the logs. No IP, query string, path value, header, body,
+// user id or email is ever logged.
 
 // Paths removed from every log line before it is written. Fastify's default
 // request log does not include headers today, but redacting explicitly keeps
@@ -52,10 +60,34 @@ export function safeError(error: unknown, depth = 0): SafeError {
   return safe;
 }
 
+export function registerResponseLog(app: FastifyInstance) {
+  app.addHook("onResponse", async (request, reply) => {
+    request.log.info(
+      {
+        method: request.method,
+        // undefined when no route matched (a 404): never fall back to the URL.
+        route: request.routeOptions.url ?? "(no route)",
+        status: reply.statusCode,
+        ms: Math.round(reply.elapsedTime),
+      },
+      "response",
+    );
+  });
+}
+
+// If anything ever logs the request or reply object, only these fields go out.
+const safeRequest = (request: FastifyRequest) => ({
+  method: request.method,
+  route: request.routeOptions?.url ?? "(no route)",
+});
+const safeReply = (reply: { statusCode: number }) => ({ status: reply.statusCode });
+
 export const loggerOptions = {
   level: "info",
+  // No pid or hostname on every line (a hostname can name a person's machine).
+  base: null,
   redact: { paths: REDACT_PATHS, censor: "[redacted]" },
-  serializers: { err: safeError, error: safeError },
+  serializers: { err: safeError, error: safeError, req: safeRequest, res: safeReply },
   hooks: {
     // log.error(error) with no message makes pino use error.message as the
     // line's msg, which the serializer never sees. Give it a fixed one.

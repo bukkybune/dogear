@@ -7,6 +7,7 @@ import { ApiError, registerErrorHandlers } from "./errors";
 import { accountRoutes } from "./routes/account";
 import { healthRoutes } from "./routes/health";
 import { rateLimitSettings, trustProxy, webOrigins } from "./settings";
+import { registerResponseLog } from "./logger";
 import { activityRoutes } from "./routes/activity";
 import { analyticsRoutes } from "./routes/analytics";
 import { applicationRoutes } from "./routes/applications";
@@ -41,7 +42,11 @@ export function buildApp(options: FastifyServerOptions = {}, deps: AppDeps = {})
   const authAdmin = "authAdmin" in deps ? (deps.authAdmin ?? null) : selectAuthAdmin();
   // X-Forwarded-For is trusted only with TRUST_PROXY=true (behind the host's
   // proxy), so request.ip cannot be faked when the API is reached directly.
-  const app = Fastify({ trustProxy: trustProxy(), ...options });
+  // Fastify's request logging is off: it would log the IP address and the
+  // full URL. registerResponseLog writes the one safe line instead (logger.ts).
+  // The rate limit still reads request.ip in memory; it is never logged.
+  const app = Fastify({ trustProxy: trustProxy(), disableRequestLogging: true, ...options });
+  registerResponseLog(app);
   registerErrorHandlers(app);
 
   // Browsers may call the API only from WEB_ORIGINS (none set: no

@@ -409,7 +409,7 @@ describe("nothing from this module reaches the logs", () => {
     await logged.close();
 
     const text = lines.join("");
-    expect(text).toContain('"url":"/authorization/periods"');
+    expect(text).toContain('"route":"/authorization/periods"');
     expect(text).not.toContain(marker);
     expect(text).not.toContain("2026-10-01");
   });
@@ -578,7 +578,7 @@ describe("job dates against the period", () => {
     }
     await logged.close();
     const text = lines.join("");
-    expect(text).toContain('"statusCode":422');
+    expect(text).toContain('"status":422');
     for (const value of [marker, "2026-03-01", "2027-03-30", "Dec 22, 2025", "outside your"]) {
       expect(text, value).not.toContain(value);
     }
@@ -641,7 +641,7 @@ describe("firm length limit (period_too_long): OPT 24 months, STEM OPT 36", () =
     });
     await logged.close();
     const text = lines.join("");
-    expect(text).toContain('"statusCode":422');
+    expect(text).toContain('"status":422');
     for (const value of ["2026-02-01", "2028-02-01", "longer than"]) expect(text, value).not.toContain(value);
   });
 });

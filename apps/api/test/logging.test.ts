@@ -37,7 +37,7 @@ describe("the access token never reaches the logs", () => {
     await app.close();
 
     expect(res.statusCode).toBe(200);
-    expect(logs.text()).toContain('"url":"/me"'); // the request really was logged
+    expect(logs.text()).toContain('"route":"/me"'); // the request really was logged
     expect(logs.text()).not.toContain(token);
   });
 
@@ -53,7 +53,11 @@ describe("the access token never reaches the logs", () => {
         },
       },
     });
-    const res = await app.inject({ method: "GET", url: "/me", headers: bearer(token) });
+    app.get("/log-request", async (request) => {
+      request.log.info({ req: request }, "debugging the request");
+      return { ok: true };
+    });
+    const res = await app.inject({ method: "GET", url: "/log-request", headers: bearer(token) });
     await app.close();
 
     expect(res.statusCode).toBe(200);
@@ -173,8 +177,91 @@ describe("user data never reaches the logs through errors", () => {
     await app.close();
 
     expect(res.statusCode).toBe(201);
-    expect(logs.text()).toContain('"url":"/applications"');
+    expect(logs.text()).toContain('"route":"/applications"');
     expect(logs.text()).not.toContain(MARKER);
+  });
+});
+
+// One line per response: method, route pattern, status and ms. Nothing else
+// about the request, whatever it carries.
+describe("request logging", () => {
+  const IP = "203.0.113.77";
+  it("logs only method, route, status and timing: no IP, query, path values, body, user or email", async () => {
+    const saved = process.env.TRUST_PROXY;
+    process.env.TRUST_PROXY = "true"; // as in production, behind the host's proxy
+    const logs = captureLogs();
+    const app = buildApp({ logger: { ...loggerOptions, stream: logs.stream } });
+    process.env.TRUST_PROXY = saved;
+    // The client address still reaches the app in memory (the rate limit uses it).
+    app.get("/client-ip", async (request) => ({ ip: request.ip }));
+    const fwd = { "x-forwarded-for": IP };
+    const json = { ...bearer(token), ...fwd, "content-type": "application/json" };
+    try {
+      const me = (await app.inject({ method: "GET", url: "/me", headers: { ...bearer(token), ...fwd } })).json<{ id: string; email: string }>();
+      expect((await app.inject({ method: "GET", url: "/client-ip", headers: fwd })).json()).toEqual({ ip: IP });
+
+      const search = await app.inject({ method: "GET", url: `/people?company=${MARKER}`, headers: { ...bearer(token), ...fwd } });
+      expect(search.statusCode).toBe(200);
+      const created = await app.inject({ method: "POST", url: `/applications?note=${MARKER}`, headers: json, payload: { company: MARKER, roleTitle: MARKER } });
+      expect(created.statusCode).toBe(201);
+      const id = created.json<{ id: string }>().id;
+      expect((await app.inject({ method: "GET", url: `/applications/${id}`, headers: { ...bearer(token), ...fwd } })).statusCode).toBe(200);
+      expect((await app.inject({ method: "PATCH", url: `/applications/${id}`, headers: json, payload: { company: "" , notes: MARKER } })).statusCode).toBe(400);
+      expect((await app.inject({ method: "POST", url: "/applications", headers: json, payload: `{"company":"${MARKER}"` })).statusCode).toBe(400);
+      expect((await app.inject({ method: "DELETE", url: `/applications/${id}`, headers: { ...bearer(token), ...fwd } })).statusCode).toBe(204);
+      expect((await app.inject({ method: "GET", url: `/nothing-here/${MARKER}?q=${MARKER}`, headers: fwd })).statusCode).toBe(404);
+      expect((await app.inject({ method: "GET", url: "/me", headers: { authorization: `Bearer ${MARKER}`, ...fwd } })).statusCode).toBe(401);
+
+      const text = logs.text();
+      for (const value of [MARKER, IP, token, id, me.id, me.email, "127.0.0.1", "remoteAddress", "x-forwarded-for", "url", "headers"]) {
+        expect(text, value).not.toContain(value);
+      }
+      const lines = text.split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>);
+      const responses = lines.filter((l) => l.msg === "response");
+      expect(responses.map((l) => `${l.method} ${l.route} ${l.status}`)).toEqual([
+        "GET /me 200",
+        "GET /client-ip 200",
+        "GET /people 200",
+        "POST /applications 201",
+        "GET /applications/:id 200",
+        "PATCH /applications/:id 400",
+        "POST /applications 400",
+        "DELETE /applications/:id 204",
+        "GET (no route) 404",
+        "GET /me 401",
+      ]);
+      for (const line of responses) {
+        expect(Object.keys(line).sort()).toEqual(["level", "method", "ms", "msg", "reqId", "route", "status", "time"]);
+        expect(typeof line.ms).toBe("number");
+      }
+      // Nothing but the response lines: no "incoming request" or "request completed".
+      expect(lines.filter((l) => l.msg !== "response")).toEqual([]);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("the rate limit still counts by client address, which is never logged", async () => {
+    const saved = { TRUST_PROXY: process.env.TRUST_PROXY, RATE_LIMIT_MULTIPLIER: process.env.RATE_LIMIT_MULTIPLIER };
+    process.env.TRUST_PROXY = "true";
+    delete process.env.RATE_LIMIT_MULTIPLIER; // the real limit: 120 a minute
+    const logs = captureLogs();
+    const app = buildApp({ logger: { ...loggerOptions, stream: logs.stream } });
+    Object.assign(process.env, saved);
+    if (saved.RATE_LIMIT_MULTIPLIER === undefined) delete process.env.RATE_LIMIT_MULTIPLIER;
+    try {
+      const statuses: number[] = [];
+      for (let i = 0; i < 121; i++) statuses.push((await app.inject({ method: "GET", url: "/health", headers: { "x-forwarded-for": IP } })).statusCode);
+      expect(statuses.slice(0, 120).every((s) => s === 200)).toBe(true);
+      expect(statuses[120]).toBe(429);
+      // Another address is counted on its own.
+      expect((await app.inject({ method: "GET", url: "/health", headers: { "x-forwarded-for": "198.51.100.9" } })).statusCode).toBe(200);
+      expect(logs.text()).toContain('"status":429');
+      expect(logs.text()).not.toContain(IP);
+      expect(logs.text()).not.toContain("198.51.100.9");
+    } finally {
+      await app.close();
+    }
   });
 });
 

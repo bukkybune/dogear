@@ -126,7 +126,7 @@ describe("POST /applications/match", () => {
     await logged.close();
     expect(res.statusCode).toBe(200);
     const text = lines.join("");
-    expect(text).toContain('"url":"/applications/match"');
+    expect(text).toContain('"route":"/applications/match"');
     expect(text).not.toMatch(/secret-host|Secretco|Hidden title/);
   });
 });

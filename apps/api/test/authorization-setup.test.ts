@@ -154,7 +154,7 @@ describe("logs", () => {
     });
     await logged.close();
     const text = lines.join("");
-    expect(text).toContain('"url":"/authorization/setup"');
+    expect(text).toContain('"route":"/authorization/setup"');
     expect(text).not.toContain(marker);
     expect(text).not.toContain("graduated_not_applied");
     expect(text).not.toContain('"situation"');

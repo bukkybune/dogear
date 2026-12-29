@@ -23,7 +23,7 @@ import {
 } from "../services/authorization";
 
 // Registered inside the protected plugin, so request.user is always set.
-// Bodies are never logged (see logger.ts); only method, path and status are.
+// Bodies are never logged (see logger.ts); only method, route pattern, status and timing are.
 export async function authorizationRoutes(app: FastifyInstance) {
   app.get("/authorization", async (request) => getAuthorization(db, request.user.id));
 

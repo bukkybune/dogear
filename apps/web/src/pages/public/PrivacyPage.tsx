@@ -66,8 +66,8 @@ export function PrivacyPage() {
 
         <h2>Server logs</h2>
         <p>
-          Dogear's server writes a short technical log line for each request: the time, the address requested (which can include a
-          company name you searched for in Outreach), the result and your IP address. It never logs what you type into a form.
+          Dogear's server writes one short technical line for each request: the time, the kind of request and which part of the app
+          it was for, the result and how long it took. It logs no IP addresses, no search terms and nothing you type.
         </p>
 
         <h2>Emails</h2>
