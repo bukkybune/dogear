@@ -35,6 +35,7 @@ Every error has one shape:
 | 409 | `already_in_status` | Status change to the current status with neither a note nor a close reason. A safety net: the web app never sends this |
 | 409 | `last_event` | Deleting the only timeline entry of an application |
 | 409 | `too_many_interviews` | Adding a 51st interview to an application |
+| 409 | `too_many_urls` | Adding an 11th extra address to a job (Chrome extension) |
 | 409 | `too_many_people` | Adding a 51st person to a job, or a 501st person to your account (Outreach) |
 | 409 | `too_many_touches` | Adding a 51st entry to a person's history (Outreach) |
 | 409 | `already_on_job` | Linking someone who is already on this job ("Dana Whitfield is already on this job.") |
@@ -99,9 +100,16 @@ Chrome extension: is the page the user is on a job they already saved? A POST so
 - `link`: a saved job's `jobUrl` has the same match key as `url` (`cleanJobUrl` in `packages/shared` `job-match.ts`: https, no `www.`, no fragment or trailing slash, no tracking parameters, the rest sorted; LinkedIn, Indeed, Greenhouse, Lever, Workday and Handshake have site rules). Several such jobs: the newest created.
 - `similar`: no link match, both `company` and `roleTitle` sent, and exactly one saved job has the same company (equal after normalizing: case, accents, punctuation, endings like Inc or LLC) and a close title (`titleCloseness` at least 0.8, level words such as Senior or II equal). Two equally close jobs: `null`. The client must ask the user before linking it.
 - Nothing is stored: keys are computed at request time, so changing a rule leaves nothing stale.
+- A job's extra addresses (below) count as its link: a page whose key equals one of them is a `link` match.
 
-### `GET /applications?limit=200&cursor=…`
-The user's applications, one page at a time, **newest created first** (`createdAt` desc, then `id` desc). `limit`: 1–500, default 200. `cursor`: the previous page's `nextCursor`; omit it for the first page.
+### `POST /applications/:id/urls`
+Chrome extension: remember another address for a job (an apply form on another address or site, often reached from the posting), so the page is recognized next time. A POST so the address travels in the body. Strict body `{ url }`: `http:`/`https:` only, up to 2048 characters (anything else, or any other key, is 400).
+- Saved tidied (`tidyJobUrl`: no fragment or tracking parameters). Skipped when its match key (`cleanJobUrl`: https, no `www.`, no fragment, tracking parameters or trailing slash) is already the job's link or one of its addresses.
+- At most 10 per job (`JOB_EXTRA_URLS_MAX`): the 11th is `409 too_many_urls`. The row is locked while counting, and a CHECK (`applications_extra_urls_max`) holds it in the database.
+- `200 { urls: string[] }`: the job's extra addresses. They are never part of the `Application` shape and are never logged. Another user's job, an unknown or a malformed id is `404`.
+
+### `GET /applications?limit=200&cursor=…&status=…`
+The user's applications, one page at a time, **newest created first** (`createdAt` desc, then `id` desc). `limit`: 1–500, default 200. `cursor`: the previous page's `nextCursor`; omit it for the first page. `status` (optional, one of the statuses; anything else is 400): only jobs at that current status (the extension's "Is this one of your saved jobs?" reads `status=saved`).
 
 `200 { applications: ApplicationListItem[], hasMore: boolean, nextCursor: string | null }`. `ApplicationListItem` is an `Application` plus three derived fields: `lastActivityAt` (the latest status event's `occurredAt`), `nextInterview` (`{ scheduledAt, type }` of the earliest interview after now, or null) and `peopleCount` (how many Outreach people are linked to the job).
 
@@ -346,7 +354,7 @@ Same fields, optional; `null` clears `time`, `categoryId` and `note`. Empty body
 ```ts
 Application = { id, company, roleTitle, jobUrl, source, currentStatus, closedReason,
                 nextFollowUpOn, closesOn, optFit, sponsorship, workAuthNote,
-                notes, createdAt, updatedAt }   // no userId; optFit, sponsorship: yes | no | unknown
+                notes, createdAt, updatedAt }   // no userId; optFit, sponsorship: yes | no | unknown; no extra addresses
 ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduledAt, type } | null, peopleCount }
 ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[], people: OutreachPerson[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email

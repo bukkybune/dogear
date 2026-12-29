@@ -133,3 +133,46 @@ const describedText = (el: Element) =>
     .filter(Boolean)
     .map((id) => document.getElementById(id)?.textContent?.trim() ?? `(missing #${id})`)
     .join(" | ");
+
+// Fix round 1: Source pre-filled from a pasted job board link, while Source is
+// still empty; the user can change it, and a choice by hand is never replaced.
+describe("Source from the job link", () => {
+  const source = (dialog: HTMLElement) => within(dialog).getByLabelText(/^Source/) as HTMLSelectElement;
+  const link = (dialog: HTMLElement, value: string) => fireEvent.change(within(dialog).getByLabelText(/^Job link/), { target: { value } });
+
+  it("a LinkedIn link fills Cold apply; it is sent", async () => {
+    const dialog = await renderForm();
+    link(dialog, "https://www.linkedin.com/jobs/view/123/");
+    expect(source(dialog).value).toBe("cold_apply");
+    submit(dialog);
+    await waitFor(() => expect(mocked.createApplication).toHaveBeenCalled());
+    expect(sent().source).toBe("cold_apply");
+  });
+
+  it("an unknown site leaves it empty, and a look-alike host does not count", async () => {
+    const dialog = await renderForm();
+    link(dialog, "https://careers.acme.com/jobs/1");
+    expect(source(dialog).value).toBe("");
+    link(dialog, "https://indeed.com.evil.com/viewjob?jk=1");
+    expect(source(dialog).value).toBe("");
+  });
+
+  it("a Source picked by hand is never replaced", async () => {
+    const dialog = await renderForm();
+    fireEvent.change(source(dialog), { target: { value: "referral" } });
+    link(dialog, "https://www.indeed.com/viewjob?jk=1");
+    expect(source(dialog).value).toBe("referral");
+  });
+
+  it("the user can change a filled-in Source; a filled-in one follows the link while it is untouched", async () => {
+    const dialog = await renderForm();
+    link(dialog, "https://www.indeed.com/viewjob?jk=1");
+    expect(source(dialog).value).toBe("cold_apply");
+    link(dialog, "https://careers.acme.com/jobs/1");
+    expect(source(dialog).value).toBe("");
+    link(dialog, "https://www.indeed.com/viewjob?jk=1");
+    fireEvent.change(source(dialog), { target: { value: "recruiter" } });
+    link(dialog, "https://www.linkedin.com/jobs/view/9/");
+    expect(source(dialog).value).toBe("recruiter");
+  });
+});

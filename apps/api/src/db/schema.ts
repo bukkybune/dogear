@@ -47,6 +47,7 @@ import {
   TOUCH_NOTE_MAX,
   FIT_ANSWERS,
   WORK_AUTH_NOTE_MAX,
+  JOB_EXTRA_URLS_MAX,
 } from "@dogear/shared";
 
 // Enum values come from packages/shared, so the database, zod validation,
@@ -117,6 +118,10 @@ export const applications = pgTable(
     optFit: fitAnswer("opt_fit").notNull().default("unknown"),
     sponsorship: fitAnswer("sponsorship").notNull().default("unknown"),
     workAuthNote: text("work_auth_note"),
+    // Migration 0011. The job's other addresses (an apply form on another
+    // address or site), saved tidied; matched by canonical key. Never in the
+    // Application shape. At most JOB_EXTRA_URLS_MAX (the API and a CHECK).
+    extraUrls: text("extra_urls").array().notNull().default(sql`'{}'::text[]`),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -128,6 +133,7 @@ export const applications = pgTable(
       "applications_work_auth_note_length",
       sql`${t.workAuthNote} is null or char_length(${t.workAuthNote}) <= ${n(WORK_AUTH_NOTE_MAX)}`,
     ),
+    check("applications_extra_urls_max", sql`cardinality(${t.extraUrls}) <= ${n(JOB_EXTRA_URLS_MAX)}`),
   ],
 ).enableRLS();
 

@@ -1,0 +1,2 @@
+ALTER TABLE "applications" ADD COLUMN "extra_urls" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "applications" ADD CONSTRAINT "applications_extra_urls_max" CHECK (cardinality("applications"."extra_urls") <= 10);

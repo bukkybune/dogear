@@ -279,6 +279,8 @@ export const LIST_LIMIT_MAX = 500;
 
 export const listApplicationsQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(LIST_LIMIT_MAX).default(LIST_LIMIT_DEFAULT),
+  // Only jobs at this status (the extension's "Is this one of your saved jobs?").
+  status: applicationStatusSchema.optional(),
   // Opaque token from the previous page's nextCursor. Pages follow creation
   // order (newest first), which never changes, so activity between page
   // requests cannot make a job skip a page or appear twice.
@@ -294,6 +296,15 @@ export const applicationMatchSchema = z.strictObject({
 });
 
 export type ApplicationMatchInput = z.input<typeof applicationMatchSchema>;
+
+// POST /applications/:id/urls (Chrome extension): another address for a job
+// (an apply form on another address or site), so the page is recognized next
+// time. Matching compares canonical keys (cleanJobUrl); the address is saved
+// tidied (tidyJobUrl). At most JOB_EXTRA_URLS_MAX per job (API and a CHECK).
+export const JOB_EXTRA_URLS_MAX = 10;
+export const addJobUrlSchema = z.strictObject({ url: jobUrlSchema });
+export type AddJobUrlInput = z.input<typeof addJobUrlSchema>;
+export type JobUrlsResponse = { urls: string[] };
 
 // ---------------------------------------------------------------------------
 // Response types. Timestamps are ISO strings (JSON has no Date type);

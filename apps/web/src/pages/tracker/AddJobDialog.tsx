@@ -4,6 +4,7 @@ import {
   APPLICATION_STATUSES,
   createApplicationSchema,
   INTERVIEW_TYPES,
+  sourceFromUrl,
   STATUSES_WITH_INTERVIEWS,
   type ApplicationSource,
   type ApplicationStatus,
@@ -66,6 +67,11 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
+  // Source from the link: filled only while Source is empty or was filled from
+  // the link, never over a choice made by hand.
+  const [sourceByHand, setSourceByHand] = useState(false);
+  const setJobUrl = (value: string) =>
+    setForm((f) => ({ ...f, jobUrl: value, ...(!sourceByHand && { source: sourceFromUrl(value) ?? "" }) }));
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -150,7 +156,7 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
           inputMode="url"
           placeholder="https://"
           value={form.jobUrl}
-          onChange={(e) => set("jobUrl", e.target.value)}
+          onChange={(e) => setJobUrl(e.target.value)}
         />
       </Field>
       <Field label="Status" error={fieldErrors.status}>
@@ -185,7 +191,13 @@ function AddJobForm({ onDone }: { onDone: () => void }) {
         <input type="date" value={form.closesOn} onChange={(e) => set("closesOn", e.target.value)} />
       </Field>
       <Field label="Source" hint="Optional" error={fieldErrors.source}>
-        <select value={form.source} onChange={(e) => set("source", e.target.value as ApplicationSource | "")}>
+        <select
+          value={form.source}
+          onChange={(e) => {
+            setSourceByHand(e.target.value !== "");
+            set("source", e.target.value as ApplicationSource | "");
+          }}
+        >
           <option value="">Not set</option>
           {APPLICATION_SOURCES.map((s) => (
             <option key={s} value={s}>

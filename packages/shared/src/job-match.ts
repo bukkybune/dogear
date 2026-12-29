@@ -227,7 +227,9 @@ export function titleCloseness(a: string, b: string): number {
 // "Close" starts here: with three words, one different word is not close.
 export const CLOSE_TITLE_MIN = 0.8;
 
-export type MatchCandidate = { id: string; company: string; roleTitle: string; jobUrl: string | null };
+// extraUrls: the job's other addresses (an apply form elsewhere), compared
+// the same way as its link.
+export type MatchCandidate = { id: string; company: string; roleTitle: string; jobUrl: string | null; extraUrls?: readonly string[] };
 export type JobMatch = { kind: "link" | "similar"; id: string };
 
 // Pass candidates newest first: among several jobs with the same link, the
@@ -239,7 +241,9 @@ export function findJobMatch(
 ): JobMatch | null {
   const key = cleanJobUrl(page.url);
   if (key) {
-    const same = candidates.find((c) => c.jobUrl !== null && cleanJobUrl(c.jobUrl) === key);
+    const same = candidates.find(
+      (c) => (c.jobUrl !== null && cleanJobUrl(c.jobUrl) === key) || (c.extraUrls ?? []).some((u) => cleanJobUrl(u) === key),
+    );
     if (same) return { kind: "link", id: same.id };
   }
 

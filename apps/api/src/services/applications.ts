@@ -1,6 +1,6 @@
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { findJobMatch } from "@dogear/shared";
+import { cleanJobUrl, findJobMatch, JOB_EXTRA_URLS_MAX, tidyJobUrl } from "@dogear/shared";
 import type {
   CloseReason,
   InterviewType,
@@ -197,6 +197,7 @@ export async function listApplications(db: Db, userId: string, query: ListQuery)
     .where(
       and(
         eq(applications.userId, userId),
+        query.status ? eq(applications.currentStatus, query.status) : undefined,
         after
           ? sql`(${applications.createdAt}, ${applications.id}) < (${after.c}::timestamptz, ${after.i}::uuid)`
           : undefined,
@@ -243,6 +244,7 @@ export async function matchApplication(
       company: applications.company,
       roleTitle: applications.roleTitle,
       jobUrl: applications.jobUrl,
+      extraUrls: applications.extraUrls,
     })
     .from(applications)
     .where(eq(applications.userId, userId))
@@ -251,6 +253,37 @@ export async function matchApplication(
   const found = findJobMatch(candidates, input);
   const application = found && (await findApplication(db, userId, found.id));
   return { match: found && application ? { kind: found.kind, application } : null };
+}
+
+// Chrome extension: remember another address for a job (an apply form on
+// another address or site), so the page is recognized next time. Saved
+// tidied; skipped when its canonical key is already the job's link or one of
+// its addresses. The row is locked, so two adds at once cannot pass the cap.
+export async function addJobUrl(db: Db, userId: string, id: string, rawUrl: string): Promise<{ urls: string[] }> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ jobUrl: applications.jobUrl, extraUrls: applications.extraUrls })
+      .from(applications)
+      .where(and(eq(applications.id, id), eq(applications.userId, userId)))
+      .for("update");
+    if (!row) throw notFound("Application not found.");
+
+    const url = tidyJobUrl(rawUrl);
+    const key = url && cleanJobUrl(url);
+    // The schema already refused anything but http(s); this cannot happen.
+    if (!url || !key) throw new ApiError(400, "invalid_input", "Use a link that starts with http:// or https://.");
+    const known = [row.jobUrl, ...row.extraUrls].filter((u): u is string => u !== null).map(cleanJobUrl);
+    if (known.includes(key)) return { urls: row.extraUrls };
+    if (row.extraUrls.length >= JOB_EXTRA_URLS_MAX) {
+      throw new ApiError(409, "too_many_urls", `A job keeps at most ${JOB_EXTRA_URLS_MAX} extra addresses.`);
+    }
+    const urls = [...row.extraUrls, url];
+    await tx
+      .update(applications)
+      .set({ extraUrls: urls })
+      .where(and(eq(applications.id, id), eq(applications.userId, userId)));
+    return { urls };
+  });
 }
 
 export async function updateApplication(db: Db, userId: string, id: string, input: UpdateFieldsInput) {

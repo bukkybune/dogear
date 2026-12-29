@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import {
+  addJobUrlSchema,
   applicationIdParamsSchema,
   applicationMatchSchema,
   createApplicationSchema,
@@ -12,6 +13,7 @@ import {
 import { db } from "../db/client";
 import { ApiError, notFound, parseInput } from "../errors";
 import {
+  addJobUrl,
   changeStatus,
   createApplication,
   deleteApplication,
@@ -55,6 +57,14 @@ export async function applicationRoutes(app: FastifyInstance) {
   app.post("/applications/match", async (request) => {
     const input = parseInput(applicationMatchSchema, request.body);
     return matchApplication(db, request.user.id, input);
+  });
+
+  // Chrome extension: remember this page's address for the job (a POST, so
+  // the address travels in the body, never in a URL that could reach a log).
+  app.post("/applications/:id/urls", async (request) => {
+    const id = parseId(request.params);
+    const input = parseInput(addJobUrlSchema, request.body);
+    return addJobUrl(db, request.user.id, id, input.url);
   });
 
   app.get("/applications/:id", async (request) => {

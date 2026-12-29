@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   APPLICATION_STATUSES,
+  sourceFromUrl,
   tidyJobUrl,
   type Application,
+  type ApplicationList,
   type ApplicationMatchResponse,
   type ApplicationStatus,
   type ApplicationWithTimeline,
@@ -40,9 +42,11 @@ type View =
   | { name: "loading" }
   | { name: "signedOut" }
   | { name: "new" }
-  | { name: "saved"; application: Application; moved?: ApplicationStatus }
+  | { name: "saved"; application: Application; moved?: ApplicationStatus; note?: string }
   | { name: "justSaved"; application: Application }
   | { name: "similar"; application: Application }
+  // A page that is not recognized, while the user has Saved jobs.
+  | { name: "pick"; jobs: Application[] }
   | { name: "error"; message: string };
 
 const errorMessage = (error: unknown) =>
@@ -91,8 +95,11 @@ export function Popup({ deps }: { deps: PopupDeps }) {
           ...(found.title && { roleTitle: found.title }),
         },
       });
-      if (!match) setView({ name: "new" });
-      else if (match.kind === "link") setView({ name: "saved", application: match.application });
+      if (!match) {
+        // Not recognized: maybe the apply form of a job saved from its posting.
+        const jobs = await savedJobs(deps);
+        setView(jobs.length > 0 ? { name: "pick", jobs } : { name: "new" });
+      } else if (match.kind === "link") setView({ name: "saved", application: match.application });
       else setView({ name: "similar", application: match.application });
     } catch (error) {
       fail(error);
@@ -224,8 +231,19 @@ export function Popup({ deps }: { deps: PopupDeps }) {
             deps={deps}
             application={view.application}
             moved={view.moved}
+            note={view.note}
             onMoved={(application, moved) => setView({ name: "saved", application, moved })}
             onOpen={() => open(view.application)}
+            onSessionEnded={() => setView({ name: "signedOut" })}
+          />
+        )}
+        {view.name === "pick" && (
+          <PickSaved
+            deps={deps}
+            jobs={view.jobs}
+            link={link}
+            onApplied={(application, note) => setView({ name: "saved", application, moved: "applied", note })}
+            onNew={() => setView({ name: "new" })}
             onSessionEnded={() => setView({ name: "signedOut" })}
           />
         )}
@@ -538,7 +556,15 @@ function NewJob({
     try {
       const application = await deps.request<Application>("/applications", {
         method: "POST",
-        body: { company: company.trim(), roleTitle: title.trim(), jobUrl: link, status, source: null, via: "extension" },
+        // Source from the link: a known job board is Cold apply; anything else stays unset.
+        body: {
+          company: company.trim(),
+          roleTitle: title.trim(),
+          jobUrl: link,
+          status,
+          source: sourceFromUrl(link),
+          via: "extension",
+        },
       });
       void deps.rememberCompany(link, company).catch(() => undefined);
       onSaved(application);
@@ -631,6 +657,7 @@ function AlreadySaved({
   deps,
   application,
   moved,
+  note,
   onMoved,
   onOpen,
   onSessionEnded,
@@ -638,6 +665,7 @@ function AlreadySaved({
   deps: PopupDeps;
   application: Application;
   moved: ApplicationStatus | undefined;
+  note?: string;
   onMoved: (application: Application, status: ApplicationStatus) => void;
   onOpen: () => void;
   onSessionEnded: () => void;
@@ -674,6 +702,7 @@ function AlreadySaved({
       <p className="moved" role="status">
         {moved ? `Moved to ${STATUS_LABELS[moved]}.` : ""}
       </p>
+      {note && <p className="muted">{note}</p>}
       <StatusPicker statuses={APPLICATION_STATUSES} value={picked} onChange={setPicked} disabled={busy} />
       {error && (
         <p className="form-error" role="alert">
@@ -713,9 +742,19 @@ function Similar({
   const [busy, setBusy] = useState(false);
 
   // Attach this page's link only when the saved job has none; an existing
-  // link is never replaced.
+  // link is never replaced: this page becomes one of the job's extra
+  // addresses instead, so it is recognized next time (best effort).
   async function same() {
-    if (application.jobUrl || !link) return onSame(application);
+    if (!link) return onSame(application);
+    if (application.jobUrl) {
+      setBusy(true);
+      try {
+        await rememberAddress(deps, application.id, link);
+      } catch (err) {
+        if (err instanceof ApiRequestError && err.status === 401) return onSessionEnded();
+      }
+      return onSame(application);
+    }
     setError(null);
     setBusy(true);
     try {
@@ -754,5 +793,124 @@ function Similar({
         </button>
       </div>
     </>
+  );
+}
+
+// The caller's Saved jobs, newest first (one page; the API filters by status).
+const SAVED_LIST_PATH = "/applications?status=saved&limit=200";
+async function savedJobs(deps: PopupDeps): Promise<Application[]> {
+  try {
+    const list = await deps.request<ApplicationList>(SAVED_LIST_PATH);
+    return list.applications
+      .filter((a) => a.currentStatus === "saved")
+      .map(({ lastActivityAt: _a, nextInterview: _n, peopleCount: _p, ...a }) => a)
+      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+  } catch (error) {
+    // A 401 is the caller's to handle; any other problem just skips the list.
+    if (error instanceof ApiRequestError && error.status === 401) throw error;
+    return [];
+  }
+}
+
+// Only the page's address is sent (tidied: no tracking parameters).
+const rememberAddress = (deps: PopupDeps, id: string, link: string) =>
+  deps.request(`/applications/${id}/urls`, { method: "POST", body: { url: link } });
+
+const PICK_SEARCH_FROM = 9; // a search box when there are more than 8
+const PICK_SHOWN_MAX = 20;
+const fold = (value: string) => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// "Is this one of your saved jobs?": a page that is not recognized, often the
+// apply form of a job saved from its posting. One tap marks the job Applied
+// (today) and remembers this page's address; Save as a new job stays the
+// second choice.
+function PickSaved({
+  deps,
+  jobs,
+  link,
+  onApplied,
+  onNew,
+  onSessionEnded,
+}: {
+  deps: PopupDeps;
+  jobs: Application[];
+  link: string | null;
+  onApplied: (application: Application, note?: string) => void;
+  onNew: () => void;
+  onSessionEnded: () => void;
+}) {
+  const headingId = useId();
+  const [query, setQuery] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  const shown = jobs
+    .filter((job) => words.every((w) => fold(`${job.roleTitle} ${job.company}`).includes(w)))
+    .slice(0, PICK_SHOWN_MAX);
+
+  async function pick(job: Application) {
+    setError(null);
+    setBusy(true);
+    try {
+      const updated = await deps.request<ApplicationWithTimeline>(`/applications/${job.id}/status`, {
+        method: "PATCH",
+        body: { status: "applied", via: "extension" },
+      });
+      const { timeline: _timeline, interviews: _interviews, people: _people, ...rest } = updated;
+      let note: string | undefined;
+      if (link) {
+        try {
+          await rememberAddress(deps, job.id, link);
+        } catch (err) {
+          if (err instanceof ApiRequestError && err.status === 401) return onSessionEnded();
+          note = "Dogear could not remember this page for next time.";
+        }
+      }
+      onApplied(rest, note);
+    } catch (err) {
+      if (err instanceof ApiRequestError && err.status === 401) return onSessionEnded();
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="pick" aria-labelledby={headingId}>
+      <h1 id={headingId}>Is this one of your saved jobs?</h1>
+      {jobs.length >= PICK_SEARCH_FROM && (
+        <input
+          type="search"
+          className="pick-search"
+          aria-label="Search your saved jobs"
+          placeholder="Search your saved jobs"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
+      {shown.length > 0 ? (
+        <ul className="pick-list">
+          {shown.map((job) => (
+            <li key={job.id}>
+              <button type="button" className="pick-job" disabled={busy} onClick={() => void pick(job)}>
+                <span className="job-role">{job.roleTitle}</span>
+                <span className="job-company">{job.company}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">No saved jobs match.</p>
+      )}
+      {error && (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="actions">
+        <button type="button" className="button-secondary" disabled={busy} onClick={onNew}>
+          Save as a new job
+        </button>
+      </div>
+    </section>
   );
 }

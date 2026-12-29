@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Application, ApplicationStatus } from "@dogear/shared";
+import type { Application, ApplicationListItem, ApplicationStatus } from "@dogear/shared";
 import { Popup, type PopupDeps } from "./Popup";
 import { ApiRequestError } from "./api-client";
 
@@ -44,6 +44,8 @@ function setup({
   },
   match = null as null | { kind: "link" | "similar"; application: Application },
   routes = {} as Record<string, Route>,
+  // The caller's Saved jobs, for "Is this one of your saved jobs?" (none by default).
+  saved = [] as Application[],
 } = {}) {
   const calls: Call[] = [];
   let session = signedIn;
@@ -70,6 +72,7 @@ function setup({
       calls.push(call);
       const key = `${call.method} ${path}`;
       if (key === "POST /applications/match") return routes[key] ? routes[key](call) : { match };
+      if (key === SAVED_LIST && !routes[key]) return { applications: saved.map(listItem), hasMore: false, nextCursor: null };
       const route = routes[key];
       if (!route) throw new Error(`Unexpected request ${key}`);
       return route(call);
@@ -83,6 +86,8 @@ function setup({
 }
 
 const NEW_FORM = { name: "Save this job" };
+const SAVED_LIST = "GET /applications?status=saved&limit=200";
+const listItem = (a: Application): ApplicationListItem => ({ ...a, lastActivityAt: a.createdAt, nextInterview: null, peopleCount: 0 });
 // The collapsed status chip; its name is "Status <current>".
 const statusButton = (label?: string) => screen.getByRole("button", { name: label ? `Status ${label}` : /^Status / });
 const findStatusButton = (label: string) => screen.findByRole("button", { name: `Status ${label}` });
@@ -145,8 +150,8 @@ describe("state 1: a new job", () => {
     expect(screen.queryByText(/^Site$|^Link$|^Source$/)).toBeNull();
     expect(screen.queryByText(/boards\.greenhouse\.io/)).toBeNull();
     expect(screen.queryByRole("list")).toBeNull();
-    // Only the lookup so far: nothing is saved without a click.
-    expect(calls.map((c) => c.path)).toEqual(["/applications/match"]);
+    // Only the lookup and the Saved list so far: nothing is saved without a click.
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /applications/match", SAVED_LIST]);
     expect(calls[0]!.body).toEqual({ url: "https://boards.greenhouse.io/acme/jobs/123", company: "Acme", roleTitle: "Backend Engineer" });
     expect(screen.getAllByRole("button").filter((b) => b.classList.contains("button-primary"))).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
@@ -183,10 +188,11 @@ describe("state 1: a new job", () => {
     await user.click(screen.getByRole("radio", { name: "Applied" }));
     expect(deps.saveLastStatus).toHaveBeenCalledWith("applied");
     expect(stored.status).toBe("applied");
-    expect(calls).toHaveLength(1);
+    // The lookup and the Saved list only: choosing a status sends nothing.
+    expect(calls).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Save job" }));
     await screen.findByRole("heading", { name: "Saved" });
-    expect(calls[1]!.body).toMatchObject({ status: "applied", via: "extension" });
+    expect(calls[2]!.body).toMatchObject({ status: "applied", via: "extension" });
   });
 
   it("starts on the last status picked", async () => {
@@ -194,7 +200,7 @@ describe("state 1: a new job", () => {
     expect(await findStatusButton("Interview")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save job" }));
     await screen.findByRole("heading", { name: "Saved" });
-    expect(calls[1]!.body).toMatchObject({ status: "interview" });
+    expect(calls[2]!.body).toMatchObject({ status: "interview" });
   });
 
   it("arrow keys move between chips; Space or Enter selects; Escape closes", async () => {
@@ -231,13 +237,14 @@ describe("state 1: a new job", () => {
     await user.type(title, "Backend Engineer II");
     await user.click(screen.getByRole("button", { name: "Save job" }));
     expect(await screen.findByRole("heading", { name: "Saved" })).toBeTruthy();
-    expect(calls[1]).toEqual({
+    expect(calls.find((c) => c.method === "POST" && c.path === "/applications")).toEqual({
       path: "/applications",
       method: "POST",
       body: {
         company: "Acme",
         roleTitle: "Backend Engineer II",
         jobUrl: "https://boards.greenhouse.io/acme/jobs/123",
+        // Greenhouse is an employer's application page, not a job board: no Source.
         status: "saved",
         source: null,
         via: "extension",
@@ -258,7 +265,7 @@ describe("state 1: a new job", () => {
     await user.click(await screen.findByRole("button", { name: "Save job" }));
     expect(screen.getByText("Enter the job title.")).toBeTruthy();
     expect(screen.getByText("Enter the company.")).toBeTruthy();
-    expect(calls).toHaveLength(1);
+    expect(calls.filter((c) => c.method === "POST" && c.path === "/applications")).toHaveLength(0);
   });
 
   it("a page with no web link: empty fields, no lookup, saved without a link", async () => {
@@ -457,14 +464,17 @@ describe("state 5: looks like a job saved by hand", () => {
     expect(await screen.findByRole("heading", { name: "Already saved" })).toBeTruthy();
   });
 
-  it("with a different saved link: shows it, and Yes changes nothing", async () => {
+  it("with a different saved link: shows it; Yes keeps that link and remembers this page as an extra address", async () => {
     const { user, calls } = setup({
       match: { kind: "similar", application: application({ jobUrl: "https://acme.com/careers/77" }) },
+      routes: { [`POST /applications/${application().id}/urls`]: () => ({ urls: ["https://boards.greenhouse.io/acme/jobs/123"] }) },
     });
     expect(await screen.findByText("https://acme.com/careers/77")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Yes, same job" }));
     expect(await screen.findByRole("heading", { name: "Already saved" })).toBeTruthy();
-    expect(calls).toHaveLength(1);
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(["POST /applications/match", `POST /applications/${application().id}/urls`]);
+    expect(calls[1]!.body).toEqual({ url: "https://boards.greenhouse.io/acme/jobs/123" });
+    expect(calls.some((c) => c.method === "PATCH")).toBe(false);
   });
 
   it("No, save as new: the new-job form, and only Save creates a job", async () => {
@@ -566,5 +576,126 @@ describe("the account menu on the d tile", () => {
     await user.click(screen.getByRole("button", { name: "Account" }));
     expect(screen.getByRole("dialog").textContent).toContain("Not signed in.");
     expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+  });
+});
+
+// --- Fix round 1 -------------------------------------------------------------------
+
+const LI = "https://www.linkedin.com/jobs/view/4242/?trk=abc";
+const APPLY = "https://acme.wd1.myworkdayjobs.com/en-US/careers/job/Backend-Engineer_R1/apply?utm_source=li";
+const savedJob = (n: number, over: Partial<Application> = {}) =>
+  application({
+    id: `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+    company: `Company ${n}`,
+    roleTitle: `Role ${n}`,
+    createdAt: `2026-12-${String(n).padStart(2, "0")}T10:00:00.000Z`,
+    ...over,
+  });
+const PICKER = { name: "Is this one of your saved jobs?" };
+
+describe("Source from the link", () => {
+  it("a job board link saves Source as Cold apply", async () => {
+    const { user, calls } = setup({ page: { url: LI, title: "Data Analyst", company: "Acme" }, routes: { "POST /applications": () => application() } });
+    await user.click(await screen.findByRole("button", { name: "Save job" }));
+    await screen.findByRole("heading", { name: "Saved" });
+    expect((calls.find((c) => c.method === "POST" && c.path === "/applications")!.body as { source: unknown }).source).toBe("cold_apply");
+  });
+
+  it("an unknown site leaves Source unset", async () => {
+    const { user, calls } = setup({ page: { url: "https://careers.acme.com/jobs/9", title: "Data Analyst", company: "Acme" }, routes: { "POST /applications": () => application() } });
+    await user.click(await screen.findByRole("button", { name: "Save job" }));
+    await screen.findByRole("heading", { name: "Saved" });
+    expect((calls.find((c) => c.method === "POST" && c.path === "/applications")!.body as { source: unknown }).source).toBeNull();
+  });
+});
+
+describe("a title is required", () => {
+  it("a title of only spaces is refused, and nothing is created", async () => {
+    const { user, calls } = setup({ page: { url: GH, title: "", company: "Acme" } });
+    await user.type(await screen.findByLabelText("Job title"), "   ");
+    await user.click(screen.getByRole("button", { name: "Save job" }));
+    expect(screen.getByText("Enter the job title.")).toBeTruthy();
+    expect(calls.some((c) => c.method === "POST" && c.path === "/applications")).toBe(false);
+  });
+});
+
+describe("Is this one of your saved jobs? (a page that is not recognized)", () => {
+  it("lists the Saved jobs, most recent first, with Save as a new job as the second choice", async () => {
+    setup({ page: { url: APPLY, title: "", company: "" }, saved: [savedJob(3), savedJob(9), savedJob(5)] });
+    const picker = await screen.findByRole("region", PICKER);
+    const choices = within(picker).getAllByRole("button", { name: /^Role / });
+    expect(choices.map((b) => b.textContent)).toEqual(["Role 9Company 9", "Role 5Company 5", "Role 3Company 3"]);
+    expect(within(picker).queryByRole("searchbox")).toBeNull();
+    const secondary = screen.getByRole("button", { name: "Save as a new job" });
+    expect(secondary.classList.contains("button-secondary")).toBe(true);
+  });
+
+  it("a tap marks the job Applied and remembers this page's address; then shows it as Applied", async () => {
+    const job = savedJob(4);
+    const { user, calls } = setup({
+      page: { url: APPLY, title: "", company: "" },
+      saved: [job],
+      routes: {
+        [`PATCH /applications/${job.id}/status`]: () => ({ ...job, currentStatus: "applied", timeline: [], interviews: [], people: [] }),
+        [`POST /applications/${job.id}/urls`]: () => ({ urls: ["x"] }),
+      },
+    });
+    await user.click(await screen.findByRole("button", { name: /^Role 4/ }));
+    expect(await screen.findByText("Moved to Applied.")).toBeTruthy();
+    const status = calls.find((c) => c.method === "PATCH")!;
+    expect(status.body).toEqual({ status: "applied", via: "extension" });
+    const url = calls.find((c) => c.path.endsWith("/urls"))!;
+    // The address as saved: no tracking parameters.
+    expect(url.body).toEqual({ url: "https://acme.wd1.myworkdayjobs.com/en-US/careers/job/Backend-Engineer_R1/apply" });
+    expect(calls.some((c) => c.method === "POST" && c.path === "/applications")).toBe(false);
+  });
+
+  it("if the address cannot be remembered (10 already), the job is still marked Applied and the popup says so", async () => {
+    const job = savedJob(4);
+    setup({
+      page: { url: APPLY, title: "", company: "" },
+      saved: [job],
+      routes: {
+        [`PATCH /applications/${job.id}/status`]: () => ({ ...job, currentStatus: "applied", timeline: [], interviews: [], people: [] }),
+        [`POST /applications/${job.id}/urls`]: () => {
+          throw new ApiRequestError(409, "too_many_urls", "A job keeps at most 10 extra addresses.");
+        },
+      },
+    });
+    await userEvent.setup().click(await screen.findByRole("button", { name: /^Role 4/ }));
+    expect(await screen.findByText("Moved to Applied.")).toBeTruthy();
+    expect(screen.getByText("Dogear could not remember this page for next time.")).toBeTruthy();
+  });
+
+  it("more than 8: a search box; at most 20 shown", async () => {
+    const many = Array.from({ length: 25 }, (_, i) => savedJob(i + 1, i === 0 ? { company: "Globex", roleTitle: "Platform Engineer" } : {}));
+    const { user } = setup({ page: { url: APPLY, title: "", company: "" }, saved: many });
+    const picker = await screen.findByRole("region", PICKER);
+    expect(within(picker).getAllByRole("button", { name: /^(Role|Platform)/ })).toHaveLength(20);
+    const search = within(picker).getByRole("searchbox", { name: "Search your saved jobs" });
+    await user.type(search, "globex");
+    expect(within(picker).getAllByRole("button", { name: /^(Role|Platform)/ }).map((b) => b.textContent)).toEqual(["Platform EngineerGlobex"]);
+    await user.clear(search);
+    await user.type(search, "nothing like this");
+    expect(within(picker).getByText("No saved jobs match.")).toBeTruthy();
+  });
+
+  it("Save as a new job opens the new-job form", async () => {
+    const { user } = setup({ page: { url: APPLY, title: "Backend Engineer", company: "Acme" }, saved: [savedJob(2)] });
+    await user.click(await screen.findByRole("button", { name: "Save as a new job" }));
+    expect(await screen.findByRole("form", NEW_FORM)).toBeTruthy();
+  });
+
+  it("with no Saved jobs it goes straight to the new-job form", async () => {
+    setup({ page: { url: APPLY, title: "Backend Engineer", company: "Acme" }, saved: [] });
+    expect(await screen.findByRole("form", NEW_FORM)).toBeTruthy();
+    expect(screen.queryByRole("region", PICKER)).toBeNull();
+  });
+
+  it("only the page's address (and the title and company it read) are sent", async () => {
+    const { calls } = setup({ page: { url: APPLY, title: "Backend Engineer", company: "Acme" }, saved: [savedJob(2)] });
+    await screen.findByRole("region", PICKER);
+    expect(calls[0]!.body).toEqual({ url: "https://acme.wd1.myworkdayjobs.com/en-US/careers/job/Backend-Engineer_R1/apply", company: "Acme", roleTitle: "Backend Engineer" });
+    expect(calls[1]!.body).toBeUndefined();
   });
 });

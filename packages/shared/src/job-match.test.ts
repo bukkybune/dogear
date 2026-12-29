@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
 import {
+  addJobUrlSchema,
   applicationMatchSchema,
+  JOB_EXTRA_URLS_MAX,
+  listApplicationsQuerySchema,
   cleanJobUrl,
   companiesMatch,
   createApplicationSchema,
@@ -291,5 +294,46 @@ describe("schemas", () => {
     expect(updateStatusSchema.parse({ status: "applied" }).via).toBe("manual");
     expect(updateStatusSchema.parse({ status: "applied", via: "extension" }).via).toBe("extension");
     expect(updateStatusSchema.safeParse({ status: "applied", via: "email" }).success).toBe(false);
+  });
+});
+
+// Fix round 1: extra addresses (an apply form on another address or site).
+describe("findJobMatch with a job's extra addresses", () => {
+  const job = (id: string, jobUrl: string | null, extraUrls: string[] = []) => ({ id, company: "Acme", roleTitle: "Analyst", jobUrl, extraUrls });
+
+  it("a page whose address is one of a job's extra addresses is that job (a link match)", () => {
+    const jobs = [job("a", "https://www.linkedin.com/jobs/view/1/", ["https://acme.wd1.myworkdayjobs.com/careers/job/Analyst_R1/apply"])];
+    expect(findJobMatch(jobs, { url: "https://acme.wd1.myworkdayjobs.com/careers/job/Analyst_R1/apply?utm_source=x#top" })).toEqual({ kind: "link", id: "a" });
+  });
+
+  it("compares canonical keys: tracking parameters, fragment and trailing slash do not matter", () => {
+    const jobs = [job("a", null, ["https://careers.acme.com/apply/42?step=1"])];
+    expect(findJobMatch(jobs, { url: "https://www.careers.acme.com/apply/42/?step=1&utm_medium=email#form" })).toEqual({ kind: "link", id: "a" });
+    expect(findJobMatch(jobs, { url: "https://careers.acme.com/apply/43?step=1" })).toBeNull();
+  });
+
+  it("a job without extra addresses still matches on its link", () => {
+    expect(findJobMatch([{ id: "a", company: "Acme", roleTitle: "Analyst", jobUrl: "https://acme.com/jobs/1" }], { url: "https://acme.com/jobs/1" })).toEqual({ kind: "link", id: "a" });
+  });
+});
+
+describe("addJobUrlSchema and the list's status filter", () => {
+  it("accepts only an http(s) address up to 2048 characters, and nothing else in the body", () => {
+    expect(addJobUrlSchema.safeParse({ url: "https://acme.com/apply" }).success).toBe(true);
+    expect(addJobUrlSchema.safeParse({ url: "javascript:alert(1)" }).success).toBe(false);
+    expect(addJobUrlSchema.safeParse({ url: "ftp://acme.com/x" }).success).toBe(false);
+    expect(addJobUrlSchema.safeParse({ url: `https://acme.com/${"a".repeat(2048)}` }).success).toBe(false);
+    expect(addJobUrlSchema.safeParse({ url: "https://acme.com/apply", userId: "x" }).success).toBe(false);
+    expect(addJobUrlSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("the list takes an optional status (a known one only)", () => {
+    expect(listApplicationsQuerySchema.parse({ status: "saved" }).status).toBe("saved");
+    expect(listApplicationsQuerySchema.parse({}).status).toBeUndefined();
+    expect(listApplicationsQuerySchema.safeParse({ status: "nope" }).success).toBe(false);
+  });
+
+  it("at most 10 extra addresses per job", () => {
+    expect(JOB_EXTRA_URLS_MAX).toBe(10);
   });
 });
