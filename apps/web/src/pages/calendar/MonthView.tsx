@@ -159,7 +159,7 @@ export function MonthView({
                                 key={item.key}
                                 className={`cal-chip cal-c-${item.color}${item.kind === "authorization" ? " cal-chip-estimate cal-estimate" : ""}`}
                               >
-                                {chipLabel(item, { time: desktop })}
+                                {chipLabel(item, today, { time: desktop })}
                               </span>
                             ))}
                             {count > CHIPS_SHOWN && <span className="cal-more">+{count - CHIPS_SHOWN} more</span>}

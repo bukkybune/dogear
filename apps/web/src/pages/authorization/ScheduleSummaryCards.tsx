@@ -3,6 +3,7 @@ import {
   formatMonths,
   fullTimeCpt,
   optMonthsLeft,
+  tense,
   type AuthorizationPeriodWithJobs,
   type CalendarDay,
 } from "@dogear/shared";
@@ -120,7 +121,7 @@ export function ScheduleStandingCard({
         </div>
         {programEnd && (
           <div>
-            <dt>Program ends</dt>
+            <dt>Program {tense("ends", programEnd, today)}</dt>
             <dd>{formatLegalDay(programEnd)}</dd>
           </div>
         )}

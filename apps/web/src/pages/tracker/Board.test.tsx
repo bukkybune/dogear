@@ -4,7 +4,7 @@ import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import type { ApplicationListItem, ApplicationStatus } from "@dogear/shared";
-import { Board } from "./Board";
+import { Board, BoardCard } from "./Board";
 
 afterEach(() => {
   cleanup();
@@ -244,5 +244,26 @@ describe("accessibility (audit fixes)", () => {
     renderBoard();
     const link = (await screen.findAllByRole("link"))[0]!;
     expect(link.getAttribute("data-focus-key")).toMatch(/^card:/);
+  });
+});
+
+// Fix round 1: a card's follow-up date in the right tense.
+describe("card follow-up line", () => {
+  const renderCard = (nextFollowUpOn: string) => {
+    const router = createMemoryRouter(
+      [{ path: "*", element: <BoardCard application={{ ...job("f", "Acme", "applied"), nextFollowUpOn }} now={new Date(2026, 11, 29, 10, 0)} onMove={() => undefined} /> }],
+      { initialEntries: ["/tracker"] },
+    );
+    render(<RouterProvider router={router} />);
+    return document.querySelector(".board-card")!.textContent ?? "";
+  };
+  it("future and today: 'Follow up <date>'; past: 'Follow-up was due <date>'", () => {
+    expect(renderCard("2026-12-31")).toContain("Follow up Dec 31");
+    cleanup();
+    expect(renderCard("2026-12-29")).toContain("Follow up Dec 29");
+    cleanup();
+    const past = renderCard("2026-12-20");
+    expect(past).toContain("Follow-up was due Dec 20");
+    expect(past).not.toContain("Follow up Dec 20");
   });
 });

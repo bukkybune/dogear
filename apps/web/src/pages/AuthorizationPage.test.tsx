@@ -975,3 +975,20 @@ describe("the survey's 'On STEM OPT' branch (docs/mockups/Setup · on STEM OPT),
     expect((await screen.findByLabelText("I'm on STEM OPT") as HTMLInputElement).checked).toBe(true);
   });
 });
+
+// Fix round 1: "Where things stand" in the right tense (today Dec 20, 2026).
+describe("date wording follows the user's day", () => {
+  it("an OPT that ended reads 'OPT ended'", async () => {
+    server = { enabled: true, setup: SKIPPED, periods: [{ ...mockupOpt, startDate: "2025-10-01", endDate: "2026-09-30", jobs: [] }] };
+    renderPage();
+    const standing = (await screen.findByText("Where things stand")).closest("section")!;
+    expect(within(standing).getByText("OPT ended")).toBeTruthy();
+    expect(within(standing).queryByText("OPT ends")).toBeNull();
+  });
+  it("an OPT ending today still reads 'OPT ends'", async () => {
+    server = { enabled: true, setup: SKIPPED, periods: [{ ...mockupOpt, startDate: "2025-12-21", endDate: "2026-12-20", jobs: [] }] };
+    renderPage();
+    const standing = (await screen.findByText("Where things stand")).closest("section")!;
+    expect(within(standing).getByText("OPT ends")).toBeTruthy();
+  });
+});

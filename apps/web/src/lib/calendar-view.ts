@@ -6,6 +6,7 @@ import {
   agendaGroup,
   BUILTIN_DEFAULT_COLORS,
   NO_CATEGORY_COLOR,
+  tense,
   type AgendaGroupName,
   type AuthorizationDate,
   type BuiltinCategory,
@@ -18,6 +19,7 @@ import {
   type CalendarMonth,
   type CalendarPersonFollowUp,
   type CalendarResponse,
+  type TenseVerb,
 } from "@dogear/shared";
 import { TYPE_LABELS } from "./authorization-view";
 import { localDay } from "./dates";
@@ -100,21 +102,25 @@ export function rangeLabel(start: CalendarDay, end: CalendarDay): string {
 
 // --- Authorization labels: never "deadline", never a "limit reached" date ------------
 
-export function authorizationLabel(date: AuthorizationDate, length: "short" | "long"): string {
+// `today` is the user's own day: a date before it reads in the past tense
+// ("OPT ended"); today and later in the present. Nouns ("Program end date",
+// "Last day to apply") stay as they are.
+export function authorizationLabel(date: AuthorizationDate, length: "short" | "long", today: CalendarDay): string {
   const type = date.periodType ? TYPE_LABELS[date.periodType] : "";
+  const verb = (v: TenseVerb) => tense(v, date.day, today);
   switch (date.kind) {
     case "period_start":
-      return length === "short" ? `${type} starts` : `${type} period starts`;
+      return length === "short" ? `${type} ${verb("starts")}` : `${type} period ${verb("starts")}`;
     case "period_end":
-      return length === "short" ? `${type} ends` : `${type} period ends`;
+      return length === "short" ? `${type} ${verb("ends")}` : `${type} period ${verb("ends")}`;
     case "filing_opens":
-      return length === "short" ? "Filing opens" : "OPT filing window opens";
+      return length === "short" ? `Filing ${verb("opens")}` : `OPT filing window ${verb("opens")}`;
     case "filing_closes":
       return length === "short" ? "Last day to apply" : "Usual last day to apply for OPT";
     case "stem_window_opens":
-      return length === "short" ? "STEM window opens" : "STEM OPT window opens";
+      return length === "short" ? `STEM window ${verb("opens")}` : `STEM OPT window ${verb("opens")}`;
     case "program_end":
-      return length === "short" ? "Program ends" : "Program end date";
+      return length === "short" ? `Program ${verb("ends")}` : "Program end date";
   }
 }
 
@@ -185,7 +191,7 @@ export function itemsByDay(items: readonly CalendarItem[]): Map<CalendarDay, Cal
 
 // "2 PM Umbrella", "Globex", "10 AM Coffee chat", "OPT ends". Tablet chips
 // leave the time out ({ time: false }): "Umbrella".
-export function chipLabel(item: CalendarItem, { time = true }: { time?: boolean } = {}): string {
+export function chipLabel(item: CalendarItem, today: CalendarDay, { time = true }: { time?: boolean } = {}): string {
   const at = time && item.time ? `${formatWallTime(item.time, "short")} ` : "";
   switch (item.kind) {
     case "interview":
@@ -197,7 +203,7 @@ export function chipLabel(item: CalendarItem, { time = true }: { time?: boolean 
     case "event":
       return `${at}${item.event.title}`;
     case "authorization":
-      return authorizationLabel(item.date, "short");
+      return authorizationLabel(item.date, "short", today);
   }
 }
 

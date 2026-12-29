@@ -73,7 +73,7 @@ export function ItemCard(props: Props) {
 }
 
 // What every card shows: title, a line under it, when, and the field rows.
-function cardContent(item: CalendarItem) {
+function cardContent(item: CalendarItem, today: string) {
   let title = "";
   let subtitle: string | null = null;
   let when = cardDayLabel(item.day);
@@ -113,15 +113,15 @@ function cardContent(item: CalendarItem) {
     if (item.event.time) when = `${when} · ${formatWallTime(item.event.time)}`;
     if (item.event.note) fields.push({ term: "Note", value: item.event.note });
   } else {
-    title = authorizationLabel(item.date, "long");
+    title = authorizationLabel(item.date, "long", today);
     subtitle = BUILTIN_CATEGORY_NAMES.authorization;
     fields.push({ term: "Note", value: "Estimate, confirm with your DSO" });
   }
   return { title, subtitle, when, fields };
 }
 
-function CardBody({ item, titleId }: { item: CalendarItem; titleId: string }) {
-  const { title, subtitle, when, fields } = cardContent(item);
+function CardBody({ item, titleId, today }: { item: CalendarItem; titleId: string; today: string }) {
+  const { title, subtitle, when, fields } = cardContent(item, today);
   return (
     <>
       <h2 id={titleId} className="cal-card-title">
@@ -243,7 +243,7 @@ function CardSheet(props: Props) {
     >
       {(close) => (
         <div className="cal-sheet-body">
-          <CardBody item={item} titleId={titleId} />
+          <CardBody item={item} titleId={titleId} today={today} />
           <CardActions {...props} layout="sheet" close={close} />
         </div>
       )}
@@ -317,7 +317,7 @@ function CardPopover(props: Props) {
           ×
         </button>
       </div>
-      <CardBody item={item} titleId={titleId} />
+      <CardBody item={item} titleId={titleId} today={today} />
       <CardActions {...props} layout="popover" close={() => closeRef.current(true)} />
     </section>
   );

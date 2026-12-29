@@ -8,6 +8,7 @@ import {
   stemSummary,
   stemWarningLevel,
   stemWindow,
+  tense,
   warningLevel,
   type AuthorizationPeriodWithJobs,
   type CalendarDay,
@@ -113,7 +114,8 @@ export function SummaryCards({
             </dd>
           </div>
           <div>
-            <dt>OPT ends</dt>
+            {/* "OPT ended" once the end date has passed (the user's day). */}
+            <dt>OPT {period.endDate ? tense("ends", period.endDate, today) : "ends"}</dt>
             <dd>{period.endDate ? formatLegalDay(period.endDate) : "End date not set"}</dd>
           </div>
           {window && (
@@ -211,7 +213,7 @@ export function StemSummaryCards({
             </dd>
           </div>
           <div>
-            <dt>STEM OPT ends</dt>
+            <dt>STEM OPT {period.endDate ? tense("ends", period.endDate, today) : "ends"}</dt>
             <dd>{period.endDate ? formatLegalDay(period.endDate) : "End date not set"}</dd>
           </div>
         </dl>

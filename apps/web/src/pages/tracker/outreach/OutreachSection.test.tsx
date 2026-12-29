@@ -363,6 +363,13 @@ describe("the follow-up strip", () => {
     expect(screen.queryByRole("button", { name: /follow-up date for/i })).toBeNull();
   });
 
+  // Fix round 1: a missed follow-up reads in the past tense.
+  it("a follow-up date before today reads 'Follow-up was due <date>'", () => {
+    const { container } = renderSection([person({ status: "messaged", followUpOn: "2026-12-20", followUpSuggested: false, touches: [touch("t1", "message", "2026-12-15")] })]);
+    const strip = container.querySelector(".outreach-strip") as HTMLElement;
+    expect(strip.textContent).toContain("Follow-up was due Dec 20");
+  });
+
   it("a date set by hand has no Suggested tag; with none it says No follow-up date", () => {
     const { container } = renderSection([person({ followUpOn: "2027-01-08", followUpSuggested: false }), person({ id: "p2", name: "Sam Ortiz" })]);
     const strips = container.querySelectorAll(".outreach-strip");

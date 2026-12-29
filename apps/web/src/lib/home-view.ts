@@ -7,6 +7,7 @@ import {
   optTicks,
   stemSummary,
   stemWarningLevel,
+  tense,
   warningLevel,
   type ActivityPoint,
   type ActivityRange,
@@ -150,7 +151,10 @@ export function todayLine(row: TodayRow, today: CalendarDay, now: Date): string 
     return `${day}, ${formatWallTime(localTime(row.scheduledAt))}`;
   }
   const saved = row.days === 1 ? "Saved 1 day ago" : `Saved ${row.days} days ago`;
-  return row.closesOn ? `${saved} · closing date ${formatDay(row.closesOn, now)}` : `${saved}, not applied yet`;
+  if (!row.closesOn) return `${saved}, not applied yet`;
+  // "closes Dec 30", "closes today", "closed Dec 26" (the user's day).
+  const when = row.closesOn === today ? "today" : formatDay(row.closesOn, now);
+  return `${saved} · ${tense("closes", row.closesOn, today)} ${when}`;
 }
 
 // The Activity chart's aria-label: every group and its non-zero values.

@@ -122,7 +122,7 @@ export function AgendaTile({
         <span className="cal-tile-body">
           <span className="cal-item-tagline">
             <ItemTag item={item} overdue={overdue} />
-            <span className="cal-item-title">{item.kind === "authorization" ? authorizationLabel(item.date, "short") : itemTitle(item)}</span>
+            <span className="cal-item-title">{item.kind === "authorization" ? authorizationLabel(item.date, "short", today) : itemTitle(item, today)}</span>
           </span>
           {detail && <span className="cal-item-detail">{detail}</span>}
         </span>

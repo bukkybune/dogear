@@ -331,6 +331,19 @@ describe("the CPT page (mockup: Authorization · with CPT)", () => {
     expect(row("Program ends")).toBe("May 8, 2026");
   });
 
+  // Fix round 1: the user's example, once the program end date has passed.
+  it("'Program ended' after the program end date; 'Program ends' on the day itself", async () => {
+    vi.setSystemTime(new Date(2026, 4, 9, 10, 0)); // May 9, 2026
+    renderPage();
+    const card = await screen.findByRole("region", { name: "Where things stand" });
+    expect(within(card).getByText("Program ended")).toBeTruthy();
+    expect(within(card).queryByText("Program ends")).toBeNull();
+    cleanup();
+    vi.setSystemTime(new Date(2026, 4, 8, 10, 0)); // May 8, 2026
+    renderPage();
+    expect(within(await screen.findByRole("region", { name: "Where things stand" })).getByText("Program ends")).toBeTruthy();
+  });
+
   it("the active CPT (left) and the most recent ended one (right) are full size; the others are in 'Other periods'", async () => {
     renderPage();
     const cards = await screen.findAllByRole("article");

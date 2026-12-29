@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import type { CalendarDay } from "@dogear/shared";
+import { tense, type CalendarDay } from "@dogear/shared";
 import { daysLeftText, formatLegalDay, LEVEL_TEXT, LEVEL_TONE } from "../../lib/authorization-view";
 import type { OptBar, OptBarTick } from "../../lib/home-view";
 import { ToneTag } from "../authorization/parts";
@@ -10,7 +10,7 @@ import { ToneTag } from "../authorization/parts";
 export function OptBarCard({ bar, today }: { bar: OptBar; today: CalendarDay }) {
   // Color never carries the meaning alone: the warning word is shown.
   const word = bar.level !== "calm" && bar.level !== "unknown" && <ToneTag tone={LEVEL_TONE[bar.level]!}>{LEVEL_TEXT[bar.level]}</ToneTag>;
-  const ends = bar.endDate ? `${bar.label} ends ${formatLegalDay(bar.endDate)}` : null;
+  const ends = bar.endDate ? `${bar.label} ${tense("ends", bar.endDate, today)} ${formatLegalDay(bar.endDate)}` : null;
   const authorizationLink = bar.needsAuthorizationLink && (
     <Link className="opt-bar-link" to="/authorization">
       Open Authorization

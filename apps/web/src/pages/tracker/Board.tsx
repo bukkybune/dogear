@@ -27,7 +27,7 @@ import {
   writePhoneFolds,
 } from "../../lib/board";
 import type { LayoutSize } from "../../lib/breakpoints";
-import { formatDay } from "../../lib/dates";
+import { followUpText } from "../../lib/dates";
 import { createClickGuard, dragStartsFrom } from "../../lib/drag-guards";
 import { formatInterviewTime, upcomingNextInterview } from "../../lib/interviews";
 import { CLOSE_REASON_LABELS, SOURCE_LABELS, STATUS_LABELS } from "../../lib/labels";
@@ -392,7 +392,7 @@ export function BoardCard({
   // "Saved Nd ago" tag already says when, so the line skips activity.
   const meta = [
     a.currentStatus === "saved" ? null : `Updated ${ago}`,
-    a.nextFollowUpOn ? `Follow up ${formatDay(a.nextFollowUpOn, now)}` : null,
+    a.nextFollowUpOn ? followUpText(a.nextFollowUpOn, now) : null,
   ].filter(Boolean);
 
   return (

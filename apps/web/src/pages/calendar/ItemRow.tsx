@@ -17,7 +17,7 @@ function interviewDetail(item: Extract<CalendarItem, { kind: "interview" }>, wit
   return [roleTitle, withDuration && durationMinutes ? `${durationMinutes} min` : null, typeLabel].filter(Boolean).join(" · ");
 }
 
-export function itemTitle(item: CalendarItem): string {
+export function itemTitle(item: CalendarItem, today: CalendarDay): string {
   switch (item.kind) {
     case "interview":
       return item.interview.company;
@@ -28,7 +28,7 @@ export function itemTitle(item: CalendarItem): string {
     case "event":
       return item.event.title;
     case "authorization":
-      return authorizationLabel(item.date, "long");
+      return authorizationLabel(item.date, "long", today);
   }
 }
 
@@ -86,7 +86,7 @@ export function ItemRow({
   onEdit: (item: Extract<CalendarItem, { kind: "event" }>) => void;
   markingDone?: boolean;
 }) {
-  const title = itemTitle(item);
+  const title = itemTitle(item, today);
   const detail = itemDetail(item, variant, today, overdue);
 
   // The day panel puts the time on the tag line (the mockup); the agenda has

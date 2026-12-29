@@ -24,7 +24,7 @@ import { Field, toFieldErrors } from "../../../components/Field";
 import { api, ApiRequestError } from "../../../lib/api";
 import { useQuery } from "@tanstack/react-query";
 import { useCreatePerson, useDeleteTouch, useLinkPerson, useRemovePerson, useUpdatePerson } from "../../../lib/applications";
-import { formatDay, localDay } from "../../../lib/dates";
+import { followUpText, formatDay, localDay } from "../../../lib/dates";
 import { OUTREACH_STATUS_LABELS, TOUCH_KIND_LABELS } from "../../../lib/labels";
 import { useLayoutSize } from "../../../lib/breakpoints";
 import { safeHttpUrl } from "../../../lib/links";
@@ -319,7 +319,7 @@ function FollowUpStrip({ person, onLogTouch }: { person: OutreachPerson; onLogTo
       <p className="outreach-strip-text">
         {person.followUpOn ? (
           <>
-            Follow up {formatDay(person.followUpOn, now)}
+            {followUpText(person.followUpOn, now)}
             {person.followUpSuggested && (
               <>
                 {" "}

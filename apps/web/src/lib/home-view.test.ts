@@ -3,7 +3,7 @@
 // employedToday, warningLevel). Dates written out; today is Sun, Dec 27, 2026.
 import { describe, expect, it } from "vitest";
 import type { AuthorizationPeriodWithJobs, AuthorizationResponse, EmploymentRecord } from "@dogear/shared";
-import { greetingText, optBarModel } from "./home-view";
+import { greetingText, optBarModel, todayLine } from "./home-view";
 
 const today = "2026-12-27";
 const stamp = "2026-12-01T00:00:00.000Z";
@@ -114,5 +114,17 @@ describe("greetingText", () => {
     expect(greetingText("afternoon", "Oluwaseun")).toBe("Good afternoon, Oluwaseun");
     expect(greetingText("morning", null)).toBe("Good morning");
     expect(greetingText("morning", "   ")).toBe("Good morning");
+  });
+});
+
+// Fix round 1: a Waiting row's closing date in the right tense.
+describe("todayLine: the closing date's tense", () => {
+  const now = new Date(2026, 11, 27, 9, 0);
+  const waiting = (closesOn: string | null) =>
+    ({ kind: "waiting", key: "w", applicationId: "a", company: "Acme", roleTitle: "Analyst", since: "2026-12-20", days: 7, closesOn }) as const;
+  it("closes / closed / closes today", () => {
+    expect(todayLine(waiting("2026-12-30"), today, now)).toBe("Saved 7 days ago · closes Dec 30");
+    expect(todayLine(waiting("2026-12-26"), today, now)).toBe("Saved 7 days ago · closed Dec 26");
+    expect(todayLine(waiting(today), today, now)).toBe("Saved 7 days ago · closes today");
   });
 });

@@ -135,7 +135,7 @@ describe("items", () => {
     ]);
   });
 
-  it("chips (the mockup): '2 PM Umbrella', 'Globex', '10 AM Coffee chat', 'OPT ends', 'Filing opens'", () => {
+  it("chips (the mockup): '2 PM Umbrella', 'Globex', '10 AM Coffee chat', 'OPT ends', 'Filing opened'", () => {
     const items = buildItems({
       calendar: {
         personFollowUps: [],
@@ -151,13 +151,14 @@ describe("items", () => {
       from: "2026-11-29",
       to: "2027-01-02",
     });
-    expect(items.map((i) => chipLabel(i))).toEqual(["Filing opens", "2 PM Umbrella", "Globex", "10 AM Coffee chat", "OPT ends"]);
+    // Filing opened Dec 15, before today (Dec 22): past tense (fix round 1).
+    expect(items.map((i) => chipLabel(i, "2026-12-22"))).toEqual(["Filing opened", "2 PM Umbrella", "Globex", "10 AM Coffee chat", "OPT ends"]);
   });
 });
 
 describe("authorization labels (never 'deadline', never a limit date)", () => {
   const label = (d: Omit<AuthorizationDate, "key" | "day">, length: "short" | "long") =>
-    authorizationLabel({ key: "k", day: "2026-12-24", ...d }, length);
+    authorizationLabel({ key: "k", day: "2026-12-24", ...d }, length, "2026-12-22");
   it("short (month chips) and long (agenda, day panel)", () => {
     expect(label({ kind: "period_end", periodType: "opt" }, "short")).toBe("OPT ends");
     expect(label({ kind: "period_end", periodType: "opt" }, "long")).toBe("OPT period ends");
@@ -237,7 +238,7 @@ describe("person follow-ups (Outreach)", () => {
       from: "2026-12-01",
       to: "2026-12-31",
     });
-    expect(items.map((i) => [i.key, i.kind, i.day, i.color, chipLabel(i)])).toEqual([
+    expect(items.map((i) => [i.key, i.kind, i.day, i.color, chipLabel(i, "2026-12-22")])).toEqual([
       ["person_follow_up:p1", "person_follow_up", "2026-12-24", "straw", "Dana Whitfield"],
       ["person_follow_up:p2", "person_follow_up", "2026-12-28", "straw", "Sam Ortiz"],
     ]);
@@ -253,5 +254,32 @@ describe("person follow-ups (Outreach)", () => {
     });
     const groups = groupAgenda(items, "2026-12-22");
     expect(groups.overdue.map((i) => i.key)).toEqual(["person_follow_up:p1"]);
+  });
+});
+
+// Fix round 1: the tense follows the user's own day; today counts as present.
+describe("authorization labels in the right tense", () => {
+  const today = "2026-12-29";
+  const at = (day: string, kind: AuthorizationDate["kind"], periodType?: AuthorizationDate["periodType"]) =>
+    ({ key: "k", day, kind, ...(periodType && { periodType }) }) as AuthorizationDate;
+  it("past dates: ended, started, opened", () => {
+    const past = "2026-12-28";
+    expect(authorizationLabel(at(past, "period_end", "opt"), "short", today)).toBe("OPT ended");
+    expect(authorizationLabel(at(past, "period_end", "opt"), "long", today)).toBe("OPT period ended");
+    expect(authorizationLabel(at(past, "period_start", "stem_opt"), "short", today)).toBe("STEM OPT started");
+    expect(authorizationLabel(at(past, "period_start", "stem_opt"), "long", today)).toBe("STEM OPT period started");
+    expect(authorizationLabel(at(past, "filing_opens"), "short", today)).toBe("Filing opened");
+    expect(authorizationLabel(at(past, "filing_opens"), "long", today)).toBe("OPT filing window opened");
+    expect(authorizationLabel(at(past, "stem_window_opens"), "short", today)).toBe("STEM window opened");
+    expect(authorizationLabel(at(past, "stem_window_opens"), "long", today)).toBe("STEM OPT window opened");
+    expect(authorizationLabel(at(past, "program_end"), "short", today)).toBe("Program ended");
+    // Nouns keep their wording.
+    expect(authorizationLabel(at(past, "program_end"), "long", today)).toBe("Program end date");
+    expect(authorizationLabel(at(past, "filing_closes"), "short", today)).toBe("Last day to apply");
+  });
+  it("today and later stay in the present", () => {
+    expect(authorizationLabel(at(today, "period_end", "opt"), "short", today)).toBe("OPT ends");
+    expect(authorizationLabel(at(today, "program_end"), "short", today)).toBe("Program ends");
+    expect(authorizationLabel(at("2027-01-05", "filing_opens"), "long", today)).toBe("OPT filing window opens");
   });
 });

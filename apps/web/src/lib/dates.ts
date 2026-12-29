@@ -2,6 +2,8 @@
 // - instants (ISO timestamps, e.g. occurredAt): shown in the user's local time
 // - calendar days ("YYYY-MM-DD", e.g. nextFollowUpOn): shown exactly as stored
 
+import { tense } from "@dogear/shared";
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 // Today's calendar day in the user's time zone, as "YYYY-MM-DD".
@@ -55,4 +57,11 @@ export function formatInstant(iso: string): string {
 export function formatDaysAgo(days: number): string {
   if (days === 0) return "today";
   return days === 1 ? "1 day ago" : `${days} days ago`;
+}
+
+// A follow-up day on a card or a person's strip: "Follow up Dec 30" today and
+// later, "Follow-up was due Dec 20" once the day has passed (the user's day).
+export function followUpText(day: string, now: Date = new Date()): string {
+  const when = formatDay(day, now);
+  return day < localDay(now) ? `Follow-up ${tense("is due", day, localDay(now))} ${when}` : `Follow up ${when}`;
 }

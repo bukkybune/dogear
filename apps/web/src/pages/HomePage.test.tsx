@@ -200,7 +200,7 @@ describe("Today", () => {
     renderHome({ jobs: [job({ id: "w", company: "Contoso", currentStatus: "saved", lastActivityAt: local(20, 10), closesOn: "2026-12-31" })] });
     const card = await today();
     await waitFor(() => expect(within(card).getAllByRole("link")).toHaveLength(1));
-    expect(text(within(card).getByRole("link"))).toContain("Saved 7 days ago · closing date Dec 31");
+    expect(text(within(card).getByRole("link"))).toContain("Saved 7 days ago · closes Dec 31"); // fix round 1: a verb in the right tense
   });
 
   it("every row opens its job with the from-Home marker", async () => {
