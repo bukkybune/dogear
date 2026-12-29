@@ -10,9 +10,11 @@ const positiveInt = (raw: string | undefined, fallback: number, max = 1_000_000)
 
 // Request rate limits (in-memory: they reset when the API restarts, and each
 // instance counts on its own). RATE_LIMIT_MULTIPLIER is for automated tests
-// only, which send many requests in a few seconds; leave it unset elsewhere.
+// only, which send many requests in a few seconds; it is ignored when
+// NODE_ENV is production (like PEOPLE_PROVIDER=fake), so production always
+// has the real limits.
 export function rateLimitSettings(source: NodeJS.ProcessEnv = process.env) {
-  const m = positiveInt(source.RATE_LIMIT_MULTIPLIER, 1, 100_000);
+  const m = source.NODE_ENV === "production" ? 1 : positiveInt(source.RATE_LIMIT_MULTIPLIER, 1, 100_000);
   return { perMinute: 120 * m, suggestionsPerMinute: 5 * m, accountDeletesPerHour: 3 * m };
 }
 
@@ -40,4 +42,11 @@ export function webOrigins(source: NodeJS.ProcessEnv = process.env): string[] {
     .split(",")
     .map((o) => o.trim().replace(/\/+$/, ""))
     .filter((o) => /^https?:\/\/[^/\s]+$/.test(o));
+}
+
+// At startup in production: one warning line when a test-only variable is
+// set (it is ignored there). Names only, never any value.
+export function warnIgnoredTestSettings(log: { warn: (message: string) => void }, source: NodeJS.ProcessEnv = process.env): void {
+  if (source.NODE_ENV !== "production") return;
+  if (source.RATE_LIMIT_MULTIPLIER?.trim()) log.warn("RATE_LIMIT_MULTIPLIER is set but ignored in production (test only)");
 }
