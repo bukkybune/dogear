@@ -56,7 +56,7 @@ Every error has one shape:
 Public. `200 { "status": "ok" }`.
 
 ### `GET /me`
-`200 { id, email, profile: { name, targetRoles, authorizationEnabled, createdAt } }`. `id` and `email` come from the token.
+`200 { id, email, profile: { name, school, targetRoles, authorizationEnabled, createdAt } }`. `id` and `email` come from the token.
 
 ### `PATCH /me`
 Strict body with at least one of these keys; only the keys sent change:
@@ -65,6 +65,7 @@ Strict body with at least one of these keys; only the keys sent change:
 |---|---|
 | `authorizationEnabled` | boolean. Hides or shows the Authorization module ("This does not apply to me", its Undo, "Show it again"). Hiding never deletes authorization data |
 | `name` | "Your name" in Settings: trimmed, 1–80 characters, or `null` to clear it. Outreach message templates sign off with it ("[Your name]" when empty). Never logged |
+| `school` | "School" in Settings: trimmed, up to 100 characters; `null` or blank clears it. Find people's Alumni search uses it. Never logged |
 
 An empty body is `400`. `200` with the same shape as `GET /me`.
 
@@ -83,6 +84,7 @@ Create an application and its first status event in one transaction.
 | `closesOn` | optional or null; `YYYY-MM-DD`. The posting's closing date, a calendar day like `nextFollowUpOn` |
 | `optFit`, `sponsorship` | optional; `yes`, `no` or `unknown` (the default). The user's own answers to "Open to OPT or STEM OPT?" and "Visa sponsorship?", never a fact about the company. `null` is 400 |
 | `workAuthNote` | optional or null; trimmed, up to 500 characters; blank counts as none. Never logged |
+| `linkedinCompanyUrl` | optional or null; the company's LinkedIn page, `http(s)` on `linkedin.com` or a real subdomain, path `/company/<slug>`; stored normalized as `https://www.linkedin.com/company/<slug>/` (subpages, query and fragment dropped); blank counts as none. Anything else is 400 ("Use the company's LinkedIn page, like https://www.linkedin.com/company/acme."). A CHECK (`applications_linkedin_company_url_shape`) holds the stored form. The extension sends it when it read the link on a LinkedIn job page |
 | `nextInterview` | optional; an interview object (same rules as `POST .../interviews`); **only when `status` is `screen` or `interview`** (400 otherwise). Created in the same transaction |
 | `via` | optional, default `manual`; `manual` or `extension` (the Chrome extension). Written on the first status event. `email` is refused (400): only the server's Gmail parser may use it. A label only, never used for access |
 
@@ -144,7 +146,7 @@ Remove a timeline entry. `409 last_event` if it is the application's only entry.
 Both run in one transaction: lock the application row filtered by the caller (`SELECT … FOR UPDATE`; no row → `404`), change the event filtered by that application (another application's event → `404`), then recompute `currentStatus` from the most recently recorded remaining event and refresh `updatedAt`. So editing any entry's date never changes the status; deleting the most recently recorded entry reverts to the one recorded before it; deleting any other entry leaves the status alone. Both return `200` with the updated `ApplicationWithTimeline`.
 
 ### `PATCH /applications/:id`
-Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFollowUpOn`, `closesOn`, `notes`, `optFit`, `sponsorship`, `workAuthNote`, with the same rules as create.
+Edit fields. Allowlist only: `company`, `roleTitle`, `jobUrl`, `source`, `nextFollowUpOn`, `closesOn`, `notes`, `optFit`, `sponsorship`, `workAuthNote`, `linkedinCompanyUrl`, with the same rules as create.
 - A missing key leaves the field unchanged; `null` clears an optional field. `company` and `roleTitle` cannot be cleared, and neither can `optFit` or `sponsorship` (`null` is 400; send `unknown`).
 - An empty body is `400`.
 - `currentStatus` or `status` is `400` with a pointer to the status route; status only changes through `/status` so every change has an event.
@@ -354,7 +356,7 @@ Same fields, optional; `null` clears `time`, `categoryId` and `note`. Empty body
 ```ts
 Application = { id, company, roleTitle, jobUrl, source, currentStatus, closedReason,
                 nextFollowUpOn, closesOn, optFit, sponsorship, workAuthNote,
-                notes, createdAt, updatedAt }   // no userId; optFit, sponsorship: yes | no | unknown; no extra addresses
+                linkedinCompanyUrl, notes, createdAt, updatedAt }   // no userId; optFit, sponsorship: yes | no | unknown; no extra addresses
 ApplicationListItem = Application & { lastActivityAt, nextInterview: { scheduledAt, type } | null, peopleCount }
 ApplicationWithTimeline = Application & { timeline: StatusEvent[], interviews: Interview[], people: OutreachPerson[] }
 StatusEvent = { id, status, occurredAt, note, via, closedReason, createdAt }   // via: manual | extension | email

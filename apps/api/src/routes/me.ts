@@ -7,6 +7,7 @@ import { parseInput } from "../errors";
 
 const profileColumns = {
   name: profiles.name,
+  school: profiles.school,
   targetRoles: profiles.targetRoles,
   authorizationEnabled: profiles.authorizationEnabled,
   createdAt: profiles.createdAt,
@@ -22,7 +23,8 @@ export async function meRoutes(app: FastifyInstance) {
 
   // Profile settings: the Authorization module toggle ("This does not apply
   // to me", its Undo, and "Show it again"; hiding never deletes its data) and
-  // "Your name" (Outreach templates sign off with it). Only sent keys change.
+  // "Your name" (Outreach templates sign off with it) and "School" (Find
+  // people's Alumni search). Only sent keys change.
   app.patch("/me", async (request) => {
     const input = parseInput(updateMeSchema, request.body);
     const [profile] = await db
@@ -30,6 +32,7 @@ export async function meRoutes(app: FastifyInstance) {
       .set({
         ...(input.authorizationEnabled !== undefined && { authorizationEnabled: input.authorizationEnabled }),
         ...(input.name !== undefined && { name: input.name }),
+        ...(input.school !== undefined && { school: input.school }),
       })
       .where(eq(profiles.id, request.user.id))
       .returning(profileColumns);

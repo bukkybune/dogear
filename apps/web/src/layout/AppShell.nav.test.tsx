@@ -46,7 +46,7 @@ beforeEach(() => {
     async (): Promise<MeResponse> => ({
       id: "u",
       email: "test@example.com",
-      profile: { name: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" },
+      profile: { name: null, school: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" },
     }),
   );
   mocked.getAuthorization.mockImplementation(async (): Promise<AuthorizationResponse> => ({ enabled: true, setup: null, periods: [] }));
@@ -178,7 +178,7 @@ describe("phone and tablet navigation: hamburger and left drawer", () => {
   });
 
   it("no Authorization item while the module is hidden", async () => {
-    mocked.getMe.mockImplementation(async () => ({ id: "u", email: "test@example.com", profile: { name: null, targetRoles: [], authorizationEnabled: false, createdAt: "2026-12-01T00:00:00.000Z" } }));
+    mocked.getMe.mockImplementation(async () => ({ id: "u", email: "test@example.com", profile: { name: null, school: null, targetRoles: [], authorizationEnabled: false, createdAt: "2026-12-01T00:00:00.000Z" } }));
     emulateWidth(390);
     renderShell("/tracker");
     const drawer = await openMenu();

@@ -54,7 +54,7 @@ const errorMessage = (error: unknown) =>
 
 export function Popup({ deps }: { deps: PopupDeps }) {
   const [view, setView] = useState<View>({ name: "loading" });
-  const [page, setPage] = useState<PageJob>({ url: null, title: "", company: "", titleSuggestions: [], companySuggestions: [] });
+  const [page, setPage] = useState<PageJob>({ url: null, title: "", company: "", titleSuggestions: [], companySuggestions: [], companyPageUrl: null });
   const [title, setTitle] = useState("");
   const [company, setCompany] = useState("");
   const [email, setEmail] = useState<string | null>(null);
@@ -188,6 +188,7 @@ export function Popup({ deps }: { deps: PopupDeps }) {
           <NewJob
             deps={deps}
             link={link}
+            companyPage={page.companyPageUrl}
             initialStatus={startStatus}
             title={title}
             company={company}
@@ -512,6 +513,7 @@ function Suggestions({ label, items, onPick }: { label: string; items: string[];
 function NewJob({
   deps,
   link,
+  companyPage,
   initialStatus,
   title,
   company,
@@ -525,6 +527,7 @@ function NewJob({
 }: {
   deps: PopupDeps;
   link: string | null;
+  companyPage: string | null;
   initialStatus: ApplicationStatus;
   title: string;
   company: string;
@@ -564,6 +567,8 @@ function NewJob({
           status,
           source: sourceFromUrl(link),
           via: "extension",
+          // The company's LinkedIn page, read from a LinkedIn job page (Find people).
+          ...(companyPage && { linkedinCompanyUrl: companyPage }),
         },
       });
       void deps.rememberCompany(link, company).catch(() => undefined);

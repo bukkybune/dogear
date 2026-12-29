@@ -90,7 +90,7 @@ export function OutreachSection({ application }: { application: ApplicationWithT
         <button ref={addButtonRef} type="button" className="button-secondary button-small" onClick={() => setForm({ mode: "add" })}>
           + Add person
         </button>
-        <FindPeopleMenu company={application.company} roleTitle={application.roleTitle} />
+        <FindPeopleMenu company={application.company} roleTitle={application.roleTitle} linkedinCompanyUrl={application.linkedinCompanyUrl} />
         <button type="button" className="button-secondary button-small" onClick={() => setTemplates({ situation: "after_accept" })}>
           Templates
         </button>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { OutreachPerson } from "./outreach";
+import { linkedInCompanyPage } from "./outreach/people-search";
 
 // The single source of truth for application statuses. The database enum,
 // the API validation, and the Tracker columns all derive from this list.
@@ -108,6 +109,17 @@ const jobUrlSchema = z
   .url({ protocol: /^https?$/, error: "Use a link that starts with http:// or https://." })
   .max(JOB_URL_MAX);
 
+// The company's LinkedIn page (Find people): pasted in Edit or read by the
+// extension from a LinkedIn job page. Stored normalized
+// (https://www.linkedin.com/company/<slug>/); blank or null clears it.
+export const LINKEDIN_COMPANY_URL_MAX = 2048;
+export const linkedinCompanyUrlSchema = z
+  .string()
+  .trim()
+  .max(LINKEDIN_COMPANY_URL_MAX)
+  .refine((value) => value === "" || linkedInCompanyPage(value) !== null, "Use the company's LinkedIn page, like https://www.linkedin.com/company/acme.")
+  .transform((value) => (value === "" ? null : linkedInCompanyPage(value)));
+
 // A moment in time with an explicit offset, e.g. 2026-12-01T10:00:00Z.
 // Can be in the past (backfilling) but not meaningfully in the future.
 export const occurredAtSchema = z.iso
@@ -205,6 +217,7 @@ export const createApplicationSchema = z
     optFit: fitAnswerSchema.optional(),
     sponsorship: fitAnswerSchema.optional(),
     workAuthNote: workAuthNoteSchema.nullish(),
+    linkedinCompanyUrl: linkedinCompanyUrlSchema.nullish(),
     // Optional first interview, created in the same transaction. Only for
     // Screen and Interview, where the form offers it.
     nextInterview: createInterviewSchema.optional(),
@@ -236,6 +249,7 @@ export const updateApplicationSchema = z
     optFit: fitAnswerSchema.optional(),
     sponsorship: fitAnswerSchema.optional(),
     workAuthNote: workAuthNoteSchema.nullable().optional(),
+    linkedinCompanyUrl: linkedinCompanyUrlSchema.nullable().optional(),
   })
   .refine((fields) => Object.keys(fields).length > 0, AT_LEAST_ONE_FIELD);
 
@@ -329,6 +343,8 @@ export type Application = {
   optFit: FitAnswer;
   sponsorship: FitAnswer;
   workAuthNote: string | null;
+  // The company's LinkedIn page, normalized, or null (Find people).
+  linkedinCompanyUrl: string | null;
   notes: string | null;
   createdAt: string;
   updatedAt: string;

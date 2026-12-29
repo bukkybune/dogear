@@ -208,10 +208,19 @@ export const authorizationSituationSchema = z.enum(AUTHORIZATION_SITUATIONS);
 // PATCH /me: only the Authorization module toggle for now.
 // "Your name": templates sign off with it. null clears it.
 export const MY_NAME_MAX = 80;
+// "School" in Settings: Find people's Alumni search. Blank or null clears it.
+export const SCHOOL_MAX = 100;
 export const updateMeSchema = z
   .strictObject({
     authorizationEnabled: z.boolean().optional(),
     name: z.string().trim().min(1, "Enter your name.").max(MY_NAME_MAX, `At most ${MY_NAME_MAX} characters.`).nullable().optional(),
+    school: z
+      .string()
+      .trim()
+      .max(SCHOOL_MAX, `At most ${SCHOOL_MAX} characters.`)
+      .transform((value) => value || null)
+      .nullable()
+      .optional(),
   })
   .refine((fields) => Object.keys(fields).length > 0, { message: "Send at least one field to change." });
 
@@ -221,7 +230,7 @@ export type UpdateMeInput = z.input<typeof updateMeSchema>;
 export type MeResponse = {
   id: string;
   email: string | null;
-  profile: { name: string | null; targetRoles: string[]; authorizationEnabled: boolean; createdAt: string } | null;
+  profile: { name: string | null; school: string | null; targetRoles: string[]; authorizationEnabled: boolean; createdAt: string } | null;
 };
 
 // --- Params ----------------------------------------------------------------

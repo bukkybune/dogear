@@ -46,17 +46,18 @@ let me: MeResponse;
 let authorization: AuthorizationResponse;
 
 beforeEach(() => {
-  me = { id: "u", email: "test@example.com", profile: { name: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } };
+  me = { id: "u", email: "test@example.com", profile: { name: null, school: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } };
   authorization = { enabled: true, setup: null, periods: [] };
   for (const fn of Object.values(mocked)) fn.mockReset();
   mocked.getMe.mockImplementation(async () => structuredClone(me));
   mocked.getAuthorization.mockImplementation(async () => structuredClone(authorization));
-  mocked.updateMe.mockImplementation(async (input: { authorizationEnabled?: boolean; name?: string | null }) => {
+  mocked.updateMe.mockImplementation(async (input: { authorizationEnabled?: boolean; name?: string | null; school?: string | null }) => {
     if (input.authorizationEnabled !== undefined) {
       me.profile!.authorizationEnabled = input.authorizationEnabled;
       authorization.enabled = input.authorizationEnabled;
     }
     if (input.name !== undefined) me.profile!.name = input.name;
+    if (input.school !== undefined) me.profile!.school = input.school;
     return structuredClone(me);
   });
   mocked.deleteAllAuthorization.mockImplementation(async () => {
@@ -291,5 +292,32 @@ describe("small controls are at least 44px (slice 5)", () => {
     const at = css.indexOf("@media (max-width: 560px) {\n  .form-grid {");
     expect(at).toBeGreaterThan(0);
     expect(css.slice(Math.max(0, at - 400), at)).toMatch(/intentional exception/i);
+  });
+});
+
+// Fix round 1: "School" (optional, up to 100 characters) for Find people's
+// Alumni search. Empty clears it.
+describe("Settings: School", () => {
+  it("saves a trimmed school; empty clears it", async () => {
+    renderSettings();
+    const input = (await screen.findByLabelText(/^School/)) as HTMLInputElement;
+    expect(input.value).toBe("");
+    fireEvent.change(input, { target: { value: "  State University " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save school" }));
+    await waitFor(() => expect(mocked.updateMe).toHaveBeenLastCalledWith({ school: "State University" }));
+    fireEvent.change(input, { target: { value: "   " } });
+    fireEvent.click(screen.getByRole("button", { name: "Save school" }));
+    await waitFor(() => expect(mocked.updateMe).toHaveBeenLastCalledWith({ school: null }));
+  });
+
+  it("shows a saved school and refuses one over 100 characters", async () => {
+    me.profile!.school = "State University";
+    renderSettings();
+    const input = (await screen.findByLabelText(/^School/)) as HTMLInputElement;
+    await waitFor(() => expect(input.value).toBe("State University"));
+    fireEvent.change(input, { target: { value: "x".repeat(101) } });
+    fireEvent.click(screen.getByRole("button", { name: "Save school" }));
+    expect(await screen.findByText("At most 100 characters.")).toBeTruthy();
+    expect(mocked.updateMe).not.toHaveBeenCalled();
   });
 });

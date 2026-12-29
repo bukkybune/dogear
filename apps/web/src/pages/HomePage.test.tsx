@@ -32,6 +32,7 @@ const job = (over: Partial<ApplicationListItem>): ApplicationListItem => ({
   optFit: "unknown",
   sponsorship: "unknown",
   workAuthNote: null,
+  linkedinCompanyUrl: null,
   notes: null,
   createdAt: stamp,
   updatedAt: stamp,

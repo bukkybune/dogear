@@ -55,6 +55,7 @@ const job = (people: OutreachPerson[], over: Partial<ApplicationWithTimeline> = 
   optFit: "unknown",
   sponsorship: "unknown",
   workAuthNote: null,
+  linkedinCompanyUrl: null,
   notes: null,
   createdAt: "2026-12-20T10:00:00.000Z",
   updatedAt: "2026-12-20T10:00:00.000Z",
@@ -64,14 +65,14 @@ const job = (people: OutreachPerson[], over: Partial<ApplicationWithTimeline> = 
   ...over,
 });
 
-const meWith = (name: string | null): MeResponse => ({
+const meWith = (name: string | null, school: string | null = null): MeResponse => ({
   id: "u",
   email: "test@example.com",
-  profile: { name, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" },
+  profile: { name, school, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" },
 });
 
-function renderSection(people: OutreachPerson[], myName: string | null = "Sam Rivera", over: Partial<ApplicationWithTimeline> = {}) {
-  mocked.getMe.mockResolvedValue(meWith(myName));
+function renderSection(people: OutreachPerson[], myName: string | null = "Sam Rivera", over: Partial<ApplicationWithTimeline> = {}, school: string | null = null) {
+  mocked.getMe.mockResolvedValue(meWith(myName, school));
   return render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <OutreachSection application={job(people, over)} />
@@ -110,38 +111,62 @@ describe("the Outreach header", () => {
 });
 
 describe("Find people", () => {
-  it("opens a menu of three LinkedIn searches in a new tab, with a plain help line", async () => {
+  const PAGE = "https://www.linkedin.com/company/acme-sons/";
+  const groups = (menu: HTMLElement) =>
+    within(menu).getAllByRole("group").map((g) => [g.getAttribute("aria-label"), within(g).getAllByRole("menuitem").map((l) => l.textContent)]);
+  const href = (menu: HTMLElement, label: string, group: string) =>
+    within(within(menu).getByRole("group", { name: group })).getByRole("menuitem", { name: label }).getAttribute("href")!;
+
+  it("with the company's LinkedIn page: its People tab with a keyword, then Google searches; all in a new tab", async () => {
     const user = userEvent.setup();
-    renderSection([]);
+    renderSection([], "Sam Rivera", { linkedinCompanyUrl: PAGE });
     const button = screen.getByRole("button", { name: "Find people" });
     expect(button.getAttribute("aria-haspopup")).toBe("menu");
     await user.click(button);
     const menu = screen.getByRole("menu", { name: "Find people" });
-    const links = within(menu).getAllByRole("menuitem");
-    expect(links.map((l) => l.textContent)).toEqual(["Recruiters", "University recruiters", "People on the team", "Hiring managers"]);
-    for (const link of links) {
+    expect(groups(menu)).toEqual([
+      ["LinkedIn", ["Recruiters", "University recruiters", "People on the team", "Hiring managers"]],
+      ["Google", ["Recruiters", "University recruiters", "People in this role"]],
+    ]);
+    expect(href(menu, "Recruiters", "LinkedIn")).toBe(`${PAGE}people/?keywords=recruiter`);
+    expect(href(menu, "People on the team", "LinkedIn")).toBe(`${PAGE}people/?keywords=Backend%20Engineer`);
+    expect(new URL(href(menu, "Recruiters", "Google")).searchParams.get("q")).toBe('site:linkedin.com/in "Acme & Sons" recruiter');
+    for (const link of within(menu).getAllByRole("menuitem")) {
       expect(link.getAttribute("target")).toBe("_blank");
       expect(link.getAttribute("rel")).toBe("noopener noreferrer");
-      expect(link.getAttribute("href")!.startsWith("https://www.linkedin.com/search/results/people/?keywords=")).toBe(true);
+      expect(link.getAttribute("href")).not.toContain("/search/results/people/");
     }
-    const kw = (i: number) => new URL(links[i]!.getAttribute("href")!).searchParams.get("keywords");
-    expect(kw(0)).toBe('"Acme & Sons" AND recruiter AND ("Backend Engineer" OR Backend)');
-    expect(kw(1)).toBe('"Acme & Sons" AND ("university recruiter" OR "campus recruiter" OR "early careers" OR "talent acquisition")');
-    expect(kw(2)).toBe('"Acme & Sons" AND "Backend Engineer"');
-    expect(kw(3)).toBe('"Acme & Sons" AND (manager OR director OR "head of") AND Backend');
-    expect(menu.closest(".find-people-wrap")?.textContent).toContain("Opens LinkedIn in a new tab.");
-    expect(document.activeElement).toBe(links[0]);
+    expect(menu.closest(".find-people-wrap")?.textContent).toContain("Opens in a new tab.");
+    expect(document.activeElement).toBe(within(menu).getAllByRole("menuitem")[0]);
   });
 
-  it("arrow keys move; Escape closes and returns focus", async () => {
+  it("without it: 'Find the company on LinkedIn' (a company search) instead of a people search", async () => {
     const user = userEvent.setup();
     renderSection([]);
+    await user.click(screen.getByRole("button", { name: "Find people" }));
+    const menu = screen.getByRole("menu", { name: "Find people" });
+    expect(groups(menu)[0]).toEqual(["LinkedIn", ["Find the company on LinkedIn"]]);
+    expect(href(menu, "Find the company on LinkedIn", "LinkedIn")).toBe("https://www.linkedin.com/search/results/companies/?keywords=Acme%20%26%20Sons");
+  });
+
+  it("Alumni from your school (Settings) only when a school is set", async () => {
+    const user = userEvent.setup();
+    renderSection([], "Sam Rivera", {}, "State University");
+    await user.click(screen.getByRole("button", { name: "Find people" }));
+    const menu = screen.getByRole("menu", { name: "Find people" });
+    const alumni = await within(menu).findByRole("menuitem", { name: "Alumni from State University" });
+    expect(new URL(alumni.getAttribute("href")!).searchParams.get("q")).toBe('site:linkedin.com/in "State University" "Acme & Sons"');
+  });
+
+  it("arrow keys move across both groups; Escape closes and returns focus", async () => {
+    const user = userEvent.setup();
+    renderSection([], "Sam Rivera", { linkedinCompanyUrl: PAGE });
     const button = screen.getByRole("button", { name: "Find people" });
     await user.click(button);
     await user.keyboard("{ArrowDown}");
     expect(document.activeElement?.textContent).toBe("University recruiters");
     await user.keyboard("{ArrowUp}{ArrowUp}");
-    expect(document.activeElement?.textContent).toBe("Hiring managers");
+    expect(document.activeElement?.textContent).toBe("People in this role");
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).toBeNull();
     expect(document.activeElement).toBe(button);
@@ -155,7 +180,7 @@ describe("Find people", () => {
     const sheet = await screen.findByRole("dialog", { name: "Find people" });
     expect(sheet.classList.contains("bottom-sheet")).toBe(true);
     expect(within(sheet).getAllByRole("menuitem")).toHaveLength(4);
-    expect(sheet.textContent).toContain("Opens LinkedIn in a new tab.");
+    expect(sheet.textContent).toContain("Opens in a new tab.");
   });
 });
 

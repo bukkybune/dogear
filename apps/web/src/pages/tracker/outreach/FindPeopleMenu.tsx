@@ -1,24 +1,36 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
-import { PEOPLE_SEARCH_KINDS, peopleSearchUrl, type PeopleSearchKind } from "@dogear/shared";
+import { findPeopleLinks } from "@dogear/shared";
 import { BottomSheet } from "../../../components/BottomSheet";
+import { useMe } from "../../../lib/me";
 import { useLayoutSize } from "../../../lib/breakpoints";
 import { menuAlign, type MenuAlign } from "../../../lib/menu-placement";
 
-// "Find people": LinkedIn people searches for this job, opened in a new tab.
-// Dogear never reads the results. The flipping menu panel on tablet and
-// desktop, the bottom sheet on phone. Arrow keys move, Enter opens a search,
+// "Find people": searches for this job, opened in a new tab, in two groups.
+// LinkedIn: the company's People tab with a keyword when its LinkedIn page is
+// known, else "Find the company on LinkedIn". Google: public LinkedIn
+// profiles, plus Alumni when a school is set in Settings. Dogear never reads
+// the results. The flipping menu panel on tablet and desktop, the bottom
+// sheet on phone. Arrow keys move across both groups, Enter opens a search,
 // Escape closes (focus returns to the button).
 
-const KIND_LABELS: Record<PeopleSearchKind, string> = {
-  recruiters: "Recruiters",
-  university_recruiters: "University recruiters",
-  team: "People on the team",
-  hiring_managers: "Hiring managers",
-};
-const HELP = "Opens LinkedIn in a new tab.";
+const HELP = "Opens in a new tab.";
 
-export function FindPeopleMenu({ company, roleTitle }: { company: string; roleTitle: string }) {
+export function FindPeopleMenu({
+  company,
+  roleTitle,
+  linkedinCompanyUrl,
+}: {
+  company: string;
+  roleTitle: string;
+  linkedinCompanyUrl: string | null;
+}) {
   const phone = useLayoutSize() === "phone";
+  const school = useMe().data?.profile?.school ?? null;
+  const links = findPeopleLinks({ company, roleTitle, linkedinCompanyUrl }, school);
+  const groups = [
+    { name: "LinkedIn", links: links.linkedin },
+    { name: "Google", links: links.google },
+  ];
   const [open, setOpen] = useState(false);
   const [align, setAlign] = useState<MenuAlign>("start");
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -74,19 +86,29 @@ export function FindPeopleMenu({ company, roleTitle }: { company: string; roleTi
       className={phone ? "find-people-list find-people-list--sheet" : "find-people-list"}
       onKeyDown={onMenuKeyDown}
     >
-      {PEOPLE_SEARCH_KINDS.map((kind) => (
-        <li key={kind} role="none">
-          <a
-            role="menuitem"
-            tabIndex={-1}
-            className="find-people-item"
-            href={peopleSearchUrl(kind, { company, roleTitle })}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={afterOpen}
-          >
-            {KIND_LABELS[kind]}
-          </a>
+      {groups.map((group) => (
+        <li key={group.name} role="none" className="find-people-group">
+          {/* The visible group name; the group itself carries it for screen readers. */}
+          <span className="find-people-group-name" aria-hidden="true">
+            {group.name}
+          </span>
+          <ul role="group" aria-label={group.name}>
+            {group.links.map((link) => (
+              <li key={link.key} role="none">
+                <a
+                  role="menuitem"
+                  tabIndex={-1}
+                  className="find-people-item"
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={afterOpen}
+                >
+                  {link.label}
+                </a>
+              </li>
+            ))}
+          </ul>
         </li>
       ))}
     </ul>

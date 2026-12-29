@@ -31,6 +31,7 @@ function job(overrides: Partial<ApplicationListItem> = {}): ApplicationListItem 
     optFit: "unknown",
     sponsorship: "unknown",
     workAuthNote: null,
+    linkedinCompanyUrl: null,
     notes: null,
     createdAt: daysAgo(1),
     updatedAt: daysAgo(1),

@@ -1,0 +1,4 @@
+ALTER TABLE "applications" ADD COLUMN "linkedin_company_url" text;--> statement-breakpoint
+ALTER TABLE "profiles" ADD COLUMN "school" text;--> statement-breakpoint
+ALTER TABLE "applications" ADD CONSTRAINT "applications_linkedin_company_url_shape" CHECK ("applications"."linkedin_company_url" is null or ("applications"."linkedin_company_url" like 'https://www.linkedin.com/company/%' and char_length("applications"."linkedin_company_url") <= 2048));--> statement-breakpoint
+ALTER TABLE "profiles" ADD CONSTRAINT "profiles_school_length" CHECK ("profiles"."school" is null or char_length("profiles"."school") <= 100);

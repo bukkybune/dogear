@@ -73,6 +73,7 @@ const applicationColumns = {
   optFit: applications.optFit,
   sponsorship: applications.sponsorship,
   workAuthNote: applications.workAuthNote,
+  linkedinCompanyUrl: applications.linkedinCompanyUrl,
   notes: applications.notes,
   createdAt: applications.createdAt,
   updatedAt: applications.updatedAt,
@@ -98,6 +99,7 @@ export async function createApplication(db: Db, userId: string, input: CreateInp
         ...(input.optFit && { optFit: input.optFit }),
         ...(input.sponsorship && { sponsorship: input.sponsorship }),
         workAuthNote: input.workAuthNote ?? null,
+        linkedinCompanyUrl: input.linkedinCompanyUrl ?? null,
       })
       .returning(applicationColumns);
     if (!application) throw new Error("Insert returned no row");
@@ -299,6 +301,7 @@ export async function updateApplication(db: Db, userId: string, id: string, inpu
     ...(input.optFit !== undefined && { optFit: input.optFit }),
     ...(input.sponsorship !== undefined && { sponsorship: input.sponsorship }),
     ...(input.workAuthNote !== undefined && { workAuthNote: input.workAuthNote }),
+    ...(input.linkedinCompanyUrl !== undefined && { linkedinCompanyUrl: input.linkedinCompanyUrl }),
   };
   const [row] = await db
     .update(applications)

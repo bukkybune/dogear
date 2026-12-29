@@ -40,6 +40,7 @@ const base: ApplicationWithTimeline = {
   optFit: "unknown",
   sponsorship: "unknown",
   workAuthNote: null,
+  linkedinCompanyUrl: null,
   notes: null,
   createdAt: "2026-12-20T10:00:00.000Z",
   updatedAt: "2026-12-20T10:00:00.000Z",
@@ -191,7 +192,7 @@ describe("Details: work authorization fit", () => {
     expect(within(details()).queryByText("Open to OPT or STEM OPT?")).toBeNull();
     fireEvent.click(within(details()).getByRole("button", { name: "Edit" }));
     expect(within(details()).queryByRole("group", { name: "Work authorization fit" })).toBeNull();
-    fireEvent.change(within(details()).getByLabelText(/Company/), { target: { value: "Acme Labs" } });
+    fireEvent.change(within(details()).getByLabelText(/^Company(?! LinkedIn)/), { target: { value: "Acme Labs" } });
     fireEvent.click(within(details()).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(mocked.updateApplication).toHaveBeenCalledWith("job1", { company: "Acme Labs" }));
   });
@@ -201,5 +202,45 @@ describe("Details: work authorization fit", () => {
     await screen.findByRole("heading", { name: "Details" });
     await within(details()).findByText("Work authorization fit");
     expect(details().textContent).not.toMatch(/sponsors visas|accepts OPT|deadline/i);
+  });
+});
+
+// Fix round 1 (Find people): the company's LinkedIn page, pasted in Edit.
+describe("Details: company LinkedIn page", () => {
+  it("shows it as a link (new tab) after the job link, or None", async () => {
+    renderDrawer({ linkedinCompanyUrl: "https://www.linkedin.com/company/acme/" });
+    await screen.findByRole("heading", { name: "Details" });
+    const link = await within(details()).findByRole("link", { name: "linkedin.com/company/acme" });
+    expect(link.getAttribute("href")).toBe("https://www.linkedin.com/company/acme/");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    const terms = [...details().querySelectorAll("dt")].map((d) => d.textContent);
+    expect(terms.indexOf("Company LinkedIn page")).toBe(terms.indexOf("Job link") + 1);
+    cleanup();
+    renderDrawer();
+    await screen.findByRole("heading", { name: "Details" });
+    expect(dd("Company LinkedIn page")).toBe("None");
+  });
+
+  it("edit: a pasted company page is saved; anything else is refused with a plain message", async () => {
+    renderDrawer();
+    await openEdit();
+    const input = within(details()).getByLabelText(/^Company LinkedIn page/) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "https://www.linkedin.com/in/someone/" } });
+    fireEvent.click(within(details()).getByRole("button", { name: "Save" }));
+    expect(await within(details()).findByText("Use the company's LinkedIn page, like https://www.linkedin.com/company/acme.")).toBeTruthy();
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    expect(mocked.updateApplication).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: " https://linkedin.com/company/acme/jobs/ " } });
+    fireEvent.click(within(details()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocked.updateApplication).toHaveBeenCalledWith("job1", { linkedinCompanyUrl: "https://www.linkedin.com/company/acme/" }));
+  });
+
+  it("emptying it sends null", async () => {
+    renderDrawer({ linkedinCompanyUrl: "https://www.linkedin.com/company/acme/" });
+    await openEdit();
+    fireEvent.change(within(details()).getByLabelText(/^Company LinkedIn page/), { target: { value: "" } });
+    fireEvent.click(within(details()).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocked.updateApplication).toHaveBeenCalledWith("job1", { linkedinCompanyUrl: null }));
   });
 });

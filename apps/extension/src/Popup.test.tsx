@@ -23,6 +23,7 @@ const application = (over: Partial<Application> = {}): Application => ({
   optFit: "unknown",
   sponsorship: "unknown",
   workAuthNote: null,
+  linkedinCompanyUrl: null,
   notes: null,
   createdAt: "2026-12-20T10:00:00.000Z",
   updatedAt: "2026-12-20T10:00:00.000Z",
@@ -41,6 +42,7 @@ function setup({
     company: string;
     titleSuggestions?: string[];
     companySuggestions?: string[];
+    companyPageUrl?: string | null;
   },
   match = null as null | { kind: "link" | "similar"; application: Application },
   routes = {} as Record<string, Route>,
@@ -65,7 +67,7 @@ function setup({
     signOut: vi.fn(async () => {
       session = false;
     }),
-    readPage: vi.fn(async () => ({ titleSuggestions: [], companySuggestions: [], ...page })),
+    readPage: vi.fn(async () => ({ titleSuggestions: [], companySuggestions: [], companyPageUrl: null, ...page })),
     rememberCompany: vi.fn(async () => undefined),
     request: vi.fn(async (path: string, options: { method?: string; body?: unknown } = {}) => {
       const call = { path, method: options.method ?? "GET", body: options.body };
@@ -697,5 +699,26 @@ describe("Is this one of your saved jobs? (a page that is not recognized)", () =
     await screen.findByRole("region", PICKER);
     expect(calls[0]!.body).toEqual({ url: "https://acme.wd1.myworkdayjobs.com/en-US/careers/job/Backend-Engineer_R1/apply", company: "Acme", roleTitle: "Backend Engineer" });
     expect(calls[1]!.body).toBeUndefined();
+  });
+});
+
+describe("the company's LinkedIn page (Find people)", () => {
+  it("is sent with a new job when the page had one", async () => {
+    const { user, calls } = setup({
+      page: { url: LI, title: "Data Analyst", company: "Acme", companyPageUrl: "https://www.linkedin.com/company/acme/" },
+      routes: { "POST /applications": () => application() },
+    });
+    await user.click(await screen.findByRole("button", { name: "Save job" }));
+    await screen.findByRole("heading", { name: "Saved" });
+    expect((calls.find((c) => c.method === "POST" && c.path === "/applications")!.body as Record<string, unknown>).linkedinCompanyUrl).toBe(
+      "https://www.linkedin.com/company/acme/",
+    );
+  });
+
+  it("is not sent when there is none", async () => {
+    const { user, calls } = setup({ page: { url: LI, title: "Data Analyst", company: "Acme" }, routes: { "POST /applications": () => application() } });
+    await user.click(await screen.findByRole("button", { name: "Save job" }));
+    await screen.findByRole("heading", { name: "Saved" });
+    expect(Object.keys(calls.find((c) => c.method === "POST" && c.path === "/applications")!.body as object)).not.toContain("linkedinCompanyUrl");
   });
 });

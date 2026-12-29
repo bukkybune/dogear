@@ -1,9 +1,9 @@
 import { useEffect, useId, useState, type SubmitEvent } from "react";
-import { MY_NAME_MAX, updateMeSchema } from "@dogear/shared";
+import { MY_NAME_MAX, SCHOOL_MAX, updateMeSchema } from "@dogear/shared";
 import { Field, toFieldErrors } from "../components/Field";
 import { PageHeader } from "../layout/PageHeader";
 import { useAuthorization } from "../lib/authorization";
-import { useMe, useSetAuthorizationEnabled, useSetMyName } from "../lib/me";
+import { useMe, useSetAuthorizationEnabled, useSetMyName, useSetMySchool } from "../lib/me";
 import { useToast } from "../lib/toast";
 import { FormError } from "./FormError";
 import { DeleteAllDialog } from "./authorization/Dialogs";
@@ -37,7 +37,7 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" />
 
-      <YourNameSection savedName={me.data?.profile?.name ?? null} loaded={me.isSuccess} />
+      <YourNameSection savedName={me.data?.profile?.name ?? null} savedSchool={me.data?.profile?.school ?? null} loaded={me.isSuccess} />
 
       <section className="panel settings-section" aria-labelledby="settings-modules">
         <h2 id="settings-modules">Modules</h2>
@@ -103,7 +103,7 @@ export function SettingsPage() {
 }
 
 // "Your name": Outreach message templates sign off with it. Empty clears it.
-function YourNameSection({ savedName, loaded }: { savedName: string | null; loaded: boolean }) {
+function YourNameSection({ savedName, savedSchool, loaded }: { savedName: string | null; savedSchool: string | null; loaded: boolean }) {
   const save = useSetMyName();
   const [name, setName] = useState(savedName ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -152,6 +152,57 @@ function YourNameSection({ savedName, loaded }: { savedName: string | null; load
           </span>
         </div>
       </form>
+      <SchoolForm savedSchool={savedSchool} loaded={loaded} />
     </section>
+  );
+}
+
+// "School": Find people's Alumni search (a Google search with the school and
+// the company). Optional; empty clears it.
+function SchoolForm({ savedSchool, loaded }: { savedSchool: string | null; loaded: boolean }) {
+  const save = useSetMySchool();
+  const [school, setSchool] = useState(savedSchool ?? "");
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (loaded) setSchool(savedSchool ?? "");
+  }, [loaded, savedSchool]);
+
+  async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setSaved(false);
+    const check = updateMeSchema.safeParse({ school });
+    if (!check.success) return setError(toFieldErrors(check.error.issues).school ?? "Check the school.");
+    try {
+      await save.mutateAsync(check.data.school ?? null);
+      setSaved(true);
+    } catch (e) {
+      setError(`Could not save that. ${e instanceof Error ? e.message : ""}`.trim());
+    }
+  }
+
+  return (
+    <form className="settings-name" onSubmit={handleSubmit} noValidate>
+      <Field label="School" hint="Optional" error={error ?? undefined}>
+        <input
+          maxLength={SCHOOL_MAX + 20}
+          autoComplete="organization"
+          value={school}
+          onChange={(e) => {
+            setSchool(e.target.value);
+            setSaved(false);
+          }}
+        />
+      </Field>
+      <div className="settings-name-actions">
+        <button type="submit" className="button-secondary" aria-label="Save school" disabled={save.isPending}>
+          {save.isPending ? "Saving…" : "Save"}
+        </button>
+        <span role="status" className="settings-saved">
+          {saved ? "Saved." : ""}
+        </span>
+      </div>
+    </form>
   );
 }

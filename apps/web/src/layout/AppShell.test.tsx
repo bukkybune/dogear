@@ -29,7 +29,7 @@ beforeEach(() => {
     async (): Promise<MeResponse> => ({
       id: "u",
       email: "test@example.com",
-      profile: { name: null, targetRoles: [], authorizationEnabled: enabled, createdAt: "2026-12-01T00:00:00.000Z" },
+      profile: { name: null, school: null, targetRoles: [], authorizationEnabled: enabled, createdAt: "2026-12-01T00:00:00.000Z" },
     }),
   );
   mocked.getAuthorization.mockImplementation(async (): Promise<AuthorizationResponse> => ({ enabled, setup: null, periods: [] }));
@@ -70,7 +70,7 @@ describe("sidebar", () => {
   });
 
   it("never flashes the link before /me answers", async () => {
-    mocked.getMe.mockImplementation(() => new Promise((resolve) => (release = () => resolve({ id: "u", email: null, profile: { name: null, targetRoles: [], authorizationEnabled: false, createdAt: "" } }))));
+    mocked.getMe.mockImplementation(() => new Promise((resolve) => (release = () => resolve({ id: "u", email: null, profile: { name: null, school: null, targetRoles: [], authorizationEnabled: false, createdAt: "" } }))));
     renderShell();
     expect(links()).toEqual(["Home", "Tracker", "Calendar", "Analytics", "Settings"]);
     release();

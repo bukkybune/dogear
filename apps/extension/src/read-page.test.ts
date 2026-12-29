@@ -28,7 +28,7 @@ describe("readJobPage: privacy and shape", () => {
       head: ld({ "@type": "JobPosting", title: "Backend Engineer", description: DESCRIPTION, hiringOrganization: { name: "Acme" } }),
     });
     const result = await read();
-    expect(Object.keys(result).sort()).toEqual(["company", "companySuggestions", "title", "titleSuggestions", "url"]);
+    expect(Object.keys(result).sort()).toEqual(["company", "companyPageUrl", "companySuggestions", "title", "titleSuggestions", "url"]);
     expect(result).toMatchObject({ title: "Backend Engineer", company: "Acme", url: BOARD });
     expect(JSON.stringify(result)).not.toContain("Secret team plans");
   });
@@ -325,6 +325,7 @@ const result = (over: Partial<PageRead> = {}): PageRead => ({
   company: "",
   titleSuggestions: [],
   companySuggestions: [],
+  companyPageUrl: "",
   ...over,
 });
 
@@ -332,11 +333,11 @@ describe("extractJob (in the popup)", () => {
   it("decodes entities and keeps suggestions only for an empty field", () => {
     expect(
       extractJob(result({ title: "R&amp;D Engineer", titleSuggestions: ["x"], companySuggestions: ["Acme", "Acme", "Beta"] }), "https://acme.example/1"),
-    ).toEqual({ url: "https://acme.example/1", title: "R&D Engineer", company: "", titleSuggestions: [], companySuggestions: ["Acme", "Beta"] });
+    ).toEqual({ url: "https://acme.example/1", title: "R&D Engineer", company: "", titleSuggestions: [], companySuggestions: ["Acme", "Beta"], companyPageUrl: null });
   });
 
   it("leaves everything empty when nothing is usable", () => {
-    expect(extractJob(null, "chrome://newtab/")).toEqual({ url: null, title: "", company: "", titleSuggestions: [], companySuggestions: [] });
+    expect(extractJob(null, "chrome://newtab/")).toEqual({ url: null, title: "", company: "", titleSuggestions: [], companySuggestions: [], companyPageUrl: null });
     expect(extractJob(result(), "https://acme.example/")).toMatchObject({ title: "", company: "" });
   });
 
@@ -354,5 +355,50 @@ describe("extractJob (in the popup)", () => {
     const out = extractJob(result({ title: "t".repeat(300), company: "c".repeat(300) }), "https://x.example/");
     expect(out.title).toHaveLength(200);
     expect(out.company).toHaveLength(200);
+  });
+});
+
+// Fix round 1 (Find people): on a LinkedIn job page the user is viewing, the
+// company's LinkedIn page link (only that link). Never on another site.
+describe("readJobPage: the company's LinkedIn page", () => {
+  const LI_JOB = "https://www.linkedin.com/jobs/view/4242/";
+  const posting = ld({ "@type": "JobPosting", title: "Data Analyst", hiringOrganization: { name: "Acme" } });
+  const readLi = (pageUrl = LI_JOB) => readJobPage({ platforms: JOB_PLATFORMS, pageUrl }) as Promise<PageRead>;
+
+  it("reads the company link on a LinkedIn job page", async () => {
+    page(`<main><h1>Data Analyst</h1><div class="top-card"><a href="https://www.linkedin.com/company/acme/life/">Acme</a></div></main>`, { head: posting });
+    expect((await readLi()).companyPageUrl).toBe("https://www.linkedin.com/company/acme/life/");
+  });
+
+  it("a relative link works too", async () => {
+    page(`<main><h1>Data Analyst</h1><a href="/company/acme/">Acme</a></main>`, { head: posting });
+    expect((await readLi()).companyPageUrl).toBe("https://www.linkedin.com/company/acme/");
+  });
+
+  it("with several companies on the page (a search list), the one named like the job's company", async () => {
+    page(
+      `<main><ul><li><a href="/company/globex/">Globex</a></li><li><a href="/company/initech/">Initech</a></li></ul>
+       <h1>Data Analyst</h1><a href="/company/acme-inc/">Acme</a></main>`,
+      { head: posting },
+    );
+    expect((await readLi("https://www.linkedin.com/jobs/search/?currentJobId=4242")).companyPageUrl).toBe("https://www.linkedin.com/company/acme-inc/");
+  });
+
+  it("when it cannot tell which company is the job's, nothing", async () => {
+    page(`<main><h1>Data Analyst</h1><a href="/company/globex/">Globex</a><a href="/company/initech/">Initech</a></main>`, { head: posting });
+    expect((await readLi()).companyPageUrl).toBe("");
+  });
+
+  it("never on another site, even with a LinkedIn company link on the page", async () => {
+    page(`<main><h1>Data Analyst</h1><a href="https://www.linkedin.com/company/acme/">Acme on LinkedIn</a></main>`, { head: posting });
+    expect((await readLi("https://careers.acme.example/jobs/1")).companyPageUrl).toBe("");
+  });
+
+  it("extractJob keeps only a real company page, normalized", () => {
+    const base = { url: LI_JOB, title: "Data Analyst", company: "Acme", titleSuggestions: [], companySuggestions: [] };
+    expect(extractJob({ ...base, companyPageUrl: "https://www.linkedin.com/company/acme/life/" }, LI_JOB).companyPageUrl).toBe("https://www.linkedin.com/company/acme/");
+    expect(extractJob({ ...base, companyPageUrl: "https://www.linkedin.com/in/someone/" }, LI_JOB).companyPageUrl).toBeNull();
+    expect(extractJob({ ...base, companyPageUrl: "" }, LI_JOB).companyPageUrl).toBeNull();
+    expect(extractJob(null, LI_JOB).companyPageUrl).toBeNull();
   });
 });

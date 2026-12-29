@@ -37,6 +37,7 @@ const job: ApplicationListItem = {
   optFit: "unknown",
   sponsorship: "unknown",
   workAuthNote: null,
+  linkedinCompanyUrl: null,
   notes: null,
   createdAt: "2026-12-10T12:00:00.000Z",
   updatedAt: "2026-12-10T12:00:00.000Z",

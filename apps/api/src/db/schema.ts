@@ -48,6 +48,8 @@ import {
   FIT_ANSWERS,
   WORK_AUTH_NOTE_MAX,
   JOB_EXTRA_URLS_MAX,
+  LINKEDIN_COMPANY_URL_MAX,
+  SCHOOL_MAX,
 } from "@dogear/shared";
 
 // Enum values come from packages/shared, so the database, zod validation,
@@ -89,11 +91,15 @@ export const profiles = pgTable("profiles", {
     .primaryKey()
     .references(() => authUsers.id, { onDelete: "cascade" }),
   name: text("name"),
+  // Migration 0012. "School" in Settings: Find people's Alumni search.
+  school: text("school"),
   targetRoles: text("target_roles").array().notNull().default([]),
   // The Authorization page shows for everyone until they choose "Not for me".
   authorizationEnabled: boolean("authorization_enabled").notNull().default(true),
   createdAt: createdAt(),
-}).enableRLS();
+}, (t) => [
+  check("profiles_school_length", sql`${t.school} is null or char_length(${t.school}) <= ${n(SCHOOL_MAX)}`),
+]).enableRLS();
 
 export const applications = pgTable(
   "applications",
@@ -122,6 +128,9 @@ export const applications = pgTable(
     // address or site), saved tidied; matched by canonical key. Never in the
     // Application shape. At most JOB_EXTRA_URLS_MAX (the API and a CHECK).
     extraUrls: text("extra_urls").array().notNull().default(sql`'{}'::text[]`),
+    // Migration 0012. The company's LinkedIn page (Find people), stored
+    // normalized by the API: https://www.linkedin.com/company/<slug>/.
+    linkedinCompanyUrl: text("linkedin_company_url"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -134,6 +143,10 @@ export const applications = pgTable(
       sql`${t.workAuthNote} is null or char_length(${t.workAuthNote}) <= ${n(WORK_AUTH_NOTE_MAX)}`,
     ),
     check("applications_extra_urls_max", sql`cardinality(${t.extraUrls}) <= ${n(JOB_EXTRA_URLS_MAX)}`),
+    check(
+      "applications_linkedin_company_url_shape",
+      sql`${t.linkedinCompanyUrl} is null or (${t.linkedinCompanyUrl} like 'https://www.linkedin.com/company/%' and char_length(${t.linkedinCompanyUrl}) <= ${n(LINKEDIN_COMPANY_URL_MAX)})`,
+    ),
   ],
 ).enableRLS();
 

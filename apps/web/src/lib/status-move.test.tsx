@@ -49,6 +49,7 @@ function listItem(status: ApplicationStatus): ApplicationListItem {
     optFit: "unknown",
     sponsorship: "unknown",
     workAuthNote: null,
+    linkedinCompanyUrl: null,
     notes: null,
     createdAt: applied.createdAt,
     updatedAt: applied.createdAt,

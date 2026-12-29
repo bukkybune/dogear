@@ -48,6 +48,7 @@ const job = (id: string, company: string, roleTitle: string, currentStatus: Appl
   optFit: "unknown",
   sponsorship: "unknown",
   workAuthNote: null,
+  linkedinCompanyUrl: null,
   notes: null,
   createdAt: inDays(-2),
   updatedAt: inDays(-2),

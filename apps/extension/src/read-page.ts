@@ -1,4 +1,4 @@
-import { tidyJobUrl } from "@dogear/shared";
+import { linkedInCompanyPage, tidyJobUrl } from "@dogear/shared";
 
 // Reading the job on the current tab, generically (no rules for one site).
 //
@@ -30,6 +30,9 @@ export type PageRead = {
   company: string;
   titleSuggestions: string[];
   companySuggestions: string[];
+  // On a LinkedIn job page only: the company's LinkedIn page link ("" when
+  // there is none or it is unclear). Only that link, nothing else.
+  companyPageUrl: string;
 };
 
 export type PageJob = {
@@ -38,6 +41,8 @@ export type PageJob = {
   company: string;
   titleSuggestions: string[];
   companySuggestions: string[];
+  // The company's LinkedIn page, normalized (Find people), or null.
+  companyPageUrl: string | null;
 };
 
 // A short list of job boards, hiring platforms and social networks. Used only
@@ -497,12 +502,43 @@ export async function readJobPage(options: ReadOptions): Promise<PageRead> {
     if (!gate && first && first.score >= 3 && (!second || first.score >= second.score * 1.5)) company = display(first);
     else for (const group of ranked.filter((g) => g.score >= 2).slice(0, 3)) companySuggestions.push(display(group));
 
+    // Find people: on a LinkedIn job page the user is viewing, the company's
+    // LinkedIn page link. A search page lists many companies, so the link
+    // whose text is the job's company wins; else the page's only company;
+    // else nothing. Never on another site.
+    let companyPageUrl = "";
+    let here: URL | null = null;
+    try {
+      here = new URL(options.pageUrl || location.href);
+    } catch {
+      here = null;
+    }
+    const onLinkedIn = (host: string) => /(^|\.)linkedin\.com$/i.test(host);
+    if (here && onLinkedIn(here.hostname) && here.pathname.startsWith("/jobs")) {
+      const pages: { href: string; slug: string; text: string }[] = [];
+      for (const anchor of Array.from(document.querySelectorAll<HTMLAnchorElement>("a[href*='/company/']"))) {
+        let link: URL;
+        try {
+          link = new URL(anchor.getAttribute("href") ?? "", here.href);
+        } catch {
+          continue;
+        }
+        const slug = /^\/company\/([^/?#]+)/.exec(link.pathname)?.[1];
+        if (!slug || !onLinkedIn(link.hostname)) continue;
+        pages.push({ href: link.href, slug: slug.toLowerCase(), text: fold(anchor.textContent ?? "") });
+      }
+      const only = (list: typeof pages) => (new Set(list.map((p) => p.slug)).size === 1 ? list[0]!.href : "");
+      const named = company ? pages.filter((p) => p.text === fold(company)) : [];
+      companyPageUrl = (named.length > 0 ? only(named) : only(pages)).slice(0, 2048);
+    }
+
     return {
       url: (options.pageUrl || location.href).slice(0, 2048),
       title: clip(title),
       company: clip(company),
       titleSuggestions: titleSuggestions.filter(Boolean).slice(0, 3).map((s) => clip(s)),
       companySuggestions: companySuggestions.slice(0, 3).map((s) => clip(s)),
+      companyPageUrl,
     };
   }
 
@@ -545,7 +581,7 @@ const originOf = (url: string) => {
   }
 };
 
-const EMPTY = { title: "", company: "", titleSuggestions: [], companySuggestions: [] };
+const EMPTY = { title: "", company: "", titleSuggestions: [], companySuggestions: [], companyPageUrl: null };
 
 // ownOrigins: Dogear's own web app. Its pages are never a job posting, so
 // they come back empty, with no link, like chrome:// pages.
@@ -563,5 +599,7 @@ export function extractJob(read: PageRead | null, tabUrl: string | null, ownOrig
     // Suggestions only for a field left empty.
     titleSuggestions: title ? [] : cleanList(read.titleSuggestions),
     companySuggestions: company ? [] : cleanList(read.companySuggestions),
+    // Only a real company page, normalized; anything else is dropped.
+    companyPageUrl: linkedInCompanyPage(typeof read.companyPageUrl === "string" ? read.companyPageUrl : null),
   };
 }

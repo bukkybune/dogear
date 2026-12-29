@@ -1,10 +1,9 @@
-// Find people: LinkedIn people-search addresses built from the job, with
-// Boolean AND / OR, quotes and parentheses. Dogear only opens them; it never
-// reads the results. No connection-level or company-id parameters.
+// Find people: addresses built from the job (the company's LinkedIn People
+// tab, a LinkedIn company search, Google searches of public profiles).
+// Dogear only opens them in a new tab; it never reads the results.
 import { describe, expect, it } from "vitest";
-import { isLinkedInJobPost, mainFieldWord, PEOPLE_SEARCH_KINDS, peopleSearchUrl, PEOPLE_SEARCH_VALUE_MAX, simplifyJobTitle } from "../index";
+import { findPeopleLinks, isLinkedInJobPost, linkedInCompanyPage, mainFieldWord, PEOPLE_SEARCH_VALUE_MAX, simplifyJobTitle } from "../index";
 
-const keywords = (url: string) => new URL(url).searchParams.get("keywords");
 const job = { company: "Acme", roleTitle: "Senior Software Engineer, Platform" };
 
 describe("simplifyJobTitle", () => {
@@ -40,61 +39,114 @@ describe("simplifyJobTitle", () => {
   });
 });
 
-describe("peopleSearchUrl", () => {
-  it("has four choices in menu order; University recruiters second", () => {
-    expect(PEOPLE_SEARCH_KINDS).toEqual(["recruiters", "university_recruiters", "team", "hiring_managers"]);
+// Fix round 1: no keyword-only LinkedIn people search any more. With the
+// company's LinkedIn page: its People tab with one keyword. Without it: a
+// LinkedIn company search to find the page. Google searches of public
+// profiles always; Alumni only with a school.
+describe("linkedInCompanyPage (the address stored on a job)", () => {
+  it.each([
+    ["https://www.linkedin.com/company/acme/", "https://www.linkedin.com/company/acme/"],
+    ["https://www.linkedin.com/company/acme", "https://www.linkedin.com/company/acme/"],
+    ["https://linkedin.com/company/acme-corp/people/?keywords=x", "https://www.linkedin.com/company/acme-corp/"],
+    ["http://uk.linkedin.com/company/acme/about/", "https://www.linkedin.com/company/acme/"],
+    ["  https://www.linkedin.com/company/acme/life/#x  ", "https://www.linkedin.com/company/acme/"],
+    ["https://www.linkedin.com/company/1234567/", "https://www.linkedin.com/company/1234567/"],
+    ["https://www.linkedin.com/company/caf%C3%A9-co/", "https://www.linkedin.com/company/caf%C3%A9-co/"],
+  ])("%s → %s", (raw, expected) => {
+    expect(linkedInCompanyPage(raw)).toBe(expected);
   });
 
-  it("builds Boolean searches with quotes and parentheses", () => {
-    expect(keywords(peopleSearchUrl("recruiters", job))).toBe('"Acme" AND recruiter AND ("Software Engineer" OR Software)');
-    expect(keywords(peopleSearchUrl("university_recruiters", job))).toBe(
-      '"Acme" AND ("university recruiter" OR "campus recruiter" OR "early careers" OR "talent acquisition")',
-    );
-    expect(keywords(peopleSearchUrl("team", job))).toBe('"Acme" AND "Software Engineer"');
-    expect(keywords(peopleSearchUrl("hiring_managers", job))).toBe('"Acme" AND (manager OR director OR "head of") AND Software');
+  it.each([
+    "https://www.linkedin.com/in/someone/",
+    "https://www.linkedin.com/school/state-university/",
+    "https://www.linkedin.com/company/",
+    "https://www.linkedin.com/jobs/view/1/",
+    "https://notlinkedin.com/company/acme/",
+    "https://linkedin.com.evil.com/company/acme/",
+    "https://www.linkedin.com/company/acme%22onmouseover/",
+    "javascript:alert(1)",
+    "ftp://www.linkedin.com/company/acme/",
+    "acme",
+    "",
+  ])("%s → null", (raw) => {
+    expect(linkedInCompanyPage(raw)).toBeNull();
+  });
+});
+
+describe("findPeopleLinks", () => {
+  const page = "https://www.linkedin.com/company/acme/";
+  const q = (url: string) => new URL(url).searchParams.get("q");
+  const kw = (url: string) => new URL(url).searchParams.get("keywords");
+
+  it("with the company page: the People tab with a keyword for each choice", () => {
+    const { linkedin } = findPeopleLinks({ ...job, linkedinCompanyUrl: page });
+    expect(linkedin.map((l) => l.label)).toEqual(["Recruiters", "University recruiters", "People on the team", "Hiring managers"]);
+    for (const link of linkedin) expect(link.url.startsWith("https://www.linkedin.com/company/acme/people/?keywords=")).toBe(true);
+    expect(linkedin.map((l) => kw(l.url))).toEqual(["recruiter", "university recruiter", "Software Engineer", "Software manager"]);
   });
 
-  it("a one-word title does not repeat itself in the OR", () => {
-    const nurse = { company: "Acme", roleTitle: "Senior Nurse" };
-    expect(keywords(peopleSearchUrl("recruiters", nurse))).toBe('"Acme" AND recruiter AND "Nurse"');
-    expect(keywords(peopleSearchUrl("hiring_managers", nurse))).toBe('"Acme" AND (manager OR director OR "head of") AND Nurse');
-  });
-
-  it("missing title: company plus the base words only, for every choice", () => {
-    for (const roleTitle of ["", null, "   "]) {
-      const noTitle = { company: "Acme", roleTitle };
-      expect(keywords(peopleSearchUrl("recruiters", noTitle))).toBe('"Acme" AND recruiter');
-      expect(keywords(peopleSearchUrl("university_recruiters", noTitle))).toBe(
-        '"Acme" AND ("university recruiter" OR "campus recruiter" OR "early careers" OR "talent acquisition")',
-      );
-      expect(keywords(peopleSearchUrl("team", noTitle))).toBe('"Acme"');
-      expect(keywords(peopleSearchUrl("hiring_managers", noTitle))).toBe('"Acme" AND (manager OR director OR "head of")');
+  it("without the company page: only 'Find the company on LinkedIn' (a company search), never a keyword people search", () => {
+    const { linkedin } = findPeopleLinks({ ...job, linkedinCompanyUrl: null });
+    expect(linkedin).toEqual([{ key: "company_search", label: "Find the company on LinkedIn", url: "https://www.linkedin.com/search/results/companies/?keywords=Acme" }]);
+    for (const withPage of [null, page]) {
+      const all = findPeopleLinks({ ...job, linkedinCompanyUrl: withPage }, "State University");
+      for (const link of [...all.linkedin, ...all.google]) expect(link.url).not.toContain("/search/results/people/");
     }
   });
 
-  it("encodes everything after keywords=, so nothing can start a new parameter", () => {
-    const url = peopleSearchUrl("team", { company: "AT&T Labs #1?", roleTitle: "C++ / C# Engineer (Remote)" });
-    expect(url.startsWith("https://www.linkedin.com/search/results/people/?keywords=")).toBe(true);
-    expect([...new URL(url).searchParams.keys()]).toEqual(["keywords"]);
-    expect(url.split("?keywords=")[1]).not.toMatch(/[ #&+"?()]/);
-    expect(keywords(url)).toBe('"AT&T Labs #1?" AND "C++ / C# Engineer"');
+  it("Google: recruiters, university recruiters and people in this role, as site:linkedin.com/in searches", () => {
+    const { google } = findPeopleLinks(job);
+    expect(google.map((l) => l.label)).toEqual(["Recruiters", "University recruiters", "People in this role"]);
+    for (const link of google) expect(link.url.startsWith("https://www.google.com/search?q=")).toBe(true);
+    expect(google.map((l) => q(l.url))).toEqual([
+      'site:linkedin.com/in "Acme" recruiter',
+      'site:linkedin.com/in "Acme" ("university recruiter" OR "campus recruiter")',
+      'site:linkedin.com/in "Acme" "Software Engineer"',
+    ]);
   });
 
-  it("drops quotes inside names, tidies spaces, cuts long values", () => {
-    expect(keywords(peopleSearchUrl("team", { company: ' The "Best"  Co ', roleTitle: 'Lead "Data" Analyst' }))).toBe('"The Best Co" AND "Data Analyst"');
-    const url = peopleSearchUrl("team", { company: "C".repeat(500), roleTitle: "T".repeat(500) });
-    expect(keywords(url)).toBe(`"${"C".repeat(PEOPLE_SEARCH_VALUE_MAX)}" AND "${"T".repeat(PEOPLE_SEARCH_VALUE_MAX)}"`);
+  it("Alumni only with a school: a Google search with the school and the company", () => {
+    expect(findPeopleLinks(job, null).google.some((l) => l.key === "alumni")).toBe(false);
+    expect(findPeopleLinks(job, "   ").google.some((l) => l.key === "alumni")).toBe(false);
+    const alumni = findPeopleLinks(job, "State University").google.find((l) => l.key === "alumni")!;
+    expect(alumni.label).toBe("Alumni from State University");
+    expect(q(alumni.url)).toBe('site:linkedin.com/in "State University" "Acme"');
   });
 
-  it("a field word that reads like an operator is quoted", () => {
-    expect(keywords(peopleSearchUrl("hiring_managers", { company: "Acme", roleTitle: "OR Nurse" }))).toBe('"Acme" AND (manager OR director OR "head of") AND "OR"');
+  it("without a title: no team, role or manager-field links; the rest stay", () => {
+    const { linkedin, google } = findPeopleLinks({ company: "Acme", roleTitle: "  ", linkedinCompanyUrl: page });
+    expect(linkedin.map((l) => [l.label, kw(l.url)])).toEqual([
+      ["Recruiters", "recruiter"],
+      ["University recruiters", "university recruiter"],
+      ["Hiring managers", "manager"],
+    ]);
+    expect(google.map((l) => l.label)).toEqual(["Recruiters", "University recruiters"]);
   });
 
-  it("adds no connection-level or company-id parameters", () => {
-    for (const kind of PEOPLE_SEARCH_KINDS) {
-      const url = peopleSearchUrl(kind, job);
-      expect(url).not.toMatch(/network|currentCompany|facet|origin/i);
+  it("encodes every value, so nothing can start a new parameter or break a phrase", () => {
+    const all = findPeopleLinks({ company: 'AT&T "Labs" #1?', roleTitle: "C++ / C# Engineer (Remote)", linkedinCompanyUrl: null }, "Ecole d'Art & Design");
+    const search = all.linkedin[0]!.url;
+    expect([...new URL(search).searchParams.keys()]).toEqual(["keywords"]);
+    expect(search.split("?keywords=")[1]).not.toMatch(/[ #&+"?()]/);
+    expect(kw(search)).toBe("AT&T Labs #1?");
+    for (const link of all.google) {
+      expect([...new URL(link.url).searchParams.keys()]).toEqual(["q"]);
+      expect(link.url.split("?q=")[1]).not.toMatch(/[ #&+"?()]/);
     }
+    expect(q(all.google[2]!.url)).toBe('site:linkedin.com/in "AT&T Labs #1?" "C++ / C# Engineer"');
+    expect(q(all.google.at(-1)!.url)).toBe('site:linkedin.com/in "Ecole d\'Art & Design" "AT&T Labs #1?"');
+    const team = findPeopleLinks({ company: "Acme", roleTitle: "C# & .NET Developer", linkedinCompanyUrl: page }).linkedin[2]!.url;
+    expect(kw(team)).toBe("C# & .NET Developer");
+    expect([...new URL(team).searchParams.keys()]).toEqual(["keywords"]);
+  });
+
+  it("a stored page that is not a company page is treated as unknown", () => {
+    expect(findPeopleLinks({ ...job, linkedinCompanyUrl: "https://www.linkedin.com/in/someone/" }).linkedin.map((l) => l.key)).toEqual(["company_search"]);
+  });
+
+  it("cuts long values to 100 characters", () => {
+    const { google } = findPeopleLinks({ company: "C".repeat(500), roleTitle: "Analyst" });
+    expect(q(google[0]!.url)).toBe(`site:linkedin.com/in "${"C".repeat(PEOPLE_SEARCH_VALUE_MAX)}" recruiter`);
   });
 });
 

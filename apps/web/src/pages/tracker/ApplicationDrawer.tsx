@@ -4,6 +4,7 @@ import {
   APPLICATION_SOURCES,
   APPLICATION_STATUSES,
   CLOSE_REASONS,
+  linkedInCompanyPage,
   updateApplicationSchema,
   updateEventSchema,
   updateStatusSchema,
@@ -183,6 +184,17 @@ function DetailsView({ application, showFit }: { application: ApplicationWithTim
             <span className="muted">None</span>
           )}
         </dd>
+        <dt>Company LinkedIn page</dt>
+        <dd>
+          {application.linkedinCompanyUrl ? (
+            // Stored normalized by the API (https://www.linkedin.com/company/<slug>/).
+            <a className="job-link" href={application.linkedinCompanyUrl} target="_blank" rel="noopener noreferrer">
+              {application.linkedinCompanyUrl.replace(/^https:\/\/www\./, "").replace(/\/$/, "")}
+            </a>
+          ) : (
+            <span className="muted">None</span>
+          )}
+        </dd>
         <dt>Source</dt>
         <dd>{application.source ? SOURCE_LABELS[application.source] : <span className="muted">Not set</span>}</dd>
         <dt>Follow up on</dt>
@@ -236,6 +248,7 @@ function EditDetailsForm({
     optFit: application.optFit,
     sponsorship: application.sponsorship,
     workAuthNote: application.workAuthNote ?? "",
+    linkedinCompanyUrl: application.linkedinCompanyUrl ?? "",
   });
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<string, string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -251,7 +264,8 @@ function EditDetailsForm({
       form.notes !== (application.notes ?? "") ||
       form.optFit !== application.optFit ||
       form.sponsorship !== application.sponsorship ||
-      form.workAuthNote !== (application.workAuthNote ?? ""),
+      form.workAuthNote !== (application.workAuthNote ?? "") ||
+      form.linkedinCompanyUrl !== (application.linkedinCompanyUrl ?? ""),
   );
 
   async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -278,6 +292,12 @@ function EditDetailsForm({
     if (next.nextFollowUpOn !== application.nextFollowUpOn) input.nextFollowUpOn = next.nextFollowUpOn;
     if (next.closesOn !== application.closesOn) input.closesOn = next.closesOn;
     if (next.notes !== application.notes) input.notes = next.notes;
+    // Compared normalized; anything that is not a company page goes to the
+    // schema check below, which explains what is expected.
+    const companyPage = form.linkedinCompanyUrl.trim();
+    const normalizedPage = companyPage ? linkedInCompanyPage(companyPage) : null;
+    if (companyPage && !normalizedPage) input.linkedinCompanyUrl = companyPage;
+    else if (normalizedPage !== application.linkedinCompanyUrl) input.linkedinCompanyUrl = normalizedPage;
     // The fit answers are only on the form while the module is shown.
     if (showFit) {
       if (form.optFit !== application.optFit) input.optFit = form.optFit;
@@ -311,6 +331,14 @@ function EditDetailsForm({
       </Field>
       <Field label="Job link" hint="Optional" error={fieldErrors.jobUrl} wide>
         <input type="url" placeholder="https://" value={form.jobUrl} onChange={(e) => set("jobUrl", e.target.value)} />
+      </Field>
+      <Field label="Company LinkedIn page" hint="Optional" error={fieldErrors.linkedinCompanyUrl} wide>
+        <input
+          type="url"
+          placeholder="https://www.linkedin.com/company/"
+          value={form.linkedinCompanyUrl}
+          onChange={(e) => set("linkedinCompanyUrl", e.target.value)}
+        />
       </Field>
       <Field label="Follow up on" hint="Optional" error={fieldErrors.nextFollowUpOn}>
         <input type="date" value={form.nextFollowUpOn} onChange={(e) => set("nextFollowUpOn", e.target.value)} />

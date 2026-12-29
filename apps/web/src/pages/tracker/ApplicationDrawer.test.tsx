@@ -34,6 +34,7 @@ const job: ApplicationWithTimeline = {
   optFit: "unknown",
   sponsorship: "unknown",
   workAuthNote: null,
+  linkedinCompanyUrl: null,
   notes: null,
   createdAt: "2026-12-20T10:00:00.000Z",
   updatedAt: "2026-12-20T10:00:00.000Z",
@@ -81,7 +82,7 @@ describe("the job drawer", () => {
 function renderDrawer(overrides: Partial<ApplicationWithTimeline> = {}) {
   const mockedApi = api as unknown as { getApplication: ReturnType<typeof vi.fn>; getMe: ReturnType<typeof vi.fn> };
   mockedApi.getApplication.mockResolvedValue({ ...structuredClone(job), ...overrides });
-  mockedApi.getMe.mockResolvedValue({ id: "u", email: null, profile: { name: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } });
+  mockedApi.getMe.mockResolvedValue({ id: "u", email: null, profile: { name: null, school: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } });
   const router = createMemoryRouter(
     [
       { path: "/tracker", element: <p>Tracker list</p> },
@@ -190,7 +191,7 @@ describe("opened from Home", () => {
   function renderFromHome(state: object | null) {
     const mockedApi = api as unknown as { getApplication: ReturnType<typeof vi.fn>; getMe: ReturnType<typeof vi.fn> };
     mockedApi.getApplication.mockResolvedValue(structuredClone(job));
-    mockedApi.getMe.mockResolvedValue({ id: "u", email: null, profile: { name: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } });
+    mockedApi.getMe.mockResolvedValue({ id: "u", email: null, profile: { name: null, school: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } });
     const router = createMemoryRouter(
       [
         { path: "/", element: <p>Home page</p> },
@@ -239,7 +240,7 @@ describe("opened from Home", () => {
 function renderWithPages(state: object | null) {
   const mockedApi = api as unknown as { getApplication: ReturnType<typeof vi.fn>; getMe: ReturnType<typeof vi.fn> };
   mockedApi.getApplication.mockResolvedValue(structuredClone(job));
-  mockedApi.getMe.mockResolvedValue({ id: "u", email: null, profile: { name: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } });
+  mockedApi.getMe.mockResolvedValue({ id: "u", email: null, profile: { name: null, school: null, targetRoles: [], authorizationEnabled: true, createdAt: "2026-12-01T00:00:00.000Z" } });
   const drawerPage = (
     <ToastProvider>
       <PendingDeleteProvider>
