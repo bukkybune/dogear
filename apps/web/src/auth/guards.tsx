@@ -1,4 +1,6 @@
 import { Navigate, Outlet } from "react-router";
+import { AppShell } from "../layout/AppShell";
+import { LandingPage } from "../pages/public/LandingPage";
 import { useAuth } from "./AuthProvider";
 
 function Loading() {
@@ -23,4 +25,13 @@ export function RedirectIfSignedIn() {
   if (auth.status === "loading") return <Loading />;
   if (auth.status === "signed_in") return <Navigate to="/" replace />;
   return <Outlet />;
+}
+
+// "/": the public landing page for a signed-out visitor; for a signed-in
+// user, the app shell with Home (unchanged). Needs no API call either way.
+export function HomeGate() {
+  const auth = useAuth();
+  if (auth.status === "loading") return <Loading />;
+  if (auth.status === "signed_out") return <LandingPage />;
+  return <AppShell />;
 }

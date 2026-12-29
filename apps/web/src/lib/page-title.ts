@@ -13,6 +13,8 @@ const TITLES: [prefix: string, title: string][] = [
   ["/forgot-password", "Forgot password"],
   ["/reset-password", "Reset password"],
   ["/account-deleted", "Account deleted"],
+  ["/privacy", "Privacy"],
+  ["/accessibility", "Accessibility"],
 ];
 
 export function pageTitle(pathname: string): string {
@@ -27,4 +29,25 @@ export function usePageTitle() {
   useEffect(() => {
     document.title = pageTitle(pathname);
   }, [pathname]);
+}
+
+// Public pages: their own title and meta description (the signed-out "/" is
+// the landing page, whose title is not "Home"). The description tag is in
+// index.html; it is put back to the default when the page goes away.
+export const DEFAULT_DESCRIPTION = "Dogear keeps your job applications, interviews, contacts and work authorization in one calm place.";
+
+export function usePageMeta(title: string, description: string) {
+  useEffect(() => {
+    document.title = title;
+    let tag = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (!tag) {
+      tag = document.createElement("meta");
+      tag.name = "description";
+      document.head.append(tag);
+    }
+    tag.content = description;
+    return () => {
+      tag.content = DEFAULT_DESCRIPTION;
+    };
+  }, [title, description]);
 }

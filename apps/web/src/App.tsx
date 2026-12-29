@@ -1,7 +1,7 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider, type RouteObject } from "react-router";
 import { AuthProvider } from "./auth/AuthProvider";
-import { RedirectIfSignedIn, RequireAuth } from "./auth/guards";
+import { HomeGate, RedirectIfSignedIn, RequireAuth } from "./auth/guards";
 import { AppShell } from "./layout/AppShell";
 import { AuthorizationPage } from "./pages/AuthorizationPage";
 import { CalendarPage } from "./pages/CalendarPage";
@@ -17,7 +17,8 @@ import { HomePage } from "./pages/HomePage";
 import { TrackerPage } from "./pages/TrackerPage";
 import { ApplicationDrawer } from "./pages/tracker/ApplicationDrawer";
 
-const router = createBrowserRouter([
+// Exported so tests can build the same routes in a memory router.
+export const routes: RouteObject[] = [
   {
     element: <RedirectIfSignedIn />,
     children: [
@@ -31,14 +32,14 @@ const router = createBrowserRouter([
   { path: "/reset-password", element: <ResetPasswordPage /> },
   // Public: shown right after "Delete my account", once the session is gone.
   { path: "/account-deleted", element: <AccountDeletedPage /> },
+  // "/": the landing page when signed out, Home in the app shell when signed in.
+  { path: "/", element: <HomeGate />, children: [{ index: true, element: <HomePage /> }] },
   {
     element: <RequireAuth />,
     children: [
       {
         element: <AppShell />,
         children: [
-          // No Home page yet: "/" goes to the Tracker.
-          { path: "/", element: <HomePage /> },
           {
             path: "/tracker",
             element: <TrackerPage />,
@@ -54,7 +55,9 @@ const router = createBrowserRouter([
     ],
   },
   { path: "*", element: <Navigate to="/" replace /> },
-]);
+];
+
+const router = createBrowserRouter(routes);
 
 export function App() {
   // QueryClientProvider wraps AuthProvider so sign-out can clear the cache.
