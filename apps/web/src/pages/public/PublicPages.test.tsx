@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The public pages: "/" (the landing page when signed out, Home when signed
-// in). They make no API calls, link to the right
+// in), /privacy and /accessibility. They make no API calls, link to the right
 // places, and their previews work with a mouse, a finger and the keyboard.
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -199,8 +199,55 @@ describe("the landing page", () => {
   });
 });
 
+describe("/privacy and /accessibility", () => {
+  it.each([
+    ["/privacy", "Privacy", "Privacy · Dogear"],
+    ["/accessibility", "Accessibility", "Accessibility · Dogear"],
+  ])("%s renders signed out (and signed in), with the date, the contact link and no API call", async (path, heading, title) => {
+    for (const state of [{ status: "signed_out" }, { status: "signed_in", session: { user: {} } }]) {
+      auth.state = state;
+      renderAt(path);
+      expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeTruthy();
+      expect(document.body.textContent).toContain("Last updated: December 29, 2026");
+      expect(screen.getAllByRole("link", { name: "hello@dogearapp.app" })[0]!.getAttribute("href")).toBe("mailto:hello@dogearapp.app");
+      expect(document.title).toBe(title);
+      expect(document.querySelector('meta[name="description"]')?.getAttribute("content")?.length).toBeGreaterThan(20);
+      expect(screen.queryByTestId("app-shell")).toBeNull();
+      noStyle();
+      cleanup();
+    }
+    noApi();
+  });
+
+  it("privacy makes no claims it cannot back up", async () => {
+    renderAt("/privacy");
+    const text = (await screen.findByRole("main")).textContent ?? "";
+    expect(text).not.toMatch(/GDPR|certif|compliant|100%|free|deadline|salary/i);
+    expect(text).toContain("Exa");
+    expect(text).toContain("Delete my account");
+    expect(text).toContain("not sold and not shared for advertising");
+  });
+
+  it("accessibility states the target, its limits and how to report, with no promised response time", async () => {
+    renderAt("/accessibility");
+    const text = (await screen.findByRole("main")).textContent ?? "";
+    expect(text).toContain("WCAG) 2.1 at Level AA");
+    expect(text).toContain("VoiceOver");
+    expect(text).not.toMatch(/within \d|business days|respond|deadline/i);
+  });
+});
+
+describe("the auth screens link to the public pages", () => {
+  it.each(["/login", "/signup"])("%s has small Privacy and Accessibility links", async (path) => {
+    renderAt(path);
+    const legal = (await screen.findByRole("link", { name: "Privacy" })).closest("p")!;
+    expect(legal.className).toBe("auth-legal");
+    expect(within(legal).getByRole("link", { name: "Accessibility" }).getAttribute("href")).toBe("/accessibility");
+  });
+});
+
 describe("source checks", () => {
-  const files = ["pages/public/LandingPage.tsx", "pages/public/PublicChrome.tsx", "lib/landing.ts"].map(
+  const files = ["pages/public/LandingPage.tsx", "pages/public/PrivacyPage.tsx", "pages/public/AccessibilityPage.tsx", "pages/public/PublicChrome.tsx", "lib/landing.ts"].map(
     (f) => [f, readFileSync(`${process.cwd()}/src/${f}`, "utf8")] as const,
   );
   it.each(files)("%s has no inline style attribute and never says deadline", (_f, source) => {

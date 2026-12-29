@@ -218,7 +218,23 @@ a {
   min-height: 100vh;
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: 12px;
   padding: 24px;
+}
+
+/* Small Privacy and Accessibility links under the auth card. */
+.auth-legal {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.auth-legal a {
+  display: inline-block;
+  padding-block: 12px;
+  margin-block: -12px;
+  color: var(--text-muted);
 }
 
 .auth-card {

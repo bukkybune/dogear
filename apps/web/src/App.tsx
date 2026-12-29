@@ -12,6 +12,8 @@ import { LoginPage } from "./pages/LoginPage";
 import { ResetPasswordPage } from "./pages/ResetPasswordPage";
 import { SignUpPage } from "./pages/SignUpPage";
 import { AccountDeletedPage } from "./pages/AccountDeletedPage";
+import { AccessibilityPage } from "./pages/public/AccessibilityPage";
+import { PrivacyPage } from "./pages/public/PrivacyPage";
 import { AnalyticsPage } from "./pages/AnalyticsPage";
 import { HomePage } from "./pages/HomePage";
 import { TrackerPage } from "./pages/TrackerPage";
@@ -32,6 +34,9 @@ export const routes: RouteObject[] = [
   { path: "/reset-password", element: <ResetPasswordPage /> },
   // Public: shown right after "Delete my account", once the session is gone.
   { path: "/account-deleted", element: <AccountDeletedPage /> },
+  // Public pages, for everyone, signed in or not. No API calls.
+  { path: "/privacy", element: <PrivacyPage /> },
+  { path: "/accessibility", element: <AccessibilityPage /> },
   // "/": the landing page when signed out, Home in the app shell when signed in.
   { path: "/", element: <HomeGate />, children: [{ index: true, element: <HomePage /> }] },
   {
