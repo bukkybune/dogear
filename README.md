@@ -84,3 +84,109 @@ The API tests create and delete data for test users 2 and 3 in the local databas
 ### Not available locally
 
 Google sign-in is not configured in the local stack. The "Continue with Google" button fails locally, so test Google sign-in, and anything that depends on a Google account (such as deleting a Google-only account), on the hosted project. The local stack also has no custom email service or email confirmation.
+
+## Deploying
+
+The API runs on Render (free web service, `render.yaml`) and the web app on Cloudflare Pages. The database and sign-in stay on the hosted Supabase project, which is production: it holds real accounts.
+
+> **Never put production keys in a file on your laptop.** Not in `.env`, not in a script, not in a note. Production values live only in the Render and Cloudflare dashboards (and Supabase's). When a step below needs one in your terminal, paste it at a hidden prompt so it is neither shown nor saved in your shell history.
+
+### Order of steps
+
+1. **Migrate the production database** (below). Do it before the first deploy, and again before deploying any commit that adds a migration.
+2. **Render: the API.** Dashboard → New → Blueprint → pick this repository. Render reads `render.yaml` and asks for the variables marked `sync: false` (table below). Use the Pages address you plan to use (for example `https://dogear.pages.dev`) as `WEB_ORIGINS`. Once deployed, note the service's address (for example `https://dogear-api.onrender.com`) and check `https://<it>/health/ready`.
+3. **Cloudflare Pages: the web app.** Workers & Pages → Create → Pages → connect this repository, with the settings and variables below (`VITE_API_URL` = the Render address).
+4. If the Pages address differs from the one you guessed in step 2, update `WEB_ORIGINS` on Render (saving restarts the service).
+5. **Supabase → Authentication → URL Configuration:** Site URL = the Pages address; add `https://<pages address>/**` to the redirect URLs. For Google sign-in, add the Pages address to the OAuth client's JavaScript origins (see the roadmap's "Before anyone else signs up").
+6. **Smoke test** (below).
+
+`render.yaml` sets `autoDeploy: false`: pushing to `main` does not deploy the API by itself. Deploy from the Render dashboard (Manual Deploy → Deploy latest commit), after any migration it needs. Cloudflare Pages builds every push to the production branch.
+
+### API on Render
+
+Build command (from the repo root, because the API needs `packages/shared`):
+
+```sh
+NODE_ENV=development npx --yes pnpm@11.29.1 install --frozen-lockfile --filter "@dogear/api..." && npx --yes pnpm@11.29.1 --filter @dogear/api build
+```
+
+Start command: `node apps/api/dist/server.js`. Health check: `/health/ready` (it runs one database query). `NODE_ENV=development` applies to the install only, so the build tools (devDependencies) are installed; the server runs with `NODE_ENV=production`.
+
+Every variable the API reads in production:
+
+| Variable | Where | Notes |
+|---|---|---|
+| `NODE_VERSION` | `render.yaml` (22.18.0) | Render's Node version |
+| `NODE_ENV` | `render.yaml` (`production`) | Turns on the startup checks; makes the test-only settings ignored |
+| `TRUST_PROXY` | `render.yaml` (`true`) | Required in production: client addresses come from Render's proxy |
+| `EXA_MONTHLY_LOOKUP_CAP` | `render.yaml` (400) | Suggest people: lookups per month, all users |
+| `PEOPLE_LOOKUP_LIMIT` | `render.yaml` (10) | Lookups per user per period |
+| `PEOPLE_LOOKUP_PERIOD_DAYS` | `render.yaml` (1) | The period, in days |
+| `SUPABASE_URL` | Render dashboard | `https://<project-ref>.supabase.co`. Required, https only |
+| `DATABASE_URL` | Render dashboard, **secret** | Required. Supabase → Connect → **Session pooler** (port 5432). Render's free plan has no IPv6, and the direct `db.<ref>.supabase.co` address is IPv6 only |
+| `SUPABASE_SERVICE_ROLE_KEY` | Render dashboard, **secret** | Required (Delete my account). Supabase → Project Settings → API Keys → secret key |
+| `WEB_ORIGINS` | Render dashboard | Required. The Pages address, https, no trailing slash. Comma-separated if there are several (a custom domain too) |
+| `EXA_API_KEY` | Render dashboard, **secret** | Optional. Empty: Suggest people is off and shows its fallback link |
+| `PORT` | set by Render | Not yours to set. The API listens on it, on `0.0.0.0` |
+
+Never set `PEOPLE_PROVIDER`, `RATE_LIMIT_MULTIPLIER` or `HOST` on Render. The first two are test only and ignored in production; the API logs one warning line if `RATE_LIMIT_MULTIPLIER` is set. If anything required is missing or wrong, the API stops at startup and the Render log lists the variable names (never their values).
+
+**Slow first request:** the free plan sleeps after about 15 minutes without traffic, and the next request can take about a minute while it starts. The web app shows "Waking things up, this can take up to a minute." at the top of the page after 4 seconds of waiting, retries for about a minute, and then loads normally.
+
+### Web app on Cloudflare Pages
+
+| Setting | Value |
+|---|---|
+| Framework preset | None |
+| Root directory | (empty: the repo root) |
+| Build command | `npx --yes pnpm@11.29.1 install --frozen-lockfile --filter "@dogear/web..." && npx --yes pnpm@11.29.1 --filter @dogear/web build` |
+| Build output directory | `apps/web/dist` |
+
+Variables (Settings → Variables and Secrets, Production). None of them is secret: `VITE_` values end up in the browser's JavaScript.
+
+| Variable | Value |
+|---|---|
+| `VITE_SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase → API Keys → publishable key |
+| `VITE_API_URL` | The Render address, e.g. `https://dogear-api.onrender.com` |
+| `NODE_VERSION` | `22.18.0` |
+| `SKIP_DEPENDENCY_INSTALL` | `1` (the build command installs only what the web app needs) |
+
+A production build refuses to run without `VITE_API_URL`, or with an `http://` address. It writes two files into `apps/web/dist` for Pages:
+
+- `_headers`: the Content Security Policy for every path, generated from the same values (scripts, styles and fonts only from the site itself; connections only to the site, `VITE_API_URL` and `VITE_SUPABASE_URL`; no framing), plus `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Strict-Transport-Security`, and a one-year cache for the hashed files in `/assets/`.
+- `_redirects`: deliberately without a catch-all rule. Pages already serves `index.html` for any path that is not a file (there is no top-level `404.html`), which covers `/privacy`, `/accessibility` and every app route. A `/* /index.html 200` rule would also catch `/assets/*.js`, because on Pages a rule wins over a real file.
+
+Preview deployments (other branches) get their own `*.pages.dev` addresses, which are not in `WEB_ORIGINS`, so they cannot call the API.
+
+To try the production build on your laptop: `pnpm --filter @dogear/web build` then `pnpm --filter @dogear/web preview` (http://localhost:4173, same CSP), with the `VITE_` values set in your shell for local or https test addresses, never production keys.
+
+### Migrations against production, on purpose
+
+Migrations never run on deploy. Run them from your terminal, after reviewing what is new in `apps/api/drizzle`:
+
+```sh
+cd apps/api
+read -rs DATABASE_URL     # paste the Session pooler URL, press Enter (nothing is shown)
+export DATABASE_URL
+pnpm db:migrate:production
+unset DATABASE_URL
+```
+
+`db:migrate:production` applies only the migrations not yet applied. It refuses to run without `DATABASE_URL`, or with a local database. It never falls back to the local env file, and it prints no part of the URL.
+
+### Smoke test
+
+After a deploy:
+
+```sh
+pnpm smoke https://dogear-api.onrender.com https://dogear.pages.dev
+```
+
+It is read-only and signed out (GET, HEAD and CORS preflight requests only; no keys needed), and prints pass or fail per check:
+
+- API: `/health` and `/health/ready`, and `/me` refused without a token;
+- CORS: a preflight from the web address is allowed, one from another origin is refused;
+- web: the security headers, the CSP's script and connect rules, `/`, `/privacy` and `/accessibility` return 200, an unknown path serves the app, no inline script, and the app's script is served as JavaScript.
+
+The first check waits up to 90 seconds in case the API is asleep. It exits 1 if anything fails.
