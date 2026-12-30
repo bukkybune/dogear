@@ -51,7 +51,7 @@ const sections: DocSection[] = [
             <strong>Charts and calendars.</strong> Charts come with a text summary, and every calendar day lists its items as text.
           </li>
         </ul>
-        <p>We check pages with automated accessibility tools and test them with the keyboard as we build them.</p>
+        <p>We check every page with automated accessibility tools and keyboard tests.</p>
       </>
     ),
   },

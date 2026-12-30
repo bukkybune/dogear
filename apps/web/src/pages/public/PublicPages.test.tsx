@@ -279,6 +279,8 @@ describe("/privacy and /accessibility", () => {
     expect(text).toContain("WCAG) 2.2 at Level AA");
     expect(text).toContain("VoiceOver");
     expect(text).toContain("We aim to reply within 5 business days.");
+    expect(text).toContain("We check every page with automated accessibility tools and keyboard tests.");
+    expect(text).not.toContain("as we build them");
     expect(text).not.toMatch(/fully|conforms|not tested|untested|sorry|unfortunately|deadline/i);
   });
 
@@ -340,6 +342,18 @@ describe("source checks", () => {
   it.each(files)("%s has no inline style attribute and never says deadline", (_f, source) => {
     expect(source).not.toMatch(/\bstyle=|\.style\.|setAttribute\(\s*["']style/);
     expect(source).not.toMatch(/deadline/i);
+  });
+
+  it("the closing band is the soft clay of the preview, with no dark blocks on the landing page", () => {
+    const css = readFileSync(`${process.cwd()}/src/styles/global.css`, "utf8");
+    const landing = css.slice(css.indexOf("/* --- Public pages: landing"));
+    const rule = (selector: string) => landing.slice(landing.indexOf(`\n${selector} {`), landing.indexOf("}", landing.indexOf(`\n${selector} {`)));
+    expect(rule(".landing-closing")).toContain("background: var(--landing-preview)");
+    expect(rule(".landing-closing h2")).toContain("color: var(--landing-ink)");
+    expect(rule(".landing-closing::after")).toContain("var(--page) 50%, var(--landing-fold) 50%");
+    // The only dark fill left is the pressed switch pill (a small control, like the app's Board | Table toggle).
+    const darkRules = [...landing.matchAll(/\n([^\n{}]+) \{[^}]*background(?:-color)?:\s*(?:#2b2118|var\(--landing-ink\)|var\(--landing-band\))/gi)].map((m) => m[1]);
+    expect(darkRules).toEqual(['.landing-switch-option[aria-pressed="true"]']);
   });
 
   it("reduced motion: the landing styles animate nothing, and transitions only when motion is allowed", () => {
