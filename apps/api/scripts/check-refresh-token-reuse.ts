@@ -2,14 +2,17 @@
 // replaced (refresh token rotation + reuse detection).
 //
 // Run from apps/api:  pnpm check:refresh-reuse
-// Needs SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (apps/api/.env), and
-// TEST_USER_2_EMAIL and TEST_USER_2_PASSWORD (apps/api/.env.test). Prints no secrets.
+// Needs the local stack (pnpm db:start): apps/api/.env.localdev and
+// .env.test.localdev. Refuses anything but the local stack. Prints no secrets.
+import { assertLocalTarget } from "./local-guard";
 
 function env(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set in apps/api/.env`);
+  if (!value) throw new Error(`${name} is not set in apps/api/.env.localdev`);
   return value;
 }
+
+assertLocalTarget(process.env, "the refresh token check");
 
 const base = env("SUPABASE_URL").replace(/\/$/, "");
 const apikey = env("SUPABASE_PUBLISHABLE_KEY");
