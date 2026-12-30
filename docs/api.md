@@ -4,6 +4,7 @@ Fastify app in `apps/api`. Request schemas and response types live in `packages/
 
 ## Basics
 - Dev: the API listens on `127.0.0.1:3000` and uses the local Supabase stack (`apps/api/.env.localdev`). `SUPABASE_URL` must be https, except http on `localhost` or `127.0.0.1`. The web app calls it through the Vite proxy at `/api/...` (the proxy strips `/api`).
+- Production (Render, `render.yaml`; README → Deploying): listens on `PORT` (set by the host) and `0.0.0.0` unless `HOST` is set. With `NODE_ENV=production` it refuses to start, listing the variable names (never values), unless `SUPABASE_URL` is https, `DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `WEB_ORIGINS` (https origins) are set, and `TRUST_PROXY=true`. The production web app calls the API at `VITE_API_URL` (cross-origin, allowed by `WEB_ORIGINS`). Migrations never run on deploy: `pnpm --filter @dogear/api db:migrate:production`, on purpose.
 - JSON in and out. Field names are camelCase.
 - Timestamps are ISO 8601 strings in UTC (`2026-12-10T15:00:00.000Z`). Input timestamps must include an offset (`Z` or `-05:00`).
 - Calendar days (`nextFollowUpOn`) are `YYYY-MM-DD` strings, never timestamps.

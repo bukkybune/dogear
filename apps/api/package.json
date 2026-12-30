@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:migrate:production": "node scripts/migrate-production.mjs",
     "check:refresh-reuse": "tsx --env-file=.env.localdev --env-file=.env.test.localdev scripts/check-refresh-token-reuse.ts",
     "check:rules": "tsx scripts/check-rules.ts",
     "dev:hosted": "tsx watch --env-file=.env src/server.ts"

@@ -3,8 +3,9 @@ import { defineConfig } from "drizzle-kit";
 
 // drizzle-kit does not read env files on its own. Only the local stack's file
 // (pnpm db:start writes it); never .env. A deliberate production migration
-// sets DATABASE_URL itself.
-if (existsSync(".env.localdev")) process.loadEnvFile(".env.localdev");
+// (scripts/migrate-production.mjs) sets DATABASE_URL itself and never reads
+// the local file, so a missing value cannot fall back to the local database.
+if (!process.env.DOGEAR_MIGRATE_PRODUCTION && existsSync(".env.localdev")) process.loadEnvFile(".env.localdev");
 
 export default defineConfig({
   dialect: "postgresql",

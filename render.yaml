@@ -1,0 +1,44 @@
+# Render blueprint: the Dogear API (apps/api) as one free web service.
+# No values for secrets here: every `sync: false` variable is typed into the
+# Render dashboard when the blueprint is first applied. See README → Deploying.
+# Migrations never run on deploy; they are a separate, deliberate step.
+services:
+  - type: web
+    name: dogear-api
+    runtime: node
+    plan: free
+    # The repo root, because the API depends on packages/shared.
+    rootDir: .
+    # NODE_ENV=development for the install only, so the build tools (tsup,
+    # devDependencies) are installed; the server itself runs in production.
+    # The filter installs only the API and packages/shared.
+    buildCommand: >-
+      NODE_ENV=development npx --yes pnpm@11.29.1 install --frozen-lockfile --filter "@dogear/api..."
+      && npx --yes pnpm@11.29.1 --filter @dogear/api build
+    startCommand: node apps/api/dist/server.js
+    healthCheckPath: /health/ready
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: 22.18.0
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "true"
+      - key: EXA_MONTHLY_LOOKUP_CAP
+        value: "400"
+      - key: PEOPLE_LOOKUP_LIMIT
+        value: "10"
+      - key: PEOPLE_LOOKUP_PERIOD_DAYS
+        value: "1"
+      # Secrets and per-environment values: set in the dashboard, never here.
+      - key: SUPABASE_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: WEB_ORIGINS
+        sync: false
+      - key: EXA_API_KEY
+        sync: false
