@@ -10,7 +10,11 @@ const schema = z.object({
   HOST: z.string().default("127.0.0.1"),
   SUPABASE_URL: z
     .url()
-    .refine((u) => u.startsWith("https://"), "must start with https://")
+    // https, or http for the local stack on this machine (pnpm db:start).
+    .refine(
+      (u) => u.startsWith("https://") || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(u),
+      "must start with https:// (http only for localhost)",
+    )
     .transform((u) => u.replace(/\/$/, "")),
   DATABASE_URL: z.string().min(1),
 });

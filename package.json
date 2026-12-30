@@ -10,6 +10,15 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "check:rules": "pnpm --filter @dogear/api check:rules"
+    "check:rules": "pnpm --filter @dogear/api check:rules",
+    "db:start": "node scripts/local-db.mjs start",
+    "db:stop": "node scripts/local-db.mjs stop",
+    "db:reset": "node scripts/local-db.mjs reset",
+    "db:status": "node scripts/local-db.mjs status",
+    "db:memory": "node scripts/local-db.mjs memory",
+    "dev:hosted": "pnpm --parallel --filter @dogear/api --filter @dogear/web dev:hosted"
+  },
+  "devDependencies": {
+    "supabase": "3.8.0"
   }
 }

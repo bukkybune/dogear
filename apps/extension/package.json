@@ -4,10 +4,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite build --watch",
+    "dev": "vite build --watch --mode localdev",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --mode localdev",
+    "build:local": "vite build --mode localdev"
   },
   "dependencies": {
     "@dogear/shared": "workspace:*",

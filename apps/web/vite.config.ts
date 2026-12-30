@@ -10,6 +10,12 @@ export default defineConfig(({ mode }) => {
   if (!supabaseUrl) {
     throw new Error("VITE_SUPABASE_URL is not set. Copy apps/web/.env.example to .env.");
   }
+  // `pnpm dev` runs in localdev mode: only the local stack, never a hosted project,
+  // even if a value comes through from .env. `pnpm dev:hosted` (mode "hosted")
+  // reads apps/web/.env, the hosted project: real data.
+  if (mode === "localdev" && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(supabaseUrl.replace(/\/$/, ""))) {
+    throw new Error("localdev mode: VITE_SUPABASE_URL must be the local stack (pnpm db:start writes apps/web/.env.localdev).");
+  }
 
   const securityHeaders = (cspMode: "production" | "development") => ({
     "Content-Security-Policy": buildCsp({ supabaseUrl, mode: cspMode }),

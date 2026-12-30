@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --mode localdev",
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --mode localdev",
+    "dev:hosted": "vite --mode hosted"
   },
   "dependencies": {
     "@atlaskit/pragmatic-drag-and-drop": "^4.0.1",

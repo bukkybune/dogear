@@ -1,8 +1,10 @@
 import { existsSync } from "node:fs";
 import { defineConfig } from "drizzle-kit";
 
-// drizzle-kit does not read .env on its own.
-if (existsSync(".env")) process.loadEnvFile(".env");
+// drizzle-kit does not read env files on its own. Only the local stack's file
+// (pnpm db:start writes it); never .env. A deliberate production migration
+// sets DATABASE_URL itself.
+if (existsSync(".env.localdev")) process.loadEnvFile(".env.localdev");
 
 export default defineConfig({
   dialect: "postgresql",

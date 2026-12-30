@@ -9,6 +9,11 @@ docs/*
 .env.*
 !.env.example
 !.env.*.example
+# The local stack's env files and signing key (pnpm db:start writes them)
+.env.localdev
+.env.test.localdev
+supabase/signing_keys.json
+supabase/.temp/
 
 # Dependencies and build output
 node_modules/

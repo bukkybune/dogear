@@ -10,6 +10,13 @@ export default defineConfig(({ mode }) => {
     if (!value) throw new Error(`${name} is not set. Copy apps/extension/.env.example to .env.`);
     return value;
   };
+  // localdev mode (pnpm dev, build:local): only the local stack and API.
+  if (mode === "localdev") {
+    const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?$/;
+    for (const name of ["VITE_SUPABASE_URL", "VITE_API_URL"]) {
+      if (!local.test(required(name))) throw new Error(`localdev mode: ${name} must be on this machine (pnpm db:start writes apps/extension/.env.localdev).`);
+    }
+  }
 
   // manifest.json is written at build time so its host permissions and CSP
   // name exactly the API and Supabase addresses in .env, and nothing else.
