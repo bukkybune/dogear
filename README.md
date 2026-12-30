@@ -81,6 +81,30 @@ The API tests create and delete data for test users 2 and 3 in the local databas
 
 `pnpm --filter @dogear/extension dev` (or `build:local`) builds `apps/extension/dist` against the local stack and API. Load that folder in Chrome (chrome://extensions, Developer mode, Load unpacked).
 
+### The extension: Chrome Web Store build
+
+```sh
+DOGEAR_API_URL=… DOGEAR_WEB_URL=… DOGEAR_SUPABASE_URL=… DOGEAR_SUPABASE_PUBLISHABLE_KEY=… \
+  pnpm --filter @dogear/extension build:store
+```
+
+| Variable | What to pass |
+|---|---|
+| `DOGEAR_API_URL` | The production API (the Render address), https, no path |
+| `DOGEAR_WEB_URL` | The web app (`https://dogearapp.app`), for "Open in Dogear" and the password links |
+| `DOGEAR_SUPABASE_URL` | `https://<project-ref>.supabase.co` |
+| `DOGEAR_SUPABASE_PUBLISHABLE_KEY` | The publishable key (public by design). Never the secret key: the build refuses it |
+
+All four end up inside the extension's files, so none of them may be secret. The build:
+
+- refuses a missing value, `http://`, this machine or a local network, and a secret key;
+- never reads the `.env` files;
+- checks that the built manifest's host permissions are exactly the API and Supabase;
+- checks that the bundle holds no secret key, local dev address or database URL;
+- writes `apps/extension/release/dogear-extension-<version>.zip` (git-ignored) and prints its files.
+
+The version comes from `apps/extension/package.json`. Store listing text: `apps/extension/STORE.md`. It uploads nothing: upload the zip yourself in the Chrome Web Store developer dashboard.
+
 ### Not available locally
 
 Google sign-in is not configured in the local stack. The "Continue with Google" button fails locally, so test Google sign-in, and anything that depends on a Google account (such as deleting a Google-only account), on the hosted project. The local stack also has no custom email service or email confirmation.

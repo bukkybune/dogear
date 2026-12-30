@@ -1,10 +1,18 @@
 /// <reference types="vitest/config" />
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { readFileSync } from "node:fs";
 import { buildManifest } from "./src/manifest.ts";
 
+const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, ".", "VITE_");
+  // store mode (pnpm build:store, scripts/build-store.mjs): the values come
+  // only from the command line; .env files are read from an empty folder the
+  // script creates, so the existing ones are never read.
+  const envDir = mode === "store" ? process.env.DOGEAR_STORE_ENV_DIR : ".";
+  if (!envDir) throw new Error("store mode runs only through pnpm build:store.");
+  const env = loadEnv(mode, envDir, "VITE_");
   const required = (name: string) => {
     const value = env[name];
     if (!value) throw new Error(`${name} is not set. Copy apps/extension/.env.example to .env.`);
@@ -24,12 +32,13 @@ export default defineConfig(({ mode }) => {
     name: "dogear-manifest",
     apply: "build",
     generateBundle() {
-      const json = buildManifest({ apiUrl: required("VITE_API_URL"), supabaseUrl: required("VITE_SUPABASE_URL") });
+      const json = buildManifest({ apiUrl: required("VITE_API_URL"), supabaseUrl: required("VITE_SUPABASE_URL"), version });
       this.emitFile({ type: "asset", fileName: "manifest.json", source: `${JSON.stringify(json, null, 2)}\n` });
     },
   });
 
   return {
+    envDir,
     plugins: [react(), manifest()],
     build: {
       outDir: "dist",

@@ -128,6 +128,16 @@ describe("state 4: not signed in", () => {
     expect(deps.openTab).toHaveBeenCalledWith("http://localhost:5173/forgot-password");
   });
 
+  it("an account made with Google is told how to set a password; new people can create an account", async () => {
+    const { user, deps } = setup({ signedIn: false });
+    const help = (await screen.findByText(/Signed up with Google\?/)).closest("p")!;
+    expect(help.textContent).toBe("Signed up with Google? Set a password in Dogear, then sign in here.");
+    await user.click(screen.getByRole("button", { name: "Set a password" }));
+    expect(deps.openTab).toHaveBeenCalledWith("http://localhost:5173/forgot-password");
+    await user.click(screen.getByRole("button", { name: "Create an account" }));
+    expect(deps.openTab).toHaveBeenCalledWith("http://localhost:5173/signup");
+  });
+
   it("an expired session (401 after the refresh) shows sign-in", async () => {
     setup({
       routes: {

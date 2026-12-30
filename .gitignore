@@ -35,3 +35,8 @@ pnpm-debug.log*
 
 # Saved third-party job pages for the extension's parser checks (never commit)
 apps/extension/test-pages/
+
+# Chrome Web Store zips (pnpm --filter @dogear/extension build:store)
+apps/extension/release/
+# Store screenshots (made locally with sample data)
+apps/extension/store-screenshots/

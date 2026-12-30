@@ -491,6 +491,21 @@ function SignIn({ deps, onSignedIn }: { deps: PopupDeps; onSignedIn: () => void 
           {busy ? "Signing in…" : "Sign in"}
         </button>
       </div>
+      {/* Google sign-in is not available here: an account made with Google
+          sets a password through the web app's reset flow, then signs in. */}
+      <p className="signin-help muted">
+        Signed up with Google?{" "}
+        <button type="button" className="inline-link" onClick={() => deps.openTab(`${deps.webUrl}/forgot-password`)}>
+          Set a password
+        </button>{" "}
+        in Dogear, then sign in here.
+      </p>
+      <p className="signin-help muted">
+        New to Dogear?{" "}
+        <button type="button" className="inline-link" onClick={() => deps.openTab(`${deps.webUrl}/signup`)}>
+          Create an account
+        </button>
+      </p>
     </form>
   );
 }

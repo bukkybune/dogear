@@ -5,11 +5,16 @@ import { buildManifest } from "./manifest";
 const manifest = buildManifest({
   apiUrl: "http://127.0.0.1:3000",
   supabaseUrl: "https://abcd.supabase.co",
+  version: "1.0.0",
 });
 
 describe("manifest", () => {
-  it("is Manifest V3", () => {
+  it("is Manifest V3, version from package.json, with a short description", () => {
     expect(manifest.manifest_version).toBe(3);
+    expect(manifest.version).toBe("1.0.0");
+    expect(JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version).toBe("1.0.0");
+    expect(manifest.name).toBe("Dogear");
+    expect(manifest.description.length).toBeLessThanOrEqual(132);
   });
 
   it("asks for exactly activeTab, scripting and storage", () => {

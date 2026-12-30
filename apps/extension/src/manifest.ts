@@ -1,4 +1,5 @@
-// The extension's manifest (Manifest V3), built from .env by vite.config.ts.
+// The extension's manifest (Manifest V3), built by vite.config.ts from the
+// build's API and Supabase addresses (.env, or the store build's values).
 // Kept as a function so a test can check the permissions exactly.
 
 // activeTab: read the current tab only after the user clicks the icon.
@@ -28,13 +29,13 @@ export function extensionCsp(apiOrigin: string, supabaseOrigin: string): string 
   ].join("; ");
 }
 
-export function buildManifest({ apiUrl, supabaseUrl }: { apiUrl: string; supabaseUrl: string }) {
+export function buildManifest({ apiUrl, supabaseUrl, version }: { apiUrl: string; supabaseUrl: string; version: string }) {
   const api = new URL(apiUrl).origin;
   const supabase = new URL(supabaseUrl).origin;
   return {
     manifest_version: 3,
     name: "Dogear",
-    version: "0.1.0",
+    version,
     description: "Save the job posting you are looking at to Dogear.",
     icons: ICONS,
     action: { default_title: "Save to Dogear", default_popup: "popup.html", default_icon: ICONS },

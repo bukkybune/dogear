@@ -542,6 +542,25 @@ button:disabled {
   margin: -8px 0 -8px -4px;
 }
 
+/* Help under the sign-in form, with links inside the sentence (inline text
+   links are exempt from the 44px rule). */
+.signin-help {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.inline-link {
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--clay);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
 /* No movement at all: only colors change. */
 /* "Is this one of your saved jobs?": a list of tappable jobs, a search box
    when there are more than 8, and Save as a new job under them. */
