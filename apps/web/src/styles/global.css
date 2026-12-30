@@ -7742,3 +7742,14 @@ input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]):
       border-color 150ms ease;
   }
 }
+
+/* "Waking things up": the hosted API's first request after it slept
+   (lib/api-waking.tsx). Straw on straw-text, like other calm notes; the
+   region stays in the page (empty) so the message is announced. */
+.waking-notice {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  color: var(--straw-text);
+  background: var(--straw);
+  border-radius: var(--radius-card);
+}

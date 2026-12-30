@@ -9,6 +9,7 @@ import { PendingDeleteProvider } from "../lib/pending-delete";
 import { readSidebarPref, writeSidebarPref, type SidebarPref } from "../lib/sidebar-pref";
 import { useSignOut } from "../lib/sign-out";
 import { ToastProvider } from "../lib/toast";
+import { WakingNotice } from "../lib/api-waking";
 import { NavIcon, type NavIconName } from "./NavIcon";
 
 // Pages appear here as their slice is built (decision: no links to empty
@@ -139,6 +140,7 @@ export function AppShell() {
         {/* The page itself: the skip link's target, outside the navigation. */}
         <main id="main" className="app-content" tabIndex={-1}>
           {/* One toast at a time for every page; delete-with-undo uses it. */}
+          <WakingNotice />
           <ToastProvider>
             <PendingDeleteProvider>
               <Outlet />

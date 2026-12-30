@@ -43,6 +43,7 @@ export type CalendarEventInput = {
   categoryId: string | null;
   note: string | null;
 };
+import { wakingTracker } from "./api-waking";
 import { env } from "./env";
 import { supabase } from "./supabase";
 
@@ -51,7 +52,7 @@ import { supabase } from "./supabase";
 // build calls VITE_API_URL (CORS allows the web app's origin).
 const client = createApiClient({
   baseUrl: env.apiBaseUrl,
-  fetch: (...args) => globalThis.fetch(...args),
+  fetch: (...args) => wakingTracker.track(globalThis.fetch(...args)),
   getAccessToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
   refreshSession: async () => {
     const { data, error } = await supabase.auth.refreshSession();
