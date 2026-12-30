@@ -90,11 +90,12 @@ function setup({
 const NEW_FORM = { name: "Save this job" };
 const SAVED_LIST = "GET /applications?status=saved&limit=200";
 const listItem = (a: Application): ApplicationListItem => ({ ...a, lastActivityAt: a.createdAt, nextInterview: null, peopleCount: 0 });
-// The collapsed status chip; its name is "Status <current>".
-const statusButton = (label?: string) => screen.getByRole("button", { name: label ? `Status ${label}` : /^Status / });
-const findStatusButton = (label: string) => screen.findByRole("button", { name: `Status ${label}` });
+// The status: native radio buttons in a "Status" group, styled as chips.
+const statusGroup = () => screen.getByRole("group", { name: "Status" });
+const radio = (label: string) => within(statusGroup()).getByRole("radio", { name: label }) as HTMLInputElement;
+const findChecked = (label: string) => screen.findByRole("radio", { name: label, checked: true });
 
-const checked = () => screen.getAllByRole("radio").find((r) => r.getAttribute("aria-checked") === "true")?.textContent;
+const checked = () => (within(statusGroup()).getAllByRole("radio") as HTMLInputElement[]).find((r) => r.checked)?.closest("label")?.textContent;
 const noStyleAttributes = (container: HTMLElement) => expect(container.querySelectorAll("[style]")).toHaveLength(0);
 const statusMove = (status: ApplicationStatus) => (call: Call) => ({
   ...application({ jobUrl: GH, currentStatus: (call.body as { status: ApplicationStatus }).status ?? status }),
@@ -170,38 +171,59 @@ describe("state 1: a new job", () => {
     noStyleAttributes(view.container);
   });
 
-  it("the status is one collapsed chip that expands into Saved to Offer", async () => {
-    const { user, view } = setup();
-    const toggle = await findStatusButton("Saved");
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(screen.queryAllByRole("radio")).toHaveLength(0);
-
-    await user.click(toggle);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    const group = screen.getByRole("radiogroup", { name: "Status" });
-    const radios = within(group).getAllByRole("radio");
-    expect(radios.map((r) => r.textContent)).toEqual(["Saved", "Applied", "Screen", "Interview", "Offer"]);
+  it("the status is a group of radio buttons, Saved to Offer, all shown at once", async () => {
+    const { view } = setup();
+    await findChecked("Saved");
+    const group = statusGroup();
+    expect(group.tagName).toBe("FIELDSET");
+    const radios = within(group).getAllByRole("radio") as HTMLInputElement[];
+    expect(radios.map((r) => r.closest("label")?.textContent)).toEqual(["Saved", "Applied", "Screen", "Interview", "Offer"]);
+    expect(radios.map((r) => [r.id, r.name, r.value])).toEqual([
+      ["status-saved", "status", "saved"],
+      ["status-applied", "status", "applied"],
+      ["status-screen", "status", "screen"],
+      ["status-interview", "status", "interview"],
+      ["status-offer", "status", "offer"],
+    ]);
+    for (const r of radios) expect(r.closest("label")?.getAttribute("for")).toBe(r.id);
     expect(checked()).toBe("Saved");
-    // Only the chosen chip is a Tab stop, and it has the focus.
-    expect(radios.map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]);
-    expect(document.activeElement).toBe(radios[0]);
+    expect(radio("Saved").closest("label")!.classList.contains("chip-checked")).toBe(true);
+    expect(screen.queryByRole("button", { name: /^Status/ })).toBeNull();
     noStyleAttributes(view.container);
+  });
 
-    await user.click(screen.getByRole("radio", { name: "Applied" }));
-    expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(statusButton("Applied").getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(statusButton("Applied"));
+  it("one click picks a status, on the radio or anywhere on its chip", async () => {
+    const { user } = setup();
+    await findChecked("Saved");
+    await user.click(radio("Applied"));
+    expect(checked()).toBe("Applied");
+    expect(radio("Applied").closest("label")!.classList.contains("chip-checked")).toBe(true);
+    expect(radio("Saved").closest("label")!.classList.contains("chip-checked")).toBe(false);
+    // The chip's text is the radio's label: a click there picks it too.
+    await user.click(screen.getByText("Screen"));
+    expect(checked()).toBe("Screen");
+  });
+
+  it.each([
+    ["Applied", "applied", "saved"],
+    ["Saved", "saved", "applied"],
+  ] as const)("choosing %s saves the job with status %s", async (label, status, startOn) => {
+    const { user, calls, deps } = setup({ lastStatus: startOn, routes: { "POST /applications": () => application({ currentStatus: status }) } });
+    await findChecked(startOn === "saved" ? "Saved" : "Applied");
+    await user.click(radio(label));
+    expect(deps.saveLastStatus).toHaveBeenCalledWith(status);
+    // The lookup and the Saved list only: choosing a status sends nothing.
+    expect(calls).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Save job" }));
+    await screen.findByRole("heading", { name: "Saved" });
+    expect(calls[2]!.body).toMatchObject({ status, via: "extension" });
   });
 
   it("creates the job with the chosen status, and remembers it for the next job", async () => {
-    const { user, calls, deps, stored } = setup({ routes: { "POST /applications": () => application({ currentStatus: "applied" }) } });
-    await user.click(await findStatusButton("Saved"));
-    await user.click(screen.getByRole("radio", { name: "Applied" }));
-    expect(deps.saveLastStatus).toHaveBeenCalledWith("applied");
+    const { user, calls, stored } = setup({ routes: { "POST /applications": () => application({ currentStatus: "applied" }) } });
+    await findChecked("Saved");
+    await user.click(radio("Applied"));
     expect(stored.status).toBe("applied");
-    // The lookup and the Saved list only: choosing a status sends nothing.
-    expect(calls).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Save job" }));
     await screen.findByRole("heading", { name: "Saved" });
     expect(calls[2]!.body).toMatchObject({ status: "applied", via: "extension" });
@@ -209,36 +231,47 @@ describe("state 1: a new job", () => {
 
   it("starts on the last status picked", async () => {
     const { user, calls } = setup({ lastStatus: "interview", routes: { "POST /applications": () => application() } });
-    expect(await findStatusButton("Interview")).toBeTruthy();
+    expect(await findChecked("Interview")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Save job" }));
     await screen.findByRole("heading", { name: "Saved" });
     expect(calls[2]!.body).toMatchObject({ status: "interview" });
   });
 
-  it("arrow keys move between chips; Space or Enter selects; Escape closes", async () => {
-    const { user } = setup();
-    await user.click(await findStatusButton("Saved"));
+  it("keyboard: Tab reaches the chosen status, arrow keys choose, and the choice is saved", async () => {
+    const { user, calls } = setup({ routes: { "POST /applications": () => application({ currentStatus: "applied" }) } });
+    await findChecked("Saved");
+    screen.getByLabelText("Company").focus();
+    await user.tab();
+    // One Tab stop for the whole group: the chosen radio.
+    expect(document.activeElement).toBe(radio("Saved"));
     await user.keyboard("{ArrowRight}");
-    expect(document.activeElement?.textContent).toBe("Applied");
-    expect(checked()).toBe("Saved");
-    await user.keyboard("{ArrowRight}");
+    expect(checked()).toBe("Applied");
+    expect(document.activeElement).toBe(radio("Applied"));
+    await user.keyboard("{ArrowRight}{ArrowLeft}");
+    expect(checked()).toBe("Applied");
+    // Space on a radio that is not chosen chooses it.
+    radio("Screen").focus();
     await user.keyboard(" ");
-    expect(statusButton("Screen")).toBeTruthy();
-    expect(screen.queryByRole("radiogroup")).toBeNull();
-
-    await user.keyboard("{Enter}");
-    expect(document.activeElement?.textContent).toBe("Screen");
+    expect(checked()).toBe("Screen");
     await user.keyboard("{ArrowLeft}");
+    expect(checked()).toBe("Applied");
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save job" }));
     await user.keyboard("{Enter}");
-    expect(statusButton("Applied")).toBeTruthy();
+    await screen.findByRole("heading", { name: "Saved" });
+    expect(calls[2]!.body).toMatchObject({ status: "applied" });
+  });
 
-    await user.keyboard(" ");
-    // Wraps around at the ends.
-    await user.keyboard("{ArrowLeft}{ArrowLeft}");
-    expect(document.activeElement?.textContent).toBe("Offer");
-    await user.keyboard("{Escape}");
-    expect(screen.queryByRole("radiogroup")).toBeNull();
-    expect(document.activeElement).toBe(statusButton("Applied"));
+  it("while saving, the status can't change", async () => {
+    let release: (value: unknown) => void = () => {};
+    const { user } = setup({ routes: { "POST /applications": () => new Promise((r) => (release = () => r(application()))) } });
+    await findChecked("Saved");
+    await user.click(screen.getByRole("button", { name: "Save job" }));
+    expect((statusGroup() as HTMLFieldSetElement).disabled).toBe(true);
+    await user.click(radio("Applied"));
+    expect(checked()).toBe("Saved");
+    release(undefined);
+    await screen.findByRole("heading", { name: "Saved" });
   });
 
   it("saves the job (state 3) and opens it in Dogear", async () => {
@@ -336,7 +369,8 @@ describe("suggestions when the reader was not sure", () => {
   it("shows no chips for a field that is filled", async () => {
     setup({ page: { ...unsure, title: "Backend Engineer", company: "Acme" } });
     await screen.findByRole("form", NEW_FORM);
-    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.queryByRole("group", { name: /^Suggestions/ })).toBeNull();
+    expect(screen.getAllByRole("group").map((g) => g.getAttribute("aria-label") ?? g.querySelector("legend")?.textContent)).toEqual(["Status"]);
   });
 
   it("remembers the company for this page's host after a save, and only then", async () => {
@@ -370,12 +404,12 @@ describe("state 2: the same link is already saved", () => {
     });
     expect(await screen.findByRole("heading", { name: "Already saved" })).toBeTruthy();
     expect(screen.getByText("Backend Engineer")).toBeTruthy();
-    expect(statusButton("Saved").getAttribute("aria-expanded")).toBe("false");
+    expect(checked()).toBe("Saved");
     noStyleAttributes(view.container);
 
     await user.click(screen.getByRole("button", { name: "Mark as Applied" }));
     expect(calls[1]).toMatchObject({ method: "PATCH", body: { status: "applied", via: "extension" } });
-    await waitFor(() => expect(statusButton("Applied")).toBeTruthy());
+    await waitFor(() => expect(checked()).toBe("Applied"));
     expect(screen.getByRole("status").textContent).toBe("Moved to Applied.");
     expect(screen.getByRole("button", { name: "Mark as Screen" })).toBeTruthy();
     // Moving a saved job does not change the new-job default.
@@ -384,7 +418,7 @@ describe("state 2: the same link is already saved", () => {
 
   it("starts on the job's current status, not the remembered one", async () => {
     setup({ lastStatus: "offer", match: { kind: "link", application: application({ jobUrl: GH, currentStatus: "screen" }) } });
-    expect(await findStatusButton("Screen")).toBeTruthy();
+    expect(await findChecked("Screen")).toBeTruthy();
   });
 
   it("offers every status; choosing one sends nothing until the button is pressed", async () => {
@@ -392,9 +426,8 @@ describe("state 2: the same link is already saved", () => {
       match: { kind: "link", application: application({ jobUrl: GH }) },
       routes: { "PATCH /applications/11111111-1111-1111-1111-111111111111/status": statusMove("interview") },
     });
-    await user.click(await findStatusButton("Saved"));
-    const group = screen.getByRole("radiogroup", { name: "Status" });
-    expect(within(group).getAllByRole("radio").map((r) => r.textContent)).toEqual([
+    await findChecked("Saved");
+    expect(within(statusGroup()).getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual([
       "Saved",
       "Applied",
       "Screen",
@@ -402,25 +435,23 @@ describe("state 2: the same link is already saved", () => {
       "Offer",
       "Closed",
     ]);
-    await user.click(screen.getByRole("radio", { name: "Interview" }));
-    expect(statusButton("Interview")).toBeTruthy();
+    await user.click(radio("Interview"));
+    expect(checked()).toBe("Interview");
     expect(calls).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Mark as Applied" })).toBeNull();
 
     // Back to the current status: the usual button returns.
-    await user.click(statusButton("Interview"));
-    await user.click(screen.getByRole("radio", { name: "Saved" }));
+    await user.click(radio("Saved"));
     expect(screen.getByRole("button", { name: "Mark as Applied" })).toBeTruthy();
 
-    await user.click(statusButton("Saved"));
-    await user.click(screen.getByRole("radio", { name: "Interview" }));
+    await user.click(radio("Interview"));
     const move = screen.getByRole("button", { name: "Move to Interview" });
     expect(move.classList.contains("button-primary")).toBe(true);
     expect(calls).toHaveLength(1);
     await user.click(move);
     expect(calls[1]).toMatchObject({ method: "PATCH", body: { status: "interview", via: "extension" } });
     expect(await screen.findByText("Moved to Interview.")).toBeTruthy();
-    expect(statusButton("Interview")).toBeTruthy();
+    expect(checked()).toBe("Interview");
     expect(screen.getByRole("button", { name: "Mark as Offer" })).toBeTruthy();
   });
 
@@ -429,8 +460,8 @@ describe("state 2: the same link is already saved", () => {
       match: { kind: "link", application: application({ jobUrl: GH, currentStatus: "offer" }) },
       routes: { "PATCH /applications/11111111-1111-1111-1111-111111111111/status": statusMove("closed") },
     });
-    await user.click(await findStatusButton("Offer"));
-    await user.click(screen.getByRole("radio", { name: "Closed" }));
+    await findChecked("Offer");
+    await user.click(radio("Closed"));
     await user.click(screen.getByRole("button", { name: "Move to Closed" }));
     expect(calls[1]!.body).toEqual({ status: "closed", via: "extension" });
   });
@@ -440,7 +471,7 @@ describe("state 2: the same link is already saved", () => {
     const open = await screen.findByRole("button", { name: "Open in Dogear" });
     expect(open.classList.contains("button-primary")).toBe(true);
     expect(screen.queryByRole("button", { name: /^Mark as/ })).toBeNull();
-    expect(statusButton()).toBeTruthy();
+    expect(checked()).toBe(status === "offer" ? "Offer" : "Closed");
   });
 
   it.each([
@@ -802,7 +833,10 @@ describe("form fields: an id, a name and a linked label (autofill and password m
     const fields = [...container.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea")];
     expect(fields.length).toBeGreaterThan(0);
     const ids = fields.map((f) => f.id);
-    const names = fields.map((f) => f.name);
+    // A radio group shares one name; every other field has its own.
+    const names = [...new Set(fields.filter((f) => f.type === "radio").map((f) => f.name))].concat(
+      fields.filter((f) => f.type !== "radio").map((f) => f.name),
+    );
     for (const field of fields) {
       expect(field.id).not.toBe("");
       expect(field.name).not.toBe("");
@@ -841,6 +875,11 @@ describe("form fields: an id, a name and a linked label (autofill and password m
     expect(fields.map((f) => [f.id, f.name])).toEqual([
       ["job-title", "title"],
       ["job-company", "company"],
+      ["status-saved", "status"],
+      ["status-applied", "status"],
+      ["status-screen", "status"],
+      ["status-interview", "status"],
+      ["status-offer", "status"],
     ]);
     expect(screen.getByLabelText("Job title").id).toBe("job-title");
     expect(screen.getByLabelText("Company").id).toBe("job-company");

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   APPLICATION_STATUSES,
   savedJobSuggestions,
@@ -281,11 +281,12 @@ function JobSummary({ application, showStatus = true }: { application: Applicati
   );
 }
 
-// The status: one collapsed chip (a button with aria-expanded) showing the
-// current choice. Opened, it shows every status in place as a radio group:
-// arrow keys move between chips (wrapping at the ends), Space or Enter picks
-// one and folds the row back, Escape folds it without a change. Focus goes to
-// the chosen chip on open and back to the button on close.
+// The status: every choice shown at once as native radio buttons, styled as
+// chips (the input is visually hidden inside its label). One click picks a
+// status: nothing opens or folds, nothing moves the focus from code, and the
+// popup does not change size between clicks. The browser gives the keyboard
+// (Tab into the group, arrow keys to choose) and what screen readers announce
+// ("Status" group, "Applied, radio button, 2 of 5").
 function StatusPicker({
   statuses,
   value,
@@ -297,96 +298,31 @@ function StatusPicker({
   onChange: (status: ApplicationStatus) => void;
   disabled?: boolean;
 }) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  const toggle = useRef<HTMLButtonElement>(null);
-  const group = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (open) group.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
-  }, [open]);
-
-  function close() {
-    setOpen(false);
-    toggle.current?.focus();
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      return close();
-    }
-    const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 0;
-    if (!step) return;
-    event.preventDefault();
-    const chips = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
-    const at = chips.indexOf(document.activeElement as HTMLButtonElement);
-    const from = at >= 0 ? at : statuses.indexOf(value);
-    chips[(from + step + chips.length) % chips.length]?.focus();
-  }
-
   return (
-    <div className="field">
-      <span className="field-label" id={`${id}-label`}>
-        Status
-      </span>
-      <button
-        ref={toggle}
-        id={`${id}-toggle`}
-        type="button"
-        className="chip chip-current"
-        aria-labelledby={`${id}-label ${id}-toggle`}
-        aria-expanded={open}
-        aria-controls={open ? `${id}-chips` : undefined}
-        disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {STATUS_LABELS[value]}
-        <svg className="chevron" width="12" height="8" viewBox="0 0 12 8" aria-hidden="true" focusable="false">
-          <path
-            d={open ? "M1.5 6.5 6 2l4.5 4.5" : "M1.5 1.5 6 6l4.5-4.5"}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
-      {open && (
-        <div
-          ref={group}
-          id={`${id}-chips`}
-          className="chips"
-          role="radiogroup"
-          aria-labelledby={`${id}-label`}
-          onKeyDown={onKeyDown}
-        >
-          {statuses.map((status) => {
-            const checked = status === value;
-            return (
-              <button
-                key={status}
-                type="button"
-                role="radio"
-                aria-checked={checked}
-                tabIndex={checked ? 0 : -1}
-                className="chip"
-                disabled={disabled}
-                onClick={() => {
-                  onChange(status);
-                  close();
-                }}
-              >
-                {checked && <span className="chip-dot" aria-hidden="true" />}
-                {STATUS_LABELS[status]}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
+    <fieldset className="field status-field" disabled={disabled}>
+      <legend className="field-label">Status</legend>
+      <div className="chips">
+        {statuses.map((status) => {
+          const checked = status === value;
+          const id = `status-${status}`;
+          return (
+            <label key={status} className={checked ? "chip chip-checked" : "chip"} htmlFor={id}>
+              <input
+                id={id}
+                name="status"
+                type="radio"
+                className="chip-input"
+                value={status}
+                checked={checked}
+                onChange={() => onChange(status)}
+              />
+              {checked && <span className="chip-dot" aria-hidden="true" />}
+              {STATUS_LABELS[status]}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
   );
 }
 
