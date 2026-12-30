@@ -25,15 +25,15 @@ describe("companyForQuery and sameOrganization", () => {
     ["Umbrella Ltd", "Umbrella"],
     ["Contoso Co", "Contoso"],
     ["Microsoft Corporation", "Microsoft"],
-    ["Unverferth Mfg US", "Unverferth Mfg US"],
+    ["Harlow Mfg US", "Harlow Mfg US"],
     ["Co", "Co"],
   ])("%s → %s", (company, expected) => {
     expect(companyForQuery(company)).toBe(expected);
   });
 
   it.each([
-    ["Unverferth Mfg", "Unverferth Manufacturing Co., Inc.", true],
-    ["Unverferth Mfg US", "Unverferth Manufacturing", true],
+    ["Harlow Mfg", "Harlow Manufacturing Co., Inc.", true],
+    ["Harlow Mfg US", "Harlow Manufacturing", true],
     ["Microsoft", "Microsoft Corporation", true],
     ["AT&T", "AT and T Inc.", true],
     ["Fisk University", "fisk university", true],
@@ -182,18 +182,18 @@ describe("rankPeopleSuggestions", () => {
   it("drops a developer at a small company from every group, silently", () => {
     const result = rankPeopleSuggestions(
       [
-        ...at("recruiters", { name: "Casey Roe", work: [{ title: "Application Developer", company: "Unverferth Manufacturing Co., Inc." }] }),
-        ...at("hiringTeam", { name: "Casey Roe", work: [{ title: "Application Developer", company: "Unverferth Manufacturing Co., Inc." }] }),
-        ...at("school", { name: "Casey Roe", work: [{ title: "Application Developer", company: "Unverferth Manufacturing Co., Inc." }] }),
+        ...at("recruiters", { name: "Casey Roe", work: [{ title: "Application Developer", company: "Harlow Manufacturing Co., Inc." }] }),
+        ...at("hiringTeam", { name: "Casey Roe", work: [{ title: "Application Developer", company: "Harlow Manufacturing Co., Inc." }] }),
+        ...at("school", { name: "Casey Roe", work: [{ title: "Application Developer", company: "Harlow Manufacturing Co., Inc." }] }),
       ],
-      ctx({ company: "Unverferth Mfg", school: "Fisk University" }),
+      ctx({ company: "Harlow Mfg", school: "Fisk University" }),
     );
     expect([...result.recruiters, ...result.hiringTeam, ...result.school]).toEqual([]);
     expect(result.hiddenCount).toBe(0);
   });
 
-  it("tolerant company matching: Unverferth Mfg finds Unverferth Manufacturing Co., Inc.", () => {
-    const result = rankPeopleSuggestions(at("recruiters", recruiterAt("Lee Park", "Human Resources Generalist", "Unverferth Manufacturing Co., Inc.", "HR at Unverferth Manufacturing")), ctx({ company: "Unverferth Mfg US" }));
+  it("tolerant company matching: Harlow Mfg finds Harlow Manufacturing Co., Inc.", () => {
+    const result = rankPeopleSuggestions(at("recruiters", recruiterAt("Lee Park", "Human Resources Generalist", "Harlow Manufacturing Co., Inc.", "HR at Harlow Manufacturing")), ctx({ company: "Harlow Mfg US" }));
     expect(result.recruiters.map((p) => [p.name, p.title])).toEqual([["Lee Park", "Human Resources Generalist"]]);
   });
 

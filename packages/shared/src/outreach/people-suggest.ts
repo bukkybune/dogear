@@ -110,9 +110,9 @@ export function nameWords(name: string): string[] {
 }
 
 // Tolerant name match: equal after normalizing, or one is the other plus
-// extra words at the end ("Unverferth Mfg" ~ "Unverferth Manufacturing Co.,
-// Inc."; "Microsoft" ~ "Microsoft Corporation"; "Unverferth Mfg US" ~
-// "Unverferth Manufacturing").
+// extra words at the end ("Harlow Mfg" ~ "Harlow Manufacturing Co.,
+// Inc."; "Microsoft" ~ "Microsoft Corporation"; "Harlow Mfg US" ~
+// "Harlow Manufacturing").
 export function sameOrganization(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return false;
   const x = nameWords(a);
