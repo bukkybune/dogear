@@ -97,6 +97,6 @@ const sections: DocSection[] = [
 ];
 
 export function AccessibilityPage() {
-  usePageMeta("Accessibility statement · Dogear", "How Dogear works with keyboards, screen readers and other assistive technology.");
+  usePageMeta("/accessibility");
   return <PublicDocument title="Accessibility statement" updated={ACCESSIBILITY_UPDATED} sections={sections} />;
 }

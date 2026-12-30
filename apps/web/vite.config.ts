@@ -2,6 +2,7 @@
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { buildCsp, pagesHeadersFile, PAGES_REDIRECTS_FILE, SECURITY_HEADERS } from "./csp";
+import { pageHtml, PUBLIC_PAGES, publicPage, robotsTxt, SEO_PLACEHOLDER, seoHead, sitemapXml } from "./seo";
 
 export default defineConfig(({ command, mode }) => {
   // "." is apps/web, where pnpm runs vite and where .env lives.
@@ -46,8 +47,32 @@ export default defineConfig(({ command, mode }) => {
     },
   };
 
+  // Search engines and link previews (seo.ts): the landing page's head in
+  // index.html, then at build one HTML file per other public page with its
+  // own head (Pages serves privacy.html at /privacy), robots.txt and
+  // sitemap.xml. The page body is the same app either way.
+  const seoFiles: Plugin = {
+    name: "dogear-seo-files",
+    enforce: "post",
+    transformIndexHtml(html) {
+      if (!html.includes(SEO_PLACEHOLDER)) throw new Error("index.html is missing <!--seo-head-->.");
+      return html.replace(SEO_PLACEHOLDER, seoHead(publicPage("/")));
+    },
+    generateBundle(_options, bundle) {
+      if (command !== "build") return;
+      const index = bundle["index.html"];
+      if (!index || index.type !== "asset") throw new Error("The build has no index.html to copy for the public pages.");
+      const html = String(index.source);
+      for (const page of PUBLIC_PAGES) {
+        if (page.file !== "index.html") this.emitFile({ type: "asset", fileName: page.file, source: pageHtml(html, page) });
+      }
+      this.emitFile({ type: "asset", fileName: "robots.txt", source: robotsTxt() });
+      this.emitFile({ type: "asset", fileName: "sitemap.xml", source: sitemapXml() });
+    },
+  };
+
   return {
-    plugins: [react(), pagesFiles],
+    plugins: [react(), pagesFiles, seoFiles],
     build: {
       // Never inline fonts as data: URIs. The CSP only allows fonts from 'self'.
       assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),

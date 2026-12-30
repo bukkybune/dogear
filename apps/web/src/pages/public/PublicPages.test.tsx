@@ -55,6 +55,7 @@ describe("routing for /", () => {
     expect(document.querySelector('meta[name="description"]')?.getAttribute("content")).toBe(
       "Dogear keeps your job applications, interviews, contacts and work authorization in one calm place.",
     );
+    expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe("https://dogearapp.app/");
     noApi();
   });
 
@@ -214,6 +215,8 @@ describe("/privacy and /accessibility", () => {
       }
       expect(document.title).toBe(title);
       expect(document.querySelector('meta[name="description"]')?.getAttribute("content")?.length).toBeGreaterThan(20);
+      expect(document.querySelector('link[rel="canonical"]')?.getAttribute("href")).toBe(`https://dogearapp.app${path}`);
+      expect(document.querySelector('meta[property="og:title"]')?.getAttribute("content")).toBe(title);
       expect(screen.queryByTestId("app-shell")).toBeNull();
       noStyle();
       cleanup();

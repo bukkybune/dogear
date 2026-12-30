@@ -272,7 +272,7 @@ const sections: DocSection[] = [
 ];
 
 export function PrivacyPage() {
-  usePageMeta("Privacy policy · Dogear", "What Dogear stores, who it shares it with, and how to delete your account.");
+  usePageMeta("/privacy");
   return (
     <PublicDocument
       title="Privacy policy"

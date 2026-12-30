@@ -5,6 +5,8 @@
 // It tells the browser what the page may load and connect to. Anything not
 // listed is blocked, so an injected script cannot run or send data anywhere.
 
+import { noindexHeaderRules } from "./seo";
+
 type Mode = "production" | "development";
 
 // apiUrl: the API's address when it is on another origin (a production build,
@@ -62,6 +64,7 @@ export function pagesHeadersFile(csp: string): string {
     "/assets/*",
     "  Cache-Control: public, max-age=31536000, immutable",
     "",
+    ...noindexHeaderRules(),
   ].join("\n");
 }
 

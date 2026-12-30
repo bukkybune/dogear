@@ -19,14 +19,14 @@ import {
   type BoardState,
   type OptMode,
 } from "../../lib/landing";
-import { DEFAULT_DESCRIPTION, usePageMeta } from "../../lib/page-title";
+import { usePageMeta } from "../../lib/page-title";
 import { PublicFooter, PublicHeader } from "./PublicChrome";
 
 // The public home page for signed-out visitors ("/"). Static apart from the
 // small interactive previews, whose data is made up and never leaves the page.
 // No API calls: it renders with the API down.
 export function LandingPage() {
-  usePageMeta("Dogear: your job search in one calm place", DEFAULT_DESCRIPTION);
+  usePageMeta("/");
   return (
     <div className="landing">
       <PublicHeader />
