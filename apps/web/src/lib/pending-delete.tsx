@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../auth/AuthProvider";
 import { api } from "./api";
+import { env } from "./env";
 import { queryKeys } from "./query";
 import { TOAST_DURATION_MS, useToast } from "./toast";
 
@@ -95,7 +96,7 @@ export function PendingDeleteProvider({ children }: { children: ReactNode }) {
       const pending = pendingRef.current;
       if (!pending?.token) return;
       pendingRef.current = null;
-      void fetch(`/api/applications/${pending.id}`, {
+      void fetch(`${env.apiBaseUrl}/applications/${pending.id}`, {
         method: "DELETE",
         keepalive: true,
         headers: { authorization: `Bearer ${pending.token}` },

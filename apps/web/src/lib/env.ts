@@ -12,4 +12,8 @@ export const env = {
     "VITE_SUPABASE_PUBLISHABLE_KEY",
     import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
   ),
+  // The API's address. Production builds set VITE_API_URL (e.g.
+  // https://dogear-api.onrender.com; vite.config.ts refuses a production
+  // build without it). Dev and tests: /api, the Vite proxy to the local API.
+  apiBaseUrl: (import.meta.env.VITE_API_URL || "/api").replace(/\/+$/, ""),
 };

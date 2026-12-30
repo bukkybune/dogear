@@ -1,9 +1,9 @@
 /// <reference types="vitest/config" />
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
-import { buildCsp } from "./csp";
+import { buildCsp, pagesHeadersFile, PAGES_REDIRECTS_FILE, SECURITY_HEADERS } from "./csp";
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   // "." is apps/web, where pnpm runs vite and where .env lives.
   const env = loadEnv(mode, ".", "VITE_");
   const supabaseUrl = env.VITE_SUPABASE_URL;
@@ -17,14 +17,37 @@ export default defineConfig(({ mode }) => {
     throw new Error("localdev mode: VITE_SUPABASE_URL must be the local stack (pnpm db:start writes apps/web/.env.localdev).");
   }
 
+  // The API's address for a production build (Cloudflare Pages). Dev and
+  // tests use the /api proxy instead, so it is optional there.
+  const apiUrl = env.VITE_API_URL?.trim() || undefined;
+  if (command === "build" && mode === "production") {
+    if (!apiUrl) throw new Error("VITE_API_URL is not set. A production build needs the API's https address.");
+    for (const [name, value] of [["VITE_API_URL", apiUrl], ["VITE_SUPABASE_URL", supabaseUrl]] as const) {
+      // The local rehearsal (README) uses https on localhost too.
+      if (!value.startsWith("https://")) throw new Error(`${name} must start with https:// in a production build.`);
+    }
+  }
+
   const securityHeaders = (cspMode: "production" | "development") => ({
-    "Content-Security-Policy": buildCsp({ supabaseUrl, mode: cspMode }),
-    "X-Content-Type-Options": "nosniff",
-    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Content-Security-Policy": buildCsp({ supabaseUrl, apiUrl, mode: cspMode }),
+    ...SECURITY_HEADERS,
   });
 
+  // Cloudflare Pages reads dist/_headers and dist/_redirects. Written from
+  // the same env values as the bundle, so the CSP always names the API and
+  // Supabase this build talks to.
+  const pagesFiles: Plugin = {
+    name: "dogear-pages-files",
+    apply: "build",
+    generateBundle() {
+      const csp = buildCsp({ supabaseUrl, apiUrl, mode: "production" });
+      this.emitFile({ type: "asset", fileName: "_headers", source: pagesHeadersFile(csp) });
+      this.emitFile({ type: "asset", fileName: "_redirects", source: PAGES_REDIRECTS_FILE });
+    },
+  };
+
   return {
-    plugins: [react()],
+    plugins: [react(), pagesFiles],
     build: {
       // Never inline fonts as data: URIs. The CSP only allows fonts from 'self'.
       assetsInlineLimit: (file) => (/\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),

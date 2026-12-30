@@ -43,12 +43,14 @@ export type CalendarEventInput = {
   categoryId: string | null;
   note: string | null;
 };
+import { env } from "./env";
 import { supabase } from "./supabase";
 
 // The real API client, wired to Supabase. In dev, /api goes through the Vite
-// proxy to the API on port 3000, so the browser sees one origin.
+// proxy to the API on port 3000, so the browser sees one origin; a production
+// build calls VITE_API_URL (CORS allows the web app's origin).
 const client = createApiClient({
-  baseUrl: "/api",
+  baseUrl: env.apiBaseUrl,
   fetch: (...args) => globalThis.fetch(...args),
   getAccessToken: async () => (await supabase.auth.getSession()).data.session?.access_token ?? null,
   refreshSession: async () => {
