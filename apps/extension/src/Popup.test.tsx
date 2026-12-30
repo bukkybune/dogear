@@ -794,3 +794,64 @@ describe("the company's LinkedIn page (Find people)", () => {
     expect(Object.keys(calls.find((c) => c.method === "POST" && c.path === "/applications")!.body as object)).not.toContain("linkedinCompanyUrl");
   });
 });
+
+describe("form fields: an id, a name and a linked label (autofill and password managers)", () => {
+  // Every <input>, <select> and <textarea> on screen: a unique id and name,
+  // and a <label htmlFor> naming it (or an aria-label when there is no label).
+  const checkFields = (container: HTMLElement) => {
+    const fields = [...container.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input, select, textarea")];
+    expect(fields.length).toBeGreaterThan(0);
+    const ids = fields.map((f) => f.id);
+    const names = fields.map((f) => f.name);
+    for (const field of fields) {
+      expect(field.id).not.toBe("");
+      expect(field.name).not.toBe("");
+      const label = container.querySelector<HTMLLabelElement>(`label[for="${field.id}"]`);
+      if (label) expect(label.contains(field)).toBe(true);
+      else expect(field.getAttribute("aria-label")).toBeTruthy();
+    }
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(new Set(names).size).toBe(names.length);
+    return fields;
+  };
+
+  it("sign in: email and password inside a form with a submit button", async () => {
+    const { view } = setup({ signedIn: false });
+    const email = await screen.findByLabelText("Email");
+    const fields = checkFields(view.container);
+    expect(fields.map((f) => [f.id, f.name])).toEqual([
+      ["signin-email", "email"],
+      ["signin-password", "password"],
+    ]);
+    expect(email.getAttribute("type")).toBe("email");
+    expect(email.getAttribute("autocomplete")).toBe("email");
+    const password = screen.getByLabelText("Password");
+    expect(password.getAttribute("type")).toBe("password");
+    expect(password.getAttribute("autocomplete")).toBe("current-password");
+    const form = email.closest("form")!;
+    expect(form.contains(password)).toBe(true);
+    expect(within(form).getByRole("button", { name: "Sign in" }).getAttribute("type")).toBe("submit");
+    noStyleAttributes(view.container);
+  });
+
+  it("save this job: job title and company", async () => {
+    const { view } = setup();
+    await screen.findByRole("form", NEW_FORM);
+    const fields = checkFields(view.container);
+    expect(fields.map((f) => [f.id, f.name])).toEqual([
+      ["job-title", "title"],
+      ["job-company", "company"],
+    ]);
+    expect(screen.getByLabelText("Job title").id).toBe("job-title");
+    expect(screen.getByLabelText("Company").id).toBe("job-company");
+    noStyleAttributes(view.container);
+  });
+
+  it("is this one of your saved jobs: the search box", async () => {
+    const many = Array.from({ length: 10 }, (_, i) => savedJob(i + 1, { company: "Acme", roleTitle: "Backend Engineer" }));
+    const { view } = setup({ page: { url: APPLY, title: "Backend Engineer", company: "Acme" }, saved: many });
+    await screen.findByRole("searchbox", { name: "Search your saved jobs" });
+    const fields = checkFields(view.container);
+    expect(fields.map((f) => [f.id, f.name])).toEqual([["saved-job-search", "search"]]);
+  });
+});

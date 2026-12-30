@@ -469,13 +469,22 @@ function SignIn({ deps, onSignedIn }: { deps: PopupDeps; onSignedIn: () => void 
   return (
     <form className="form" onSubmit={(e) => void submit(e)} noValidate>
       <h1>Sign in to save jobs</h1>
-      <label className="field">
+      <label className="field" htmlFor="signin-email">
         <span className="field-label">Email</span>
-        <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input
+          id="signin-email"
+          name="email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
       </label>
-      <label className="field">
+      <label className="field" htmlFor="signin-password">
         <span className="field-label">Password</span>
         <input
+          id="signin-password"
+          name="password"
           type="password"
           autoComplete="current-password"
           value={password}
@@ -602,9 +611,11 @@ function NewJob({
 
   return (
     <form className="form" aria-label="Save this job" onSubmit={(e) => void submit(e)} noValidate>
-      <label className="field">
+      <label className="field" htmlFor="job-title">
         <span className="field-label">Job title</span>
         <input
+          id="job-title"
+          name="title"
           ref={titleInput}
           value={title}
           maxLength={200}
@@ -628,9 +639,11 @@ function NewJob({
           }}
         />
       )}
-      <label className="field">
+      <label className="field" htmlFor="job-company">
         <span className="field-label">Company</span>
         <input
+          id="job-company"
+          name="company"
           ref={companyInput}
           value={company}
           maxLength={200}
@@ -903,6 +916,8 @@ function PickSaved({
       <h1 id={headingId}>Is this one of your saved jobs?</h1>
       {jobs.length >= PICK_SEARCH_FROM && (
         <input
+          id="saved-job-search"
+          name="search"
           type="search"
           className="pick-search"
           aria-label="Search your saved jobs"
