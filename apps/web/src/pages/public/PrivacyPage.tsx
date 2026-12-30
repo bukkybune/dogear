@@ -58,7 +58,10 @@ const sections: DocSection[] = [
         <h3>When you use Find people</h3>
         <p>The time of each lookup, so the usage limit can be counted. See section 5.</p>
         <h3>Technical data</h3>
-        <p>A short log line for each request to our server. See section 10.</p>
+        <p>
+          A short log line for each request to our server. See section 10. Our hosting providers also handle technical data, such as
+          IP addresses, to deliver the site. See section 4.
+        </p>
       </>
     ),
   },
@@ -84,15 +87,30 @@ const sections: DocSection[] = [
         <p>Only with the services that make Dogear work, and only what each one needs:</p>
         <ul>
           <li>
-            <strong>Supabase</strong> hosts our database, handles sign-in, and sends account emails.
+            <strong>Supabase</strong> hosts our database and handles sign-in.
           </li>
           <li>
-            <strong>Exa</strong> is the search provider behind Find people. It receives only the search described in section 5.
+            <strong>Cloudflare</strong> hosts the website and our domain, and forwards email sent to our contact address.
           </li>
           <li>
-            <strong>Google</strong>, only if you choose to sign in with Google.
+            <strong>Render</strong> hosts Dogear's server, which the web app and the extension talk to.
+          </li>
+          <li>
+            <strong>Resend</strong> sends account emails, such as sign-up confirmation and password reset, so it sees your email
+            address and those emails.
+          </li>
+          <li>
+            <strong>Exa</strong> is the search provider behind Find people, used only when you ask for suggestions. It receives only
+            the search described in section 5.
+          </li>
+          <li>
+            <strong>Google</strong> is involved only if you choose to sign in with Google.
           </li>
         </ul>
+        <p>
+          As our hosts, Cloudflare and Render handle every request to deliver the site, including technical data such as your IP
+          address, and keep their own operational logs under their own policies.
+        </p>
         <p>We don't share your information with anyone else, unless the law requires us to.</p>
       </>
     ),
@@ -199,13 +217,14 @@ const sections: DocSection[] = [
     body: (
       <>
         <p>
-          Our server writes one short line for each request: the time, the kind of request, which part of the app it was for (for
+          Dogear's own server writes one short line for each request: the time, the kind of request, which part of the app it was for (for
           example "/applications/:id", never the real address), the result and how long it took.
         </p>
         <p>
-          It logs no IP addresses, no search terms or other query strings, no ids, and no personal data. When something goes wrong, it
-          logs a technical description of the error, never what you typed.
+          These application logs contain no IP addresses, no search terms or other query strings, no ids, and no personal data. When
+          something goes wrong, they record a technical description of the error, never what you typed.
         </p>
+        <p>Our hosts keep their own logs, as described in section 4.</p>
       </>
     ),
   },
@@ -237,9 +256,12 @@ const sections: DocSection[] = [
     id: "contact",
     title: "Contact",
     body: (
-      <p>
-        Questions about this policy or your data: <ContactLink />.
-      </p>
+      <>
+        <p>
+          Questions about this policy or your data: <ContactLink />.
+        </p>
+        <p>Mail to this address is delivered to us through a mail forwarding service (Cloudflare).</p>
+      </>
     ),
   },
 ];

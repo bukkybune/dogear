@@ -256,12 +256,26 @@ describe("/privacy and /accessibility", () => {
       "Exa",
       "Delete my account",
       "We don't sell your data or use it for advertising.",
-      "It logs no IP addresses",
+      "These application logs contain no IP addresses",
+      "keep their own operational logs under their own policies",
+      "Resend sends account emails",
+      "Mail to this address is delivered to us through a mail forwarding service (Cloudflare).",
       "Dogear sets no cookies.",
       "The person who runs Dogear can technically access the database. They don't browse people's data, and use it only to run and fix the app.",
     ])
       expect(text).toContain(phrase);
     expect(within(screen.getByRole("main")).getByRole("link", { name: "Settings" }).getAttribute("href")).toBe("/settings");
+  });
+
+  it("privacy names exactly the providers Dogear uses, each in the sharing list", async () => {
+    renderAt("/privacy");
+    const section = (await screen.findByRole("heading", { level: 2, name: /Who we share it with/ })).closest("section")!;
+    const named = [...section.querySelectorAll("li > strong")].map((s) => s.textContent);
+    expect(named).toEqual(["Supabase", "Cloudflare", "Render", "Resend", "Exa", "Google"]);
+    const text = screen.getByRole("main").textContent ?? "";
+    // No other provider, and no sentence that Supabase sends the emails or that "our server" logs no IP addresses at all.
+    expect(text).not.toMatch(/Vercel|Netlify|Heroku|AWS|Amazon|Mailgun|SendGrid|Postmark|Fly\.io|Railway|analytics provider/);
+    expect(text).not.toMatch(/Supabase[^.]*sends account emails|It logs no IP addresses/);
   });
 
   it("accessibility has its 6 sections, aims for WCAG 2.2 AA, and claims no full conformance", async () => {
