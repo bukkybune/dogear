@@ -17,7 +17,7 @@ function page(body: string, { title = "", head = "" } = {}) {
 afterEach(() => page(""));
 
 const read = (options: Partial<ReadOptions> = {}) =>
-  readJobPage({ platforms: PLATFORMS, pageUrl: BOARD, ...options }) as Promise<PageRead>;
+  readJobPage({ platforms: PLATFORMS, pageUrl: BOARD, waitForDetails: false, ...options }) as Promise<PageRead>;
 const ld = (data: unknown) => `<script type="application/ld+json">${JSON.stringify(data)}</script>`;
 const og = (property: string, content: string) => `<meta property="${property}" content="${content}">`;
 const DESCRIPTION = "Secret team plans and the whole job description.";
@@ -238,7 +238,7 @@ describe("readJobPage: company signals", () => {
 
   it("uses the real platform list for well-known boards", async () => {
     page(job, { title: "Backend Engineer | LinkedIn", head: og("og:site_name", "LinkedIn") });
-    expect((await readJobPage({ platforms: JOB_PLATFORMS, pageUrl: "https://www.linkedin.com/jobs/view/1/" })).company).toBe("");
+    expect((await readJobPage({ platforms: JOB_PLATFORMS, pageUrl: "https://www.linkedin.com/jobs/view/1/", waitForDetails: false })).company).toBe("");
   });
 
   it("low confidence: two names that disagree equally fill nothing and become suggestions", async () => {
@@ -314,8 +314,43 @@ describe("readJobPage: a page still loading", () => {
       document.querySelector("main")!.innerHTML = "<h1>Backend Engineer</h1>";
     }, 100);
     const started = Date.now();
-    expect((await read()).title).toBe("Backend Engineer");
-    expect(Date.now() - started).toBeLessThan(1000);
+    expect((await read({ waitForDetails: true })).title).toBe("Backend Engineer");
+    // No company on this page: it waits until the page has been quiet a while.
+    expect(Date.now() - started).toBeLessThan(1500);
+  });
+
+  it("a single-page job site: the shell has loaded, the job details arrive later", async () => {
+    // The page shell already has a heading, so this is not "nothing rendered".
+    page(`<header><h2>Contoso</h2><nav><a href="/search">Search jobs</a></nav></header><main></main>`, { title: "Contoso" });
+    setTimeout(() => {
+      document.title = "Software Engineering, CoreAI | Contoso";
+      document.querySelector("main")!.innerHTML =
+        "<h1>Software Engineering, CoreAI</h1>" +
+        ld({ "@type": "JobPosting", title: "Software Engineering, CoreAI", hiringOrganization: { "@type": "Organization", name: "Contoso" } });
+    }, 700);
+    const result = await read({ pageUrl: COMPANY_SITE, waitForDetails: true });
+    expect(result.title).toBe("Software Engineering, CoreAI");
+    expect(result.company).toBe("Contoso");
+  });
+
+  it("a page that never stops changing is read for about 2 seconds at most", async () => {
+    page(`<main><h1>Backend Engineer</h1><p id="tick"></p></main>`, { title: "Backend Engineer" });
+    const timer = setInterval(() => (document.getElementById("tick")!.textContent = String(Date.now())), 50);
+    const started = Date.now();
+    try {
+      expect((await read({ pageUrl: COMPANY_SITE, waitForDetails: true })).title).toBe("Backend Engineer");
+    } finally {
+      clearInterval(timer);
+    }
+    expect(Date.now() - started).toBeLessThan(3000);
+  });
+
+  it("a page that has loaded and stops changing is not waited on for long", async () => {
+    page(`<main><h1>Backend Engineer</h1></main>`, { title: "Backend Engineer" });
+    const started = Date.now();
+    const result = await read({ pageUrl: COMPANY_SITE, waitForDetails: true });
+    expect(result.title).toBe("Backend Engineer");
+    expect(Date.now() - started).toBeLessThan(1500);
   });
 });
 
@@ -363,7 +398,7 @@ describe("extractJob (in the popup)", () => {
 describe("readJobPage: the company's LinkedIn page", () => {
   const LI_JOB = "https://www.linkedin.com/jobs/view/4242/";
   const posting = ld({ "@type": "JobPosting", title: "Data Analyst", hiringOrganization: { name: "Acme" } });
-  const readLi = (pageUrl = LI_JOB) => readJobPage({ platforms: JOB_PLATFORMS, pageUrl }) as Promise<PageRead>;
+  const readLi = (pageUrl = LI_JOB) => readJobPage({ platforms: JOB_PLATFORMS, pageUrl, waitForDetails: false }) as Promise<PageRead>;
 
   it("reads the company link on a LinkedIn job page", async () => {
     page(`<main><h1>Data Analyst</h1><div class="top-card"><a href="https://www.linkedin.com/company/acme/life/">Acme</a></div></main>`, { head: posting });

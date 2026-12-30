@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as fc from "fast-check";
 import {
+  savedJobSuggestions,
   addJobUrlSchema,
   applicationMatchSchema,
   JOB_EXTRA_URLS_MAX,
@@ -335,5 +336,54 @@ describe("addJobUrlSchema and the list's status filter", () => {
 
   it("at most 10 extra addresses per job", () => {
     expect(JOB_EXTRA_URLS_MAX).toBe(10);
+  });
+});
+
+describe("savedJobSuggestions (Is this one of your saved jobs?)", () => {
+  const job = (id: string, company: string, roleTitle: string, createdAt = "2026-12-01T00:00:00.000Z") => ({ id, company, roleTitle, createdAt });
+  const ids = (list: { id: string }[]) => list.map((j) => j.id);
+
+  it("the same title at another company is never suggested", () => {
+    const saved = [
+      job("a", "Fabrikam Health", "Software Engineer"),
+      job("b", "Northwind", "Software Engineer"),
+      job("c", "Tailspin Electronics", "Engineer"),
+      job("d", "Harlow Manufacturing", "Software Engineering"),
+    ];
+    expect(savedJobSuggestions(saved, { company: "Contoso", roleTitle: "Software Engineering, CoreAI" })).toEqual([]);
+    expect(savedJobSuggestions(saved, { company: "Contoso", roleTitle: "Software Engineer" })).toEqual([]);
+  });
+
+  it("the same company with a similar title is suggested; a different title at that company is not", () => {
+    const saved = [job("a", "Contoso Corporation", "Software Engineer, CoreAI"), job("b", "Contoso", "Product Designer")];
+    expect(ids(savedJobSuggestions(saved, { company: "contoso", roleTitle: "Software Engineer" }))).toEqual(["a"]);
+  });
+
+  it("companies compare after case, punctuation and endings like Inc, Corp, LLC and US", () => {
+    const saved = [job("a", "Acme, Inc.", "Data Engineer"), job("b", "ACME LLC", "Data Engineer"), job("c", "Acme Corp.", "Data Engineer"), job("d", "Acme US", "Data Engineer")];
+    expect(ids(savedJobSuggestions(saved, { company: "acme", roleTitle: "Data Engineer" })).sort()).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("level words must agree (Engineer vs Engineer II)", () => {
+    expect(savedJobSuggestions([job("a", "Acme", "Software Engineer II")], { company: "Acme", roleTitle: "Software Engineer" })).toEqual([]);
+  });
+
+  it("no company or no title read from the page: nothing", () => {
+    const saved = [job("a", "Acme", "Data Engineer")];
+    expect(savedJobSuggestions(saved, { company: "", roleTitle: "Data Engineer" })).toEqual([]);
+    expect(savedJobSuggestions(saved, { company: "  ", roleTitle: "Data Engineer" })).toEqual([]);
+    expect(savedJobSuggestions(saved, { company: null, roleTitle: "Data Engineer" })).toEqual([]);
+    expect(savedJobSuggestions(saved, { company: "Acme", roleTitle: "" })).toEqual([]);
+  });
+
+  it("closest title first, then newest created", () => {
+    const saved = [
+      job("old", "Acme", "Data Engineer, Payments", "2026-12-01T00:00:00.000Z"),
+      job("new", "Acme", "Senior Data Engineer", "2026-12-05T00:00:00.000Z"),
+      job("exact", "Acme", "Data Engineer", "2026-11-01T00:00:00.000Z"),
+      job("near", "Acme", "Data Platform Engineer", "2026-12-09T00:00:00.000Z"),
+    ];
+    // "Senior" is a level word: not suggested for "Data Engineer".
+    expect(ids(savedJobSuggestions(saved, { company: "Acme", roleTitle: "Data Engineer" }))).toEqual(["exact", "near", "old"]);
   });
 });

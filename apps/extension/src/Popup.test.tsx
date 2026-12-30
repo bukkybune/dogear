@@ -632,27 +632,78 @@ describe("a title is required", () => {
 });
 
 describe("Is this one of your saved jobs? (a page that is not recognized)", () => {
-  it("lists the Saved jobs, most recent first, with Save as a new job as the second choice", async () => {
-    setup({ page: { url: APPLY, title: "", company: "" }, saved: [savedJob(3), savedJob(9), savedJob(5)] });
+  // The apply form of a job saved from its posting: same company, similar title.
+  const ACME_PAGE = { url: APPLY, title: "Backend Engineer", company: "Acme" };
+  const acmeJob = (n: number, over: Partial<Application> = {}) => savedJob(n, { company: "Acme, Inc.", roleTitle: "Backend Engineer", ...over });
+
+  it("lists the Saved jobs at the same company with a similar title, closest first, then newest", async () => {
+    setup({
+      page: ACME_PAGE,
+      saved: [
+        acmeJob(3, { roleTitle: "Backend Engineer, Payments" }),
+        acmeJob(9, { roleTitle: "Backend Software Engineer" }),
+        acmeJob(5),
+        acmeJob(6, { roleTitle: "Product Designer" }),
+        savedJob(7, { company: "Globex", roleTitle: "Backend Engineer" }),
+      ],
+    });
     const picker = await screen.findByRole("region", PICKER);
-    const choices = within(picker).getAllByRole("button", { name: /^Role / });
-    expect(choices.map((b) => b.textContent)).toEqual(["Role 9Company 9", "Role 5Company 5", "Role 3Company 3"]);
+    const choices = within(picker).getAllByRole("button", { name: /^Backend / });
+    expect(choices.map((b) => b.textContent)).toEqual([
+      "Backend EngineerAcme, Inc.",
+      "Backend Software EngineerAcme, Inc.",
+      "Backend Engineer, PaymentsAcme, Inc.",
+    ]);
+    expect(within(picker).queryByText("Product Designer")).toBeNull();
+    expect(within(picker).queryByText("Globex")).toBeNull();
     expect(within(picker).queryByRole("searchbox")).toBeNull();
     const secondary = screen.getByRole("button", { name: "Save as a new job" });
     expect(secondary.classList.contains("button-secondary")).toBe(true);
   });
 
+  it("the same title at another company is never suggested: straight to the new-job form", async () => {
+    setup({
+      page: { url: APPLY, title: "Software Engineer", company: "Contoso" },
+      saved: [
+        savedJob(2, { company: "Fabrikam Health", roleTitle: "Software Engineer" }),
+        savedJob(3, { company: "Northwind", roleTitle: "Software Engineer II" }),
+        savedJob(4, { company: "Tailspin Electronics", roleTitle: "Engineer" }),
+      ],
+    });
+    expect(await screen.findByRole("form", NEW_FORM)).toBeTruthy();
+    expect(screen.queryByRole("region", PICKER)).toBeNull();
+  });
+
+  it("companies match after normalizing case, punctuation and endings like Inc or US", async () => {
+    setup({ page: { url: APPLY, title: "Senior Backend Engineer", company: "ACME US" }, saved: [acmeJob(2, { roleTitle: "Sr. Backend Engineer" })] });
+    const picker = await screen.findByRole("region", PICKER);
+    expect(within(picker).getByRole("button", { name: /^Sr\. Backend Engineer/ })).toBeTruthy();
+  });
+
+  it("no company read from the page: no suggestions, no list request, the new-job form", async () => {
+    const { calls } = setup({ page: { url: APPLY, title: "Backend Engineer", company: "" }, saved: [acmeJob(2)] });
+    expect(await screen.findByRole("form", NEW_FORM)).toBeTruthy();
+    expect(screen.queryByRole("region", PICKER)).toBeNull();
+    expect(calls.some((c) => `${c.method} ${c.path}` === SAVED_LIST)).toBe(false);
+  });
+
+  it("no title read from the page: a company alone suggests nothing", async () => {
+    const { calls } = setup({ page: { url: APPLY, title: "", company: "Acme" }, saved: [acmeJob(2)] });
+    expect(await screen.findByRole("form", NEW_FORM)).toBeTruthy();
+    expect(calls.some((c) => `${c.method} ${c.path}` === SAVED_LIST)).toBe(false);
+  });
+
   it("a tap marks the job Applied and remembers this page's address; then shows it as Applied", async () => {
-    const job = savedJob(4);
+    const job = acmeJob(4);
     const { user, calls } = setup({
-      page: { url: APPLY, title: "", company: "" },
+      page: ACME_PAGE,
       saved: [job],
       routes: {
         [`PATCH /applications/${job.id}/status`]: () => ({ ...job, currentStatus: "applied", timeline: [], interviews: [], people: [] }),
         [`POST /applications/${job.id}/urls`]: () => ({ urls: ["x"] }),
       },
     });
-    await user.click(await screen.findByRole("button", { name: /^Role 4/ }));
+    await user.click(await within(await screen.findByRole("region", PICKER)).findByRole("button", { name: /^Backend Engineer/ }));
     expect(await screen.findByText("Moved to Applied.")).toBeTruthy();
     const status = calls.find((c) => c.method === "PATCH")!;
     expect(status.body).toEqual({ status: "applied", via: "extension" });
@@ -663,9 +714,9 @@ describe("Is this one of your saved jobs? (a page that is not recognized)", () =
   });
 
   it("if the address cannot be remembered (10 already), the job is still marked Applied and the popup says so", async () => {
-    const job = savedJob(4);
+    const job = acmeJob(4);
     setup({
-      page: { url: APPLY, title: "", company: "" },
+      page: ACME_PAGE,
       saved: [job],
       routes: {
         [`PATCH /applications/${job.id}/status`]: () => ({ ...job, currentStatus: "applied", timeline: [], interviews: [], people: [] }),
@@ -674,38 +725,49 @@ describe("Is this one of your saved jobs? (a page that is not recognized)", () =
         },
       },
     });
-    await userEvent.setup().click(await screen.findByRole("button", { name: /^Role 4/ }));
+    await userEvent.setup().click(await within(await screen.findByRole("region", PICKER)).findByRole("button", { name: /^Backend Engineer/ }));
     expect(await screen.findByText("Moved to Applied.")).toBeTruthy();
     expect(screen.getByText("Dogear could not remember this page for next time.")).toBeTruthy();
   });
 
   it("more than 8: a search box; at most 20 shown", async () => {
-    const many = Array.from({ length: 25 }, (_, i) => savedJob(i + 1, i === 0 ? { company: "Globex", roleTitle: "Platform Engineer" } : {}));
-    const { user } = setup({ page: { url: APPLY, title: "", company: "" }, saved: many });
+    const many = Array.from({ length: 25 }, (_, i) => acmeJob(i + 1, i === 0 ? { roleTitle: "Backend Platform Engineer" } : {}));
+    const { user } = setup({ page: ACME_PAGE, saved: many });
     const picker = await screen.findByRole("region", PICKER);
-    expect(within(picker).getAllByRole("button", { name: /^(Role|Platform)/ })).toHaveLength(20);
+    expect(within(picker).getAllByRole("button", { name: /^Backend / })).toHaveLength(20);
     const search = within(picker).getByRole("searchbox", { name: "Search your saved jobs" });
-    await user.type(search, "globex");
-    expect(within(picker).getAllByRole("button", { name: /^(Role|Platform)/ }).map((b) => b.textContent)).toEqual(["Platform EngineerGlobex"]);
+    await user.type(search, "platform");
+    expect(within(picker).getAllByRole("button", { name: /^Backend / }).map((b) => b.textContent)).toEqual(["Backend Platform EngineerAcme, Inc."]);
     await user.clear(search);
     await user.type(search, "nothing like this");
     expect(within(picker).getByText("No saved jobs match.")).toBeTruthy();
   });
 
   it("Save as a new job opens the new-job form", async () => {
-    const { user } = setup({ page: { url: APPLY, title: "Backend Engineer", company: "Acme" }, saved: [savedJob(2)] });
+    const { user } = setup({ page: ACME_PAGE, saved: [acmeJob(2)] });
     await user.click(await screen.findByRole("button", { name: "Save as a new job" }));
     expect(await screen.findByRole("form", NEW_FORM)).toBeTruthy();
   });
 
   it("with no Saved jobs it goes straight to the new-job form", async () => {
-    setup({ page: { url: APPLY, title: "Backend Engineer", company: "Acme" }, saved: [] });
+    setup({ page: ACME_PAGE, saved: [] });
     expect(await screen.findByRole("form", NEW_FORM)).toBeTruthy();
     expect(screen.queryByRole("region", PICKER)).toBeNull();
   });
 
+  it("an exact link match still shows Already saved, with no list request", async () => {
+    const { calls } = setup({
+      page: { url: APPLY, title: "Software Engineer", company: "" },
+      match: { kind: "link", application: acmeJob(2, { jobUrl: APPLY }) },
+      saved: [acmeJob(3)],
+    });
+    expect(await screen.findByRole("heading", { name: "Already saved" })).toBeTruthy();
+    expect(screen.queryByRole("region", PICKER)).toBeNull();
+    expect(calls.some((c) => `${c.method} ${c.path}` === SAVED_LIST)).toBe(false);
+  });
+
   it("only the page's address (and the title and company it read) are sent", async () => {
-    const { calls } = setup({ page: { url: APPLY, title: "Backend Engineer", company: "Acme" }, saved: [savedJob(2)] });
+    const { calls } = setup({ page: ACME_PAGE, saved: [acmeJob(2)] });
     await screen.findByRole("region", PICKER);
     expect(calls[0]!.body).toEqual({ url: "https://acme.wd1.myworkdayjobs.com/en-US/careers/job/Backend-Engineer_R1/apply", company: "Acme", roleTitle: "Backend Engineer" });
     expect(calls[1]!.body).toBeUndefined();

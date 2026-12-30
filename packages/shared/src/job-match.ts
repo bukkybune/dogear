@@ -179,6 +179,8 @@ function words(text: string): string[] {
 const COMPANY_ENDINGS = new Set([
   "inc", "incorporated", "llc", "ltd", "limited", "corp", "corporation", "co", "company", "gmbh", "plc",
   "sa", "ag", "bv", "nv", "llp", "lp", "pbc", "pty", "srl",
+  // A country tag on a company's name ("Acme US"), not a different company.
+  "us",
 ]);
 
 export function normalizeCompany(company: string): string {
@@ -265,4 +267,25 @@ export function findJobMatch(
     }
   }
   return best && !tied ? { kind: "similar", id: best.id } : null;
+}
+
+// "Is this one of your saved jobs?" (Chrome extension, on a page whose link
+// is not recognized): the saved jobs that could be this one. Each needs the
+// same company (after normalizing) AND a similar title; a title alone never
+// suggests a job, and a page whose company or title could not be read
+// suggests nothing. Closest title first, then newest created.
+export const SUGGEST_TITLE_MIN = 0.5;
+export function savedJobSuggestions<T extends { company: string; roleTitle: string; createdAt: string }>(
+  jobs: readonly T[],
+  page: { company?: string | null; roleTitle?: string | null },
+): T[] {
+  const company = page.company?.trim();
+  const roleTitle = page.roleTitle?.trim();
+  if (!company || !roleTitle) return [];
+  return jobs
+    .filter((job) => companiesMatch(job.company, company))
+    .map((job) => ({ job, score: titleCloseness(job.roleTitle, roleTitle) }))
+    .filter(({ score }) => score >= SUGGEST_TITLE_MIN)
+    .sort((a, b) => b.score - a.score || (a.job.createdAt < b.job.createdAt ? 1 : a.job.createdAt > b.job.createdAt ? -1 : 0))
+    .map(({ job }) => job);
 }

@@ -22,6 +22,9 @@ export type ReadOptions = {
   // The tab's address (location.href when absent): the host can name the
   // company, and saved copies of pages for tests are file:// pages.
   pageUrl?: string | null;
+  // Wait for job details that load after the page (default true). Tests of
+  // static pages turn it off so each read is immediate.
+  waitForDetails?: boolean;
 };
 
 export type PageRead = {
@@ -62,7 +65,7 @@ export async function readJobPage(options: ReadOptions): Promise<PageRead> {
   const fold = (value: string) => squash(value).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
   // Titles compare without case, accents, dash styles or punctuation.
   const titleKey = (value: string) => fold(value).replace(/[^a-z0-9]+/g, " ").trim();
-  const ENDINGS = new Set(["inc", "incorporated", "llc", "ltd", "limited", "corp", "corporation", "co", "company", "gmbh", "plc", "sa", "ag", "bv", "nv", "llp", "lp", "pbc", "pty", "srl"]);
+  const ENDINGS = new Set(["inc", "incorporated", "llc", "ltd", "limited", "corp", "corporation", "co", "company", "gmbh", "plc", "sa", "ag", "bv", "nv", "llp", "lp", "pbc", "pty", "srl", "us"]);
   // Companies compare without case, punctuation, "the" or endings like Inc.
   const companyKey = (value: string) => {
     const words = fold(value).replace(/&/g, " and ").replace(/\./g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").filter(Boolean);
@@ -149,28 +152,30 @@ export async function readJobPage(options: ReadOptions): Promise<PageRead> {
 
   // --- Structured job data -------------------------------------------------
   const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
-  const postings: { title: string; company: string }[] = [];
-  const walk = (node: unknown, depth: number) => {
-    if (depth > 6 || !isObject(node)) return;
-    if (Array.isArray(node)) return node.forEach((item) => walk(item, depth + 1));
-    const type = node["@type"];
-    if (type === "JobPosting" || (Array.isArray(type) && type.includes("JobPosting"))) {
-      const org = Array.isArray(node.hiringOrganization) ? node.hiringOrganization[0] : node.hiringOrganization;
-      postings.push({ title: clip(node.title ?? node.name), company: clip(typeof org === "string" ? org : isObject(org) ? org.name : "") });
+  // Read on every read(): single-page sites add it after the page loads.
+  const readPostings = () => {
+    const postings: { title: string; company: string }[] = [];
+    const walk = (node: unknown, depth: number) => {
+      if (depth > 6 || !isObject(node)) return;
+      if (Array.isArray(node)) return node.forEach((item) => walk(item, depth + 1));
+      const type = node["@type"];
+      if (type === "JobPosting" || (Array.isArray(type) && type.includes("JobPosting"))) {
+        const org = Array.isArray(node.hiringOrganization) ? node.hiringOrganization[0] : node.hiringOrganization;
+        postings.push({ title: clip(node.title ?? node.name), company: clip(typeof org === "string" ? org : isObject(org) ? org.name : "") });
+      }
+      walk(node["@graph"], depth + 1);
+      walk(node.itemListElement, depth + 1);
+      walk(node.item, depth + 1);
+    };
+    for (const script of Array.from(document.querySelectorAll('script[type="application/ld+json"]'))) {
+      try {
+        walk(JSON.parse(script.textContent ?? ""), 0);
+      } catch {
+        // Broken JSON-LD: skip it.
+      }
     }
-    walk(node["@graph"], depth + 1);
-    walk(node.itemListElement, depth + 1);
-    walk(node.item, depth + 1);
+    return postings;
   };
-  for (const script of Array.from(document.querySelectorAll('script[type="application/ld+json"]'))) {
-    try {
-      walk(JSON.parse(script.textContent ?? ""), 0);
-    } catch {
-      // Broken JSON-LD: skip it.
-    }
-  }
-  // One posting describes this job; several describe a list.
-  const posting = postings.length === 1 ? postings[0]! : null;
 
   const meta = (name: string) =>
     clip(document.querySelector<HTMLMetaElement>(`meta[property="${name}"],meta[name="${name}"]`)?.content);
@@ -298,6 +303,9 @@ export async function readJobPage(options: ReadOptions): Promise<PageRead> {
   function read(): PageRead {
     candidates.length = 0;
     const { heads, all } = collectHeads();
+    const postings = readPostings();
+    // One posting describes this job; several describe a list.
+    const posting = postings.length === 1 ? postings[0]! : null;
 
     if (posting?.company) add(posting.company, "jsonld", false);
     add(meta("og:site_name"), "site");
@@ -542,11 +550,34 @@ export async function readJobPage(options: ReadOptions): Promise<PageRead> {
     };
   }
 
+  // Single-page job sites (Microsoft's careers site, for one) render the job
+  // after the page itself has loaded. While the title or the company is
+  // missing, read again every READ_RETRY_MS, up to READ_RETRIES times, and
+  // keep the read with the most fields filled (the later one on a tie). Stop
+  // early once the page has loaded and nothing changed for READ_QUIET_TRIES
+  // waits in a row: what is missing is likely not coming. (One quiet wait is
+  // not enough: the site may still be fetching the job.)
+  const READ_RETRIES = 7; // about 2 seconds at most
+  const READ_RETRY_MS = 300;
+  const READ_QUIET_TRIES = 3;
+  const filled = (r: PageRead) => (r.title ? 1 : 0) + (r.company ? 1 : 0);
   let result = read();
-  // Still loading (or nothing rendered yet): read once more after a short wait.
-  if (!result.title && (document.readyState !== "complete" || !document.querySelector("h1,h2,h3,[role=heading]"))) {
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    result = read();
+  if (filled(result) === 2 || options.waitForDetails === false) return result;
+  let changed = false;
+  let quiet = 0;
+  const observer = typeof MutationObserver === "function" ? new MutationObserver(() => (changed = true)) : null;
+  observer?.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true });
+  try {
+    for (let tries = 0; tries < READ_RETRIES; tries++) {
+      changed = false;
+      await new Promise((resolve) => setTimeout(resolve, READ_RETRY_MS));
+      quiet = observer && !changed && document.readyState === "complete" ? quiet + 1 : 0;
+      const again = read();
+      if (filled(again) >= filled(result)) result = again;
+      if (filled(result) === 2 || quiet >= READ_QUIET_TRIES) break;
+    }
+  } finally {
+    observer?.disconnect();
   }
   return result;
 }

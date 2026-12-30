@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import {
   APPLICATION_STATUSES,
+  savedJobSuggestions,
   sourceFromUrl,
   tidyJobUrl,
   type Application,
@@ -97,7 +98,10 @@ export function Popup({ deps }: { deps: PopupDeps }) {
       });
       if (!match) {
         // Not recognized: maybe the apply form of a job saved from its posting.
-        const jobs = await savedJobs(deps);
+        // Only Saved jobs at the same company with a similar title; with no
+        // company or title read from the page, none (and no list request).
+        const page = { company: found.company, roleTitle: found.title };
+        const jobs = page.company.trim() && page.roleTitle.trim() ? savedJobSuggestions(await savedJobs(deps), page) : [];
         setView(jobs.length > 0 ? { name: "pick", jobs } : { name: "new" });
       } else if (match.kind === "link") setView({ name: "saved", application: match.application });
       else setView({ name: "similar", application: match.application });
