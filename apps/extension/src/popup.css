@@ -363,52 +363,25 @@ button:focus-visible {
   border-radius: 15px 17px 20px 13px;
 }
 
-/* The status group: a fieldset with no frame of its own. */
-.status-field {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: none;
-}
-.status-field legend {
-  margin-bottom: 3px;
-  padding: 0;
-}
-
-/* The native radio stays in the page (keyboard, screen readers) but is not
-   drawn: the chip around it is. */
-.chip-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-.chip {
-  position: relative;
-}
-
-/* The chosen status: clay, with a darker underside. */
-.chip-checked {
+.chip[aria-checked="true"] {
   background: var(--clay);
   border-color: var(--clay-dark);
+  color: var(--card);
+}
+
+/* The collapsed chip: the current status, clay, with a darker underside. */
+.chip-current {
+  align-self: flex-start;
+  gap: 8px;
+  background: var(--clay);
+  border-color: var(--clay);
   border-bottom: 3px solid var(--clay-dark);
   color: var(--card);
   font-weight: 600;
 }
 
-.chip:has(.chip-input:focus-visible) {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.status-field:disabled .chip {
-  cursor: default;
+.chevron {
+  display: block;
 }
 
 .chip-dot {
@@ -420,19 +393,13 @@ button:focus-visible {
 
 .chip:hover:not(:disabled),
 .chip:focus-visible,
-.chip:has(.chip-input:focus-visible),
 .chip:active:not(:disabled) {
   transform: rotate(calc(-1 * var(--tilt)));
 }
 .chip:nth-child(even):hover:not(:disabled),
 .chip:nth-child(even):focus-visible,
-.chip:nth-child(even):has(.chip-input:focus-visible),
 .chip:nth-child(even):active:not(:disabled) {
   transform: rotate(var(--tilt));
-}
-.status-field:disabled .chip:hover,
-.status-field:disabled .chip:active {
-  transform: none;
 }
 
 /* Suggestions under an empty field: quieter than the status chips. */
