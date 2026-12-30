@@ -7,7 +7,7 @@ import { PublicDocument, type DocSection } from "./PublicDocument";
 // When the code changes what is stored, sent or logged, change this page and
 // its date in the same commit.
 
-export const PRIVACY_UPDATED = "December 29, 2026";
+export const PRIVACY_UPDATED = "December 30, 2026";
 
 const sections: DocSection[] = [
   {
@@ -142,12 +142,17 @@ const sections: DocSection[] = [
           on LinkedIn, the company's LinkedIn page. The job description and the rest of the page never leave the page.
         </p>
         <p>
-          When you open it, it asks Dogear whether you have already saved that job, sending the address, title and company. That
-          check stores nothing. When you save a job, it sends the address (with tracking parameters removed), the title, the company,
-          the company's LinkedIn page if it found one, and the status you chose. If you tell it a page belongs to a job you saved, it
-          remembers that address with the job.
+          When you open it, it asks Dogear whether you have already saved that job, sending the address (with tracking parameters
+          removed), the title and the company. That check stores nothing. When you save a job, it sends the address, the title, the
+          company, the company's LinkedIn page if it found one, the status you chose, and "Cold apply" as the source when the address
+          is a known job board. Moving a saved job to another status sends only the new status. If you tell it a page belongs to a job
+          you saved, it remembers that address with the job.
         </p>
         <p>The extension can talk only to Dogear's server and our sign-in provider.</p>
+        <p>
+          Dogear's use of information received from Chrome extension APIs adheres to the Chrome Web Store User Data Policy,
+          including the Limited Use requirements.
+        </p>
       </>
     ),
   },

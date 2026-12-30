@@ -201,14 +201,14 @@ describe("the landing page", () => {
 
 describe("/privacy and /accessibility", () => {
   it.each([
-    ["/privacy", "Privacy policy", "Privacy policy · Dogear"],
-    ["/accessibility", "Accessibility statement", "Accessibility statement · Dogear"],
-  ])("%s renders signed out (and signed in), with the date, the contact link and no API call", async (path, heading, title) => {
+    ["/privacy", "Privacy policy", "Privacy policy · Dogear", "December 30, 2026"],
+    ["/accessibility", "Accessibility statement", "Accessibility statement · Dogear", "December 29, 2026"],
+  ])("%s renders signed out (and signed in), with the date, the contact link and no API call", async (path, heading, title, updated) => {
     for (const state of [{ status: "signed_out" }, { status: "signed_in", session: { user: {} } }]) {
       auth.state = state;
       renderAt(path);
       const h1 = await screen.findByRole("heading", { level: 1, name: heading });
-      expect(h1.nextElementSibling?.textContent).toBe("Last updated: December 29, 2026");
+      expect(h1.nextElementSibling?.textContent).toBe(`Last updated: ${updated}`);
       for (const link of screen.getAllByRole("link", { name: "hello@dogearapp.app" })) {
         expect(link.getAttribute("href")).toBe("mailto:hello@dogearapp.app");
       }
@@ -260,6 +260,8 @@ describe("/privacy and /accessibility", () => {
       "keep their own operational logs under their own policies",
       "Resend sends account emails",
       "Mail to this address is delivered to us through a mail forwarding service (Cloudflare).",
+      "Dogear's use of information received from Chrome extension APIs adheres to the Chrome Web Store User Data Policy, including the Limited Use requirements.",
+      "The job description and the rest of the page never leave the page.",
       "Dogear sets no cookies.",
       "The person who runs Dogear can technically access the database. They don't browse people's data, and use it only to run and fix the app.",
     ])
