@@ -13,7 +13,7 @@ for (const file of [".env.localdev", ".env.test.localdev"]) {
 }
 
 // Automated tests never call the real people-search provider (Exa): the key
-// is blanked here, whatever apps/api/.env holds. Tests that need suggestions
+// is blanked here, whatever the shell or the local file holds. Tests that need suggestions
 // set PEOPLE_PROVIDER=fake themselves.
 process.env.EXA_API_KEY = "";
 delete process.env.PEOPLE_PROVIDER;

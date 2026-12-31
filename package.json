@@ -16,8 +16,7 @@
     "db:reset": "node scripts/local-db.mjs reset",
     "db:status": "node scripts/local-db.mjs status",
     "db:memory": "node scripts/local-db.mjs memory",
-    "smoke": "node scripts/smoke.mjs",
-    "dev:hosted": "pnpm --parallel --filter @dogear/api --filter @dogear/web dev:hosted"
+    "smoke": "node scripts/smoke.mjs"
   },
   "devDependencies": {
     "supabase": "3.8.0"

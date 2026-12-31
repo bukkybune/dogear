@@ -7,7 +7,7 @@ import { applications, outreachPeople } from "../src/db/schema";
 
 function env(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set (apps/api/.env or .env.test)`);
+  if (!value) throw new Error(`${name} is not set (apps/api/.env.localdev or .env.test.localdev: run pnpm db:start)`);
   return value;
 }
 

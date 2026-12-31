@@ -9,7 +9,7 @@ A web app and Chrome extension for tracking job applications, interviews and fol
 
 ## Local development
 
-Development, the API tests and the browser checks run only against a local Supabase stack in Docker (Postgres, Auth, the API gateway and an email catcher). They refuse to run against anything else: `apps/api/scripts/local-guard.ts` stops them unless both the Supabase URL and the database URL point at `localhost` or `127.0.0.1`. The hosted project is production.
+Development, the API tests and the browser checks run only against a local Supabase stack in Docker (Postgres, Auth, the API gateway and an email catcher). They refuse to run against anything else: `apps/api/scripts/local-guard.ts` stops them unless both the Supabase URL and the database URL point at `localhost` or `127.0.0.1`. The hosted project is production only: nothing on your laptop connects to it, and no file here holds its keys (they live in Render). Local development reads only the `.env.localdev` and `.env.test.localdev` files that `pnpm db:start` writes; nothing reads `apps/api/.env` or `apps/api/.env.test`.
 
 ### Requirements
 
@@ -46,16 +46,6 @@ pnpm db:stop      # stop the stack; your local data is kept
 ```
 
 Sign up in the local web app with any email address and a 12-character password. Email confirmation is off locally. Emails (password reset) go to the email catcher at http://127.0.0.1:54324.
-
-### Your real data: dev:hosted
-
-> **Warning: this is real data.** `pnpm dev:hosted` runs the web app and API dev servers against the hosted Supabase project, which holds your real job tracking (and, once deployed, other people's accounts). Everything you do there changes real data.
-
-```sh
-pnpm dev:hosted   # web app on http://localhost:5173, API on http://127.0.0.1:3000, both on the hosted project
-```
-
-It reads the existing `apps/api/.env` and `apps/web/.env`. Only the two dev servers run this way. Tests, the browser checks and `db:start`, `db:reset` and the seeding read only the local files, and the guard refuses hosted values even if one is set in your shell. Stop `pnpm dev` before starting `pnpm dev:hosted`: both use ports 5173 and 3000.
 
 ### Other commands
 
@@ -107,7 +97,7 @@ The version comes from `apps/extension/package.json`. Store listing text: `apps/
 
 ### Not available locally
 
-Google sign-in is not configured in the local stack. The "Continue with Google" button fails locally, so test Google sign-in, and anything that depends on a Google account (such as deleting a Google-only account), on the hosted project. The local stack also has no custom email service or email confirmation.
+Google sign-in is not configured in the local stack. The "Continue with Google" button fails locally, so test Google sign-in, and anything that depends on a Google account (such as deleting a Google-only account), on the live site with your own account. The local stack also has no custom email service or email confirmation.
 
 ## Deploying
 
@@ -187,17 +177,29 @@ To try the production build on your laptop: `pnpm --filter @dogear/web build` th
 
 ### Migrations against production, on purpose
 
-Migrations never run on deploy. Run them from your terminal, after reviewing what is new in `apps/api/drizzle`:
+Migrations never run on deploy. Run them from your terminal, after reviewing what is new in `apps/api/drizzle`.
+
+The production `DATABASE_URL` is never saved in a file. Copy it from Render (or Supabase → Connect → Session pooler), set it in the terminal for this one command with `export`, and close the terminal window afterwards:
 
 ```sh
 cd apps/api
-read -rs DATABASE_URL     # paste the Session pooler URL, press Enter (nothing is shown)
+read -rs DATABASE_URL     # paste the URL, press Enter (nothing is shown or kept in your shell history)
 export DATABASE_URL
 pnpm db:migrate:production
-unset DATABASE_URL
+# then close this terminal window
 ```
 
-`db:migrate:production` applies only the migrations not yet applied. It refuses to run without `DATABASE_URL`, or with a local database. It never falls back to the local env file, and it prints no part of the URL.
+`db:migrate:production` applies only the migrations not yet applied. It refuses to run without `DATABASE_URL`, or with a local database (`localhost`, `127.0.0.1`). It never falls back to the local env file, and it prints no part of the URL.
+
+### Rotating secrets
+
+For the Supabase secret key, the database password or the Exa key. No secret value is ever written into this repository, a file on your laptop or a note.
+
+1. **Create the new one** where it lives: Supabase → Project Settings → API Keys (a new secret key), Supabase → Database settings (reset the database password, then copy the new Session pooler URL), or the Exa dashboard.
+2. **Update it in Render only:** the service → Environment → `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL` or `EXA_API_KEY`. Nothing else holds these.
+3. **Redeploy:** Manual Deploy → Deploy latest commit (saving a variable also restarts the service).
+4. **Run `pnpm smoke`** with the API and web addresses (below) and check that everything passes.
+5. **Delete the old one** in Supabase or Exa. A database password has no old copy to delete: resetting it ends the old one, so steps 2 to 4 follow straight away.
 
 ### Smoke test
 

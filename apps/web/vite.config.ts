@@ -11,11 +11,14 @@ export default defineConfig(({ command, mode }) => {
   if (!supabaseUrl) {
     throw new Error("VITE_SUPABASE_URL is not set. Copy apps/web/.env.example to .env.");
   }
-  // `pnpm dev` runs in localdev mode: only the local stack, never a hosted project,
-  // even if a value comes through from .env. `pnpm dev:hosted` (mode "hosted")
-  // reads apps/web/.env, the hosted project: real data.
+  // `pnpm dev` and the tests run in localdev mode: only the local stack and the
+  // local API, never production, even if a value comes through from an old
+  // apps/web/.env (Vite reads it in every mode).
   if (mode === "localdev" && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(supabaseUrl.replace(/\/$/, ""))) {
     throw new Error("localdev mode: VITE_SUPABASE_URL must be the local stack (pnpm db:start writes apps/web/.env.localdev).");
+  }
+  if (mode === "localdev" && env.VITE_API_URL?.trim()) {
+    throw new Error("localdev mode: VITE_API_URL must not be set (pnpm dev calls the local API through /api). Remove it from apps/web/.env.");
   }
 
   // The API's address for a production build (Cloudflare Pages). Dev and
